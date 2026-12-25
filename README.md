@@ -1,37 +1,109 @@
+<div align="center">
+
+<a href="https://pandax185.github.io/project-noor/"><img src="docs/img/hero.png" alt="Nour, a small robot face, says: Hi, I'm Nour." width="860"></a>
+
 # Nour · نور
 
-**A free, friendly guide to computer science, in English and in Egyptian Arabic.**
+**Learn how computers really work. From zero. In English and Egyptian Arabic.**
 
-Live site: https://pandax185.github.io/project-noor/
+[![Open the site](https://img.shields.io/badge/open-the%20site-ffc247?style=for-the-badge&labelColor=0b1c22)](https://pandax185.github.io/project-noor/)
+[![العربية](https://img.shields.io/badge/%D8%A8%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%8A-%D8%A7%D8%A8%D8%AF%D8%A3-ffc247?style=for-the-badge&labelColor=0b1c22)](https://pandax185.github.io/project-noor/ar/)
 
-Hi, I'm Nour, a small robot, and I'm here to guide you.
+![Lessons](https://img.shields.io/badge/lessons-47%20of%20119-9fe870?labelColor=0b1c22)
+![Languages](https://img.shields.io/badge/languages-English%20%2B%20Egyptian%20Arabic-9fe870?labelColor=0b1c22)
+![Free](https://img.shields.io/badge/price-free%2C%20no%20accounts%2C%20no%20ads-9fe870?labelColor=0b1c22)
+[![License: MIT](https://img.shields.io/badge/license-MIT-9fe870?labelColor=0b1c22)](LICENSE)
 
-Computer science can look like a wall of jargon. This project tries to be the opposite: a place where you can start from zero, with no experience at all, and slowly understand how computers really work.
+</div>
 
-## How it works
+---
 
-Every part of the journey is its own story, and Nour has a new job in each one.
+> *"Hi, I'm Nour. I'm here to guide you. We start from nothing, take it one small step at a time, and I'll be right beside you in every lesson."*
 
-1. **The Machine.** Nour shrinks into an empty PC case. Lesson by lesson you build the computer around the robot, from switches and bits to the processor, memory and the moment it boots.
-2. **Programming.** Nour runs a small kiosk, and every lesson adds a new program to the shop: variables, loops, functions, objects, errors, testing and more. The ideas apply to any language.
-3. **Data structures and algorithms.** Nour moves to a warehouse with a million parcels and learns how to find things fast. This story is still being written.
-4. **Operating systems, databases and networking** are coming next, each with its own place and story.
+Computer science has a reputation for jargon and walls. Nour is built to feel like the opposite: a small robot who walks next to you through six stories, one place at a time. You never read a definition without first touching the idea.
+
+## A journey in six places
+
+| | Story | Where Nour is | What you do | Status |
+| :-: | --- | --- | --- | --- |
+| 1 | **The Machine** | Inside an empty PC case | Build a computer part by part, from switches and bits to the CPU, memory and boot | ✅ 14 lessons |
+| 2 | **Programming** | A tiny kiosk | Open a shop and add one program per lesson: variables, loops, functions, objects, errors, testing | ✅ 23 lessons |
+| 3 | **Data structures and algorithms** | A warehouse with a million parcels | Learn to find things fast: Big-O, arrays, hash tables, trees, heaps, graphs, sorting, dynamic programming | 🚧 10 of 28 |
+| 4 | **Operating systems** | A control tower | Processes, memory, scheduling, files | 🔜 planned |
+| 5 | **Databases** | A records office | Tables, queries, indexes, transactions | 🔜 planned |
+| 6 | **Networking** | A post office | Packets, addresses, protocols, the web | 🔜 planned |
 
 ## What a lesson feels like
 
-- You start with short, hands-on steps that you can poke at, drag, run and break. Nothing is only to be read.
-- Then comes the full explanation, in plain words, with pictures and animations.
-- Every lesson ends with a quiz, an exercise with a solution, a "going deeper" section for the curious, and links to read more.
-- Nour reacts as you go. It gets curious about a new step, cheers when you get it right, and looks sorry when you don't.
+<table>
+<tr>
+<td width="50%"><img src="docs/img/lesson.png" alt="A guided step with a question about hash tables"></td>
+<td width="50%">
 
-## Two languages, written separately
+### Touch it first
+Every lesson opens with short **guided steps**: drag, predict, fill a blank, find the bug, step through code line by line. Nothing is only to be read.
 
-The Arabic version is not a word-for-word translation. Each lesson was written again in everyday Egyptian Arabic, with its own jokes and examples. Technical terms stay in English, the way people actually say them, and they are explained the first time they appear.
+### Then understand it
+Plain explanations with pictures and animations, written for people who have never programmed.
+
+### Then go deeper
+A "going deeper" section for the curious, a quiz, an exercise with a solution, and links to keep reading.
+
+</td>
+</tr>
+</table>
+
+### Nour is alive
+
+Nour is only a face, and it reacts to you. It gets curious about a new step, cheers when you solve it, looks sorry when you don't, winks now and then, and falls asleep if you leave it alone for a while.
+
+### Play with the real thing
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/trees.png" alt="A binary tree being walked in order, one node lighting up after another"></td>
+<td width="50%"><img src="docs/img/warehouse.png" alt="The warehouse: a grid of pallets, one for each lesson"></td>
+</tr>
+<tr>
+<td align="center"><sub>Walk a tree, grow a heap, fill a hash table, rotate an AVL tree.</sub></td>
+<td align="center"><sub>Every lesson adds a piece to the place Nour is working in.</sub></td>
+</tr>
+</table>
+
+## Egyptian Arabic, not a translation
+
+<img align="right" src="docs/img/hero-ar.png" alt="The Arabic home page: أهلًا، أنا نور." width="420">
+
+Each lesson was written **again** in everyday Egyptian Arabic, with its own jokes and its own examples. Technical terms stay in English, the way people actually say them in a lecture hall or on a team, and each one is explained the first time it appears. The page flips to right-to-left, and the code stays left-to-right.
+
+<br clear="right">
+
+## One small language for everything
+
+Programs in the lessons are written in **Sahl** (سهل, "easy"), a tiny language designed for learning. It runs in your browser, so every code sample is live. The site has a rule book for it, with each rule shown next to the same thing in Python, JavaScript, Java and C, so nothing you learn is locked to one language.
 
 ## Who it is for
 
-Students, self-learners, and anyone curious who wants one place to learn the basics properly. It is free and has no accounts and no ads.
+- Students starting computer science who want one place that explains the basics properly.
+- Self-learners and career changers who got lost in jargon.
+- Teachers who want hands-on material to point their classes to.
 
-## Feedback
+It is free, it has no accounts, and it has no ads. Your progress is saved in your own browser.
 
-Found a mistake, or a sentence that confused you? Please open an issue on this repository. That is the most useful thing you can do.
+## Help make it better
+
+Nour is a young project, and there is a lot of room to help:
+
+- **Found a mistake, or a sentence that confused you?** [Open an issue](https://github.com/PandaX185/project-noor/issues/new/choose). This is the most valuable thing you can do.
+- **Native Arabic speakers:** tell us if a line sounds stiff or unnatural.
+- **Want to write or improve a lesson?** Read the [contributing guide](CONTRIBUTING.md).
+
+Please be kind to each other. See the [code of conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](LICENSE). Use it, remix it, teach with it.
+
+<div align="center">
+<sub>Made with care, for anyone who ever thought "I'm just not a computer person".</sub>
+</div>

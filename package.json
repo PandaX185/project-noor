@@ -21,5 +21,12 @@
     "@astrojs/check": "^0.9.12",
     "playwright": "^1.66.1",
     "typescript": "^6.0.3"
+  },
+  "description": "A free, hands-on guide to computer science for complete beginners, in English and Egyptian Arabic.",
+  "license": "MIT",
+  "homepage": "https://pandax185.github.io/project-noor/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PandaX185/project-noor.git"
   }
 }

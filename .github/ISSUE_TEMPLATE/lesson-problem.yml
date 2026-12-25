@@ -1,0 +1,29 @@
+name: Problem in a lesson
+description: A mistake, a confusing sentence, or a step that does not work
+labels: [lesson]
+body:
+  - type: input
+    id: lesson
+    attributes:
+      label: Which lesson?
+      description: The page address or the lesson name.
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Which language?
+      options: [English, Egyptian Arabic, Both]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong or confusing?
+      description: Quote the sentence if you can. If it is a guided step or a simulation, say which one and what you did.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should it read instead? (optional)
