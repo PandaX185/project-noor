@@ -52,6 +52,10 @@ The first `npm test` needs a browser: `npx playwright install chromium`. When te
 
 Components in a lesson: `<Sim name caption opts />`, `<Quiz items />`, `<Exercise title>`, `<Note kind="life|trap" title>` and `<Rules of="<slug>" />`. The `mission` at the top of a lesson is what Nour says, so write it in the first person.
 
+## Authoring tools
+
+To write lessons, guided scenes, and Sahl samples using the same spec-based workflow, see [docs/authoring.md](docs/authoring.md) and the scripts in `scripts/authoring/`.
+
 ## Pull requests
 
 - Keep them small and about one thing.

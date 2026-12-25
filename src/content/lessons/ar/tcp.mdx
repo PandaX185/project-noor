@@ -33,7 +33,7 @@ print("3. client sends ACK, ack =", server_seq + 1)
 print("connection established: both sides know each other's starting numbers")
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "تلات رسايل", "src": "client_seq = 100\nserver_seq = 300\nprint(\"1. client sends SYN, seq =\", client_seq)\nprint(\"2. server sends SYN+ACK, seq =\", server_seq, \", ack =\", client_seq + 1)\nprint(\"3. client sends ACK, ack =\", server_seq + 1)\nprint(\"connection established: both sides know each other's starting numbers\")"}]}} caption="العميل بيقول “SYN، هبدأ أعدّ من 100”. السيرفر بيقول “SYN-ACK: استلمت الـ 100 بتاعتك (فهستنى 101 بعدها)، وأنا بدأ من 300”. العميل بيقول “ACK: استلمت الـ 300 بتاعتك”. دلوقتي الاتنين عارفين رقم بداية التاني وإنه حي. التكلفة **round trip واحدة** قبل أي بيانات، وعشان كده سيرفر بعيد بيحسّسك إنه أبطأ في البداية." />
+<Sim name="code" opts={{"programs": [{"name": "تلات رسايل", "src": "client_seq = 100\nserver_seq = 300\nprint(\"1. client sends SYN, seq =\", client_seq)\nprint(\"2. server sends SYN+ACK, seq =\", server_seq, \", ack =\", client_seq + 1)\nprint(\"3. client sends ACK, ack =\", server_seq + 1)\nprint(\"connection established: both sides know each other's starting numbers\")"}]}} caption="العميل بيقول “SYN، هبدأ أعدّ من 100”. السيرفر بيقول “SYN-ACK: استلمت الـ 100 بتاعتك (فهستنى 101 بعدها)، وأنا ببدأ من 300”. العميل بيقول “ACK: استلمت الـ 300 بتاعتك”. دلوقتي الاتنين عارفين رقم بداية التاني وإنه حي. التكلفة **round trip واحدة** قبل أي بيانات، وعشان كده سيرفر بعيد بيحسّسك إنه أبطأ في البداية." />
 
 الأطراف بتعدّي على **states**: `LISTEN` (السيرفر مستني) وـ`SYN-SENT` وـ`SYN-RECEIVED` وـ`ESTABLISHED`. تقدر تشوفهم بـ `ss -tan` (Linux)، وـ`netstat -an` (macOS وWindows).
 
@@ -80,7 +80,7 @@ print("3 segments needed", sent, "transmissions")
 
 ## الـ Window: خلّي الأنبوب مليان
 
-استنى كل ACK قبل ما تبعت الـ segment اللي بعدها بيضيّع الخط (الـ bandwidth-delay product من درس الـ signals). بدل كده المرسل ممكن يكون عنده **window** من البايتات في الطريق، من غير acknowledgement. ولما الـ ACKs ترجع، الـ window **بتتزحلق** لقدام. والمستقبل بيعلن عنده مكان قد إيه (**flow control**، الدرس الجاي).
+إنك تستنى كل ACK قبل ما تبعت الـ segment اللي بعدها بيضيّع الخط (الـ bandwidth-delay product من درس الـ signals). بدل كده المرسل ممكن يكون عنده **window** من البايتات في الطريق، من غير acknowledgement. ولما الـ ACKs ترجع، الـ window **بتتزحلق** لقدام. والمستقبل بيعلن عنده مكان قد إيه (**flow control**، الدرس الجاي).
 
 ## قفل الاتصال
 

@@ -46,7 +46,7 @@ for s in steps:
 
 ### 5. السؤال: HTTP
 
-عبر النفق المشفّر ده، المتصفح بيبعت `GET /offers` بـ headers (`Host` وcookies وـ`Accept`). البايتات بيترقّموا بـ TCP، واللف **بينزل في الـ stack**، والطبقات المعروضة تحت كل واحدة بتضيف header.
+عبر النفق المشفّر ده، المتصفح بيبعت `GET /offers` بـ headers (`Host` وcookies وـ`Accept`). البايتات بتترقّم بـ TCP، واللف **بينزل في الـ stack**، والطبقات المعروضة تحت كل واحدة بتضيف header.
 
 <Sim name="net" opts={{"mode": "encap", "message": "GET /offers", "layers": [{"n": {"en": "Application", "ar": "Application"}, "hd": {"en": "HTTP request", "ar": "طلب HTTP"}}, {"n": {"en": "Security", "ar": "Security"}, "hd": {"en": "TLS record, encrypted", "ar": "TLS record، مشفّرة"}}, {"n": {"en": "Transport", "ar": "Transport"}, "hd": {"en": "TCP, port 443, sequence numbers", "ar": "TCP، port 443، أرقام sequence"}}, {"n": {"en": "Internet", "ar": "Internet"}, "hd": {"en": "IP, to the server's address", "ar": "IP، لعنوان السيرفر"}}, {"n": {"en": "Link", "ar": "Link"}, "hd": {"en": "Wi-Fi frame, to the router", "ar": "Wi-Fi frame، للـ router"}}]}} caption="ضيف كل header بالدور، وبعدين شيلهم واحد واحد: السيرفر بيعمل العكس بالظبط لما الـ request توصل." />
 

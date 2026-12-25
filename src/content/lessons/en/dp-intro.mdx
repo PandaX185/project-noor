@@ -2,7 +2,7 @@
 summary: "Dynamic programming is how you solve a big problem by solving small pieces of it and keeping the answers. Instead of working out the same small problem again and again, you write the answer down the first time and read it back whenever it shows up. This lesson starts at the staircase: fib(40) by plain recursion makes more than 300 million calls, while memoisation or a table filled from the bottom up needs 41 additions. Then the same trick fixes the coin problem that broke greedy in the previous lesson."
 mission: "The warehouse tower has a staircase, and the sign at the bottom says each move climbs one step or two steps. I want to count every possible way up to the top landing. For 8 steps I filled a whole page with the same sums over and over, and for 30 steps I gave up. I want a notebook method: work out each small answer once, write it in a grid, and read it back whenever it comes up again. Is that really allowed?"
 minutes: 35
-needs: ["recursion", "big-o"]
+needs: ["recursion", "big-o", "induction"]
 takeaways:
   - "Dynamic programming helps when the answer for n is built from answers for smaller inputs and the same small inputs keep coming back. Then computing each small answer once and storing it turns an exponential search into a table of n cells."
   - "Memoisation keeps the recursion and adds a record: check `n in memo` first, compute only on a miss, and write the result into the memo before returning it."

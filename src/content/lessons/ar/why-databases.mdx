@@ -5,12 +5,12 @@ minutes: 28
 needs: ["files", "file-systems"]
 takeaways:
   - "الـ database بيانات منظمة ومشتركة بتتخزن لفترة طويلة، ومعاها سوفتوير (database management system، أو DBMS) بيهتم بيها."
-  - "الملفات العادية بتعمل مشاكل: حقائق مكررة بتختلف، ومفيش طريقة آمنة لكذا كاتب، وبحث بطيء، وملفات نص مكتوبة بعد crash."
+  - "الملفات العادية بتعمل مشاكل: حقائق مكررة بتختلف، ومفيش طريقة آمنة لكذا كاتب، وبحث بطيء، وملفات مكتوبة نص كتابة بعد crash."
   - "الـ DBMS بيقدّم لغة استعلام، وقواعد لازم البيانات تلتزم بيها، واستخدام متزامن آمن، وتعافي من الـ crashes."
   - "الأنواع الرئيسية: relational (جداول وSQL) وdocument وkey-value وgraph وغيرهم. SQLite وPostgreSQL وMySQL وSQL Server وMongoDB وRedis أمثلة شائعة."
 refs:
   - { title: "SQLite: Appropriate uses", url: "https://www.sqlite.org/whentouse.html", note: "دليل صريح لوقت ما database على ملف تكفي." }
-  - { title: "PostgreSQL documentation: Introduction", url: "https://www.postgresql.org/docs/current/intro-whatis.html", note: "سيرفر database جدّي بيعمله ليك إيه." }
+  - { title: "PostgreSQL documentation: Introduction", url: "https://www.postgresql.org/docs/current/intro-whatis.html", note: "سيرفر database جدّي بيقدّملك إيه." }
 ---
 
 ## ليه مش ملفات وخلاص؟
@@ -18,10 +18,10 @@ refs:
 ممكن تحتفظ ببيانات مدرسة في ملفات نص. وبتشتغل في الأول. وبعدين:
 
 1. **الحقائق المكررة بتختلف.** مدينة Maya مكتوبة في كل سطر عنها. حد غيّر سطر ونسي الباقي.
-2. **اللقاء بطيء.** "طلبة القاهرة فوق 20" معناها قراية كل حاجة، كل مرة، وكتابة كود لكل سؤال جديد.
+2. **البحث بطيء.** "طلبة القاهرة فوق 20" معناها قراية كل حاجة، كل مرة، وكتابة كود لكل سؤال جديد.
 3. **المشاركة خطيرة.** برنامجين بيكتبوا نفس الملف في نفس اللحظة، وواحد بيمسح التاني (الـ race من قصة الـ OS).
 4. **القواعد مش شغلة حد.** مفيش حاجة بتمنع عمر −5، أو درجة لطالب مش موجود.
-5. **الـ crashes بتسيب ملفات نص مكتوبة.** قصة الـ OS وضّحت قطع الكهربا في نص الكتابة بيعمل إيه.
+5. **الـ crashes بتسيب ملفات مكتوبة نص كتابة.** قصة الـ OS وضّحت قطع الكهربا في نص الكتابة بيعمل إيه.
 
 ```text
 lines = ["Maya,Cairo,math", "Maya,Cairo,art", "Omar,Giza,math"]

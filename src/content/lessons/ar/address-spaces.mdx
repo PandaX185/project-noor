@@ -5,7 +5,7 @@ minutes: 32
 needs: ["processes"]
 takeaways:
   - "العنوان اللي البرنامج بيستخدمه virtual. والهاردوير، بجدول الـ kernel بتملكه، بيترجمه لعنوان physical."
-  - "كل process ليها address space خاصة، فمبتقدرش تسمّي ذاكرة process تانية."
+  - "كل process ليها address space خاصة، فمبتقدرش توصل لذاكرة process تانية."
   - "الـ address space فيها مناطق: code وبيانات عامة وheap (بيكبر لفوق) وstack (بيكبر لتحت) ومكتبات مشتركة والـ kernel."
   - "العنوان الغلط بيخلّي الهاردوير يطلّع fault، والـ kernel غالبًا بتنهي البرنامج (segmentation fault)."
 refs:
@@ -47,7 +47,7 @@ for name in ["music", "mail"]:
   print(name, "address 16 is physical", bases[name] + 16)
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "نفس العنوان في عالمين", "src": "bases = {music: 4000, mail: 9000}\nfor name in [\"music\", \"mail\"]:\n  print(name, \"address 16 is physical\", bases[name] + 16)"}]}} caption="البرنامجين بيستخدموا العنوان الافتراضي 16، وبيهبطوا في أماكن حقيقية مختلفة. حتى مبيقدروش يسمّوا ذاكرة بعض." />
+<Sim name="code" opts={{"programs": [{"name": "نفس العنوان في عالمين", "src": "bases = {music: 4000, mail: 9000}\nfor name in [\"music\", \"mail\"]:\n  print(name, \"address 16 is physical\", bases[name] + 16)"}]}} caption="البرنامجين بيستخدموا العنوان الافتراضي 16، وبيهبطوا في أماكن حقيقية مختلفة. حتى مبيقدروش يشاوروا على ذاكرة بعض." />
 
 الـ base وlimit بيضيّعوا ذاكرة ومبيقدروش يشاركوا أو يكبروا بأجزاء، فالأنظمة الحديثة بتستخدم **paging**، الدرس الجاي. فكرة الترجمة في كل وصول هي هي.
 
@@ -89,7 +89,7 @@ for name in ["music", "mail"]:
 
 - **تفتكر إن العنوان في برنامج هو مكان حقيقي في RAM.** هو رقم افتراضي صالح جوّه الـ process دي بس.
 - **تقارن pointers بين processes.** نفس الرقم معناه أماكن مختلفة.
-- **تفتكر إن "segmentation fault" عطل في الهاردوير.** معناها إن البرنامج لمس عنوان مش اتدّاله.
+- **تفتكر إن "segmentation fault" عطل في الهاردوير.** معناها إن البرنامج لمس عنوان ماتدّالهوش.
 
 </Note>
 

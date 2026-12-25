@@ -1,0 +1,150 @@
+---
+summary: "\"Clock math, where numbers wrap around in a circle, powers hash tables, circular buffers, even and odd checks, and every online payment.\""
+mission: "\"It is 10 o'clock and my shift lasts 5 hours. It ends at 3, not 15! Teach me this wrap-around math so I can map huge keys into a small hash table.\""
+minutes: 35
+needs: ["variables"]
+takeaways:
+  - "\"a mod m is the remainder after dividing a by m; it wraps any number into the range 0..m−1.\""
+  - "\"You can reduce modulo m after every +, − and × step and get the same answer: the numbers never have to grow.\""
+  - "\"Hash tables map any key to a slot with key % table_size.\""
+  - "\"Modular exponentiation (a^b mod m) is computed by repeated squaring and is the backbone of RSA and Diffie-Hellman.\""
+refs:
+  - { title: "Khan Academy: Modular Arithmetic", url: "https://www.khanacademy.org/computing/computer-science/cryptography/modarithmetic/a/what-is-modular-arithmetic", note: "Clear introduction to clock arithmetic and congruence." }
+  - { title: "Modular arithmetic (Wikipedia)", url: "https://en.wikipedia.org/wiki/Modular_arithmetic", note: "The rules for adding, multiplying and taking powers modulo m." }
+  - { title: "Modular exponentiation (Wikipedia)", url: "https://en.wikipedia.org/wiki/Modular_exponentiation", note: "How to compute a^b mod m without ever building a^b." }
+  - { title: "RSA (cryptosystem) (Wikipedia)", url: "https://en.wikipedia.org/wiki/RSA_(cryptosystem)", note: "Where modular arithmetic guards every online payment." }
+---
+
+## Clock arithmetic
+
+It is 10 o'clock and you work 5 more hours. The clock will say 3, not 15. A 12-hour clock throws away every full turn of 12 and keeps only what is left over. In maths, "what is left over after dividing" is the **modulo** operation, written `mod` or `%` in code:
+
+`(10 + 5) mod 12 = 15 mod 12 = 3`
+
+The modulo operation always lands a number in the range `0` to `m − 1` for a modulus `m`. Here `m = 12`, so every time reads as 0 through 11. A function adds any number of hours and wraps around each time:
+
+```text
+function clock_end(start, hours):
+  return (start + hours) % 12
+print(clock_end(10, 5))
+print(clock_end(9, 0))
+print(clock_end(11, 26))
+```
+<Sim name="code" opts={{"programs": [{"name": "Ten plus five, nine plus nothing, eleven plus twenty-six", "src": "function clock_end(start, hours):\n  return (start + hours) % 12\nprint(clock_end(10, 5))\nprint(clock_end(9, 0))\nprint(clock_end(11, 26))"}]}} caption="It prints `3`, `9` and `1`. The clock starts at 10 and 5 hours later reads 3; adding zero hours changes nothing; and 26 hours is two full days plus 2 hours, so 11 slides to 1." />
+
+This wrap-around is the whole trick. `% m` lets you take any starting value and any step size and land inside a fixed row of `m` slots, which is exactly what a circle of boxes needs.
+
+## Remainders and the surprise with negatives
+
+`17 % 5` is `2`, because 17 = 3 × 5 + 2. In Sahl the two whole-number operators come as a pair: `//` divides and rounds **down**, and `%` gives the matching remainder, so `a == (a // b) * b + a % b` is always true. For positive numbers this is what you expect: `17 // 5 = 3` and `17 % 5 = 2`.
+
+Negative numbers are where it gets interesting. Rounding down means `-1 // 5 = -1` (not 0), so the matching remainder is `-1 % 5 = 4`. In general, with a positive modulus the answer is never negative; it always lands in `0..m−1`. Older languages like C and JavaScript keep the sign of the left number instead and give `-1 % 5 = -1`, which is why index formulas break when a subtraction goes below zero. In Sahl, wrapping backwards works with no special case: `(7 - 10) % 5 = 2`, three steps before 7 on a ring of five, and `-1 % 5 = 4`, one step before 0. Both lines are printed by the ring-buffer program at the end of this lesson.
+
+## Hash tables: from huge keys to small indexes
+
+A **hash table** stores pairs in an array of `m` slots. The key can be anything, a name, an ID, a whole number, but an array index must be between 0 and `m − 1`. The simplest way to get there is `key % m`:
+
+```text
+for key in [10, 25, 38, 47, 52]:
+  print(key, key % 7)
+```
+<Sim name="code" opts={{"programs": [{"name": "Five keys in seven slots", "src": "for key in [10, 25, 38, 47, 52]:\n  print(key, key % 7)"}]}} caption="The slots are `3`, `4`, `3`, `5` and `3`. Three keys want slot 3 at the same time, which is a **collision**." />
+
+A collision is not an error. Each slot holds a small list of pairs, and a lookup scans that list comparing real keys. What `% m` promises is that every key lands somewhere valid; how evenly keys spread is a separate question. A badly chosen `m` makes it worse: for `m = 10`, every key ending in the same digit falls into the same slot. That is why hash table sizes are often prime numbers, like 7 here. And when the table grows, `m` changes, so every key has to be reduced again and moved to its new slot.
+
+## Modular exponentiation: huge powers, small numbers
+
+Encryption needs to compute `a^b mod m` where `b` is enormous. Nobody computes `a^b` first. `2^100` already has 31 digits and `2^1000` has 302, and the exponents in cryptography are far larger. Two facts save the day:
+
+1. `(x × y) mod m = ((x mod m) × (y mod m)) mod m`. Reducing after every multiplication keeps the answer the same and the numbers small.
+2. Repeated squaring builds any power quickly: `a^10 = a^8 × a^2`, and squaring `a^(2ᵏ)` gives `a^(2ᵏ⁺¹)`.
+
+`mod_pow` uses both. `b` starts as the base and is squared each round, staying under `m`. `e` is halved each round; when its last bit is 1, the current `b` is multiplied into `result`. After at most `log₂ e` rounds the answer is done:
+
+```text
+function mod_pow(base, exp, m):
+  result = 1
+  b = base % m
+  e = exp
+  while e > 0:
+    if e % 2 == 1:
+      result = (result * b) % m
+    b = (b * b) % m
+    e = e // 2
+  return result
+print(mod_pow(2, 10, 1000))
+print(mod_pow(3, 7, 11))
+print(mod_pow(7, 128, 11))
+```
+<Sim name="code" opts={{"programs": [{"name": "Powers computed without ever building them", "src": "function mod_pow(base, exp, m):\n  result = 1\n  b = base % m\n  e = exp\n  while e > 0:\n    if e % 2 == 1:\n      result = (result * b) % m\n    b = (b * b) % m\n    e = e // 2\n  return result\nprint(mod_pow(2, 10, 1000))\nprint(mod_pow(3, 7, 11))\nprint(mod_pow(7, 128, 11))"}]}} caption="`mod_pow(2, 10, 1000)` prints `24`, because `2¹⁰ = 1024` and 1024 leaves 24. `mod_pow(3, 7, 11)` prints `9`: `3⁷ = 2187 = 198 × 11 + 9`. `mod_pow(7, 128, 11)` prints `9` after only eight squarings, even though 7¹²⁸ is a 109-digit number." />
+
+RSA, the scheme behind most secure websites, is built on exactly this. It picks two secret primes and multiplies them into a public `n`, then encrypts a number `m` as `m^e mod n` and decrypts with a secret exponent `d` such that `(m^e)^d mod n = m`. The security rests on the fact that nobody knows a fast way to undo the power without the primes.
+
+## Ring buffers: wrapping indexes
+
+A **circular buffer** (or ring buffer) is a fixed-size array used as a queue. New items go in at `pos`, and `pos` moves forward one slot; after the last slot it wraps back to 0 with `pos = (pos + 1) % size`. No `if pos == size` check is needed, and the buffer never grows:
+
+```text
+size = 5
+buffer = ["", "", "", "", ""]
+pos = 0
+for item in ["a", "b", "c", "d", "e", "f", "g"]:
+  buffer[pos] = item
+  pos = (pos + 1) % size
+print(buffer)
+print(pos)
+print(-1 % 5)
+print((7 - 10) % 5)
+```
+<Sim name="code" opts={{"programs": [{"name": "Seven items in a five-slot ring", "src": "size = 5\nbuffer = [\"\", \"\", \"\", \"\", \"\"]\npos = 0\nfor item in [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"]:\n  buffer[pos] = item\n  pos = (pos + 1) % size\nprint(buffer)\nprint(pos)\nprint(-1 % 5)\nprint((7 - 10) % 5)"}]}} caption="`a` to `e` fill the five slots, then `f` and `g` overwrite `a` and `b`, so the buffer holds `[“f”, “g”, “c”, “d”, “e”]` and the next write goes to slot `2`. The last two lines print `4` and `2`, wrapping backwards around the ring." />
+
+The newest item is at `(pos - 1) % size` and the one before it at `(pos - 2) % size`. In Sahl those indexes are always valid, even right after `pos` has wrapped to 0, because `-1 % 5` is 4. Moving backwards by ten slots? `(pos - 10) % size` handles that too in one step.
+
+## Going deeper: congruence classes
+
+Two numbers are **congruent modulo m**, written `a ≡ b (mod m)`, when they leave the same remainder: 17 ≡ 2 (mod 5), and also 2 ≡ 7 ≡ −3 (mod 5). All whole numbers fall into `m` classes, and the classes can be added, subtracted and multiplied using any member you like, because the rules above let you reduce at every step.
+
+Division is the one operation that does not always work. From `2 × 3 ≡ 2 × 8 (mod 10)` you cannot cancel the 2 and conclude 3 ≡ 8; the real conclusion is `3 ≡ 8 (mod 5)`. You can cancel a factor only when it shares no factor with `m`. Primes make everything nicer, and **Fermat's little theorem** says that for a prime `p` and any `a` not divisible by `p`, `a^(p − 1) ≡ 1 (mod p)`. That neat fact is what makes modular inverses, RSA and many hashing schemes work, and it is why `mod_pow` with a prime modulus is such a well-behaved function.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Expecting `%` to keep the sign.** In Sahl `-1 % 5` is `4`, not `-1`. Never add a "fix the negative remainder" branch; with a positive modulus there are no negative remainders.
+- **Reducing only at the end.** Squaring without `% m` makes numbers explode; reducing after every step is what keeps `mod_pow` small and fast.
+- **Dividing modulo m.** `(a / b) mod m` is not `(a mod m) / (b mod m)`. 6 / 2 is 3, but 6 × 3 = 18 leaves 8 modulo 10.
+
+</Note>
+
+<Note kind="life" title="Modular arithmetic around you">
+
+- Every HTTPS connection relies on RSA or elliptic-curve arithmetic, both of which are modular arithmetic on very large numbers.
+- Hash tables and rolling hashes use `%` to map huge values to a small range, and circular buffers use it to wrap an index.
+- Check digits on credit cards and ID numbers often use weights and modulo 10 or 11, so a mistyped digit stops matching.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "It is 10 o'clock and 5 hours pass. What does a 12-hour clock show?", o: ["15 o'clock", "3 o'clock", "5 o'clock", "2 o'clock"], a: 1, why: "(10 + 5) % 12 = 15 % 12 = 3." },
+  { q: "What is 17 % 5?", o: ["0", "3.4", "2", "5"], a: 2, why: "17 = 3 × 5 + 2, and `%` gives the remainder 2." },
+  { q: "In Sahl, what is -1 % 5?", o: ["4", "-1", "1", "An error, modulo is only for positive numbers"], a: 0, why: "Floored modulo always lands in 0..4 here: −1 = −1 × 5 + 4, so the answer is 4." },
+  { q: "What is 2^100 mod 1000?", o: ["0", "376", "24", "It cannot be computed"], a: 1, why: "The repeated-squaring method squares and multiplies about 7 times, keeps every value under 1000, and returns 376. 2^100 itself has 31 digits." },
+  { q: "Why does modular exponentiation keep every intermediate number small?", o: ["Because it divides by m once at the end", "Because it uses logarithms", "Because it reduces modulo m after every multiplication, and (a × b) mod m depends only on a mod m and b mod m", "Because it uses decimal fractions"], a: 2, why: "Reducing after each step is safe for +, − and ×, so numbers never grow much past m × m." }]} />
+
+<Exercise title="Thirteen o'clock is one o'clock">
+
+A 24-hour clock goes from 0 to 23, while a 12-hour clock shows 12 and then 1 to 11. Write a function `to_clock(hour)` that turns a 24-hour hour into what a 12-hour clock shows, and test it on 0, 1, 12, 13 and 23.
+<Fragment slot="solution">
+
+```text
+function to_clock(hour):
+  h = hour % 12
+  if h == 0:
+    return 12
+  return h
+for hour in [0, 1, 12, 13, 23]:
+  print(hour, to_clock(hour))
+```
+It prints `0 12`, `1 1`, `12 12`, `13 1` and `23 11`. `hour % 12` produces 0 through 11, which is almost right; the only gap is that midnight (0) and noon (12) both reduce to 0, and a 12-hour clock shows those as 12, not 0. That is the one special case.
+
+</Fragment>
+</Exercise>

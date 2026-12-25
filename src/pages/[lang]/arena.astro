@@ -1,0 +1,24 @@
+---
+import Base from '../../layouts/Base.astro';
+import Arena from '../../components/Arena.astro';
+import type { Lang } from '../../data/curriculum';
+
+export function getStaticPaths() {
+  return [{ params: { lang: 'en' } }, { params: { lang: 'ar' } }];
+}
+
+const lang = Astro.params.lang as Lang;
+const title = lang === 'ar' ? 'ساحة التمارين' : 'Exercise Arena';
+const description =
+  lang === 'ar'
+    ? 'حل تحديات برمجة وخوارزميات ومنطق بلغة Sahl مع فحص تلقائي فوري. نور جنبك هنا ويديك تلميح لو علقت.'
+    : 'Solve Programming, DSA, and Math & Logic challenges in Sahl with instant auto-checked tests. Nour is here too, and will give you a hint if you get stuck.';
+---
+
+<Base lang={lang} title={title} description={description} path="arena/" current="arena">
+  <div class="wrap">
+    <h1>{title}</h1>
+    <p>{description}</p>
+    <Arena lang={lang} />
+  </div>
+</Base>

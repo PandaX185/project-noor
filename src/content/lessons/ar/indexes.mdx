@@ -15,7 +15,7 @@ refs:
 
 ## الفكرة في صورة
 
-من غير index، لقاء "Lina" معناه قراءة **كل الصفوف** (**full table scan**). ومع index على `name`، الـ engine بيحتفظ بليستة تانية **مترتبة** من `(name, الصف فين)` وبيدوّر فيها بسرعة، زي دليل التليفونات.
+من غير index، عشان تلاقي "Lina" معناه قراءة **كل الصفوف** (**full table scan**). ومع index على `name`، الـ engine بيحتفظ بليستة تانية **مترتبة** من `(name, الصف فين)` وبيدوّر فيها بسرعة، زي دليل التليفونات.
 
 ```text
 data = []
@@ -45,7 +45,7 @@ while low <= high:
 print("scan:", scan, "checks; sorted index:", steps, "checks; found at", found)
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "scan قدام بحث مترتب", "src": "data = []\nfor i in range(0, 64):\n  data.add(i * 2)\ntarget = 98\ni = 0\nscan = 1\nwhile data[i] != target:\n  i = i + 1\n  scan = scan + 1\nlow = 0\nhigh = length(data) - 1\nsteps = 0\nfound = -1\nwhile low <= high:\n  mid = (low + high) // 2\n  steps = steps + 1\n  if data[mid] == target:\n    found = mid\n    low = high + 1\n  else:\n    if data[mid] < target:\n      low = mid + 1\n    else:\n      high = mid - 1\nprint(\"scan:\", scan, \"checks; sorted index:\", steps, \"checks; found at\", found)"}]}} caption="لقاء القيمة في الموضع 49 احتاج **50 فحص** بالـ scan، بس **5** بالبحث المترتب اللي بيقسّم المدى للنص كل مرة. مع 64 عنصر الفرق 10 أضعاف. ومع مليار عنصر هو حوالي 30 قدام مليار. عشان كده الـ indexes شكلها سحر." />
+<Sim name="code" opts={{"programs": [{"name": "scan قدام بحث مترتب", "src": "data = []\nfor i in range(0, 64):\n  data.add(i * 2)\ntarget = 98\ni = 0\nscan = 1\nwhile data[i] != target:\n  i = i + 1\n  scan = scan + 1\nlow = 0\nhigh = length(data) - 1\nsteps = 0\nfound = -1\nwhile low <= high:\n  mid = (low + high) // 2\n  steps = steps + 1\n  if data[mid] == target:\n    found = mid\n    low = high + 1\n  else:\n    if data[mid] < target:\n      low = mid + 1\n    else:\n      high = mid - 1\nprint(\"scan:\", scan, \"checks; sorted index:\", steps, \"checks; found at\", found)"}]}} caption="عشان تلاقي القيمة في الموضع 49 احتاج **50 فحص** بالـ scan، بس **5** بالبحث المترتب اللي بيقسّم المدى للنص كل مرة. مع 64 عنصر الفرق 10 أضعاف. ومع مليار عنصر هو حوالي 30 قدام مليار. عشان كده الـ indexes شكلها سحر." />
 
 الهيكل الحقيقي هو **B-tree** من الدرس اللي فات: عريض وقصير، وكل node هو page. البحث حوالي 3 لـ 4 قراءات page حتى لجدول كبير جدًا.
 

@@ -120,4 +120,10 @@ export const parts: Record<string, { name: Text; at?: [number, number, number, n
   'cdn': { name: { en: 'Local depots', ar: 'مخازن قريبة' }, icon: 'M8 20l8-8 8 8v14H8zM28 24l6-6 6 6v10H28zM4 40h40' },
   'attacks': { name: { en: 'Guard booth', ar: 'كشك الحراسة' }, icon: 'M12 40V16l12-8 12 8v24zM20 40V28h8v12M24 16v4' },
   'one-tap': { name: { en: 'Whole trip', ar: 'الرحلة كاملة' }, icon: 'M6 36h36M10 36V20l8-6h12l8 6v16M16 28h4M28 28h4' },
+  'exponents-and-logs': { name: { en: 'Scaling ruler', ar: 'مسطرة القياس' }, icon: 'M6 36Q24 34 40 8M6 36h36M6 36V8' },
+  'sets-and-logic': { name: { en: 'Venn rings', ar: 'حلقات فين' }, icon: 'M18 24a10 10 0 1 0 0-.1M30 24a10 10 0 1 0 0-.1' },
+  'counting': { name: { en: 'Combination lock', ar: 'قفل الأرقام' }, icon: 'M10 20h28v20H10zM16 20v-6a8 8 0 0 1 16 0v6M24 28v4' },
+  'probability': { name: { en: 'Loaded dice', ar: 'زهر الاحتمالات' }, icon: 'M8 8h32v32H8zM16 16h2M30 16h2M23 24h2M16 32h2M30 32h2' },
+  'induction': { name: { en: 'Domino chain', ar: 'صف الدومينو' }, icon: 'M8 14l8 24M20 12l6 26M34 10v28' },
+  'modular-arithmetic': { name: { en: 'Clock dial', ar: 'ساعة الباقي' }, icon: 'M24 6a18 18 0 1 0 .1 0M24 14v10l7 5' },
 };

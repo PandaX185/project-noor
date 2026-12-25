@@ -94,7 +94,7 @@ print(slow(letters))
 print(buffered(letters, 10))
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "مية حرف", "src": "function slow(letters):\n  trips = 0\n  for c in letters:\n    trips = trips + 1\n  return trips\nfunction buffered(letters, size):\n  trips = 0\n  waiting = 0\n  for c in letters:\n    waiting = waiting + 1\n    if waiting == size:\n      trips = trips + 1\n      waiting = 0\n  if waiting > 0:\n    trips = trips + 1\n  return trips\nletters = range(0, 100)\nprint(slow(letters))\nprint(buffered(letters, 10))"}]}} caption="الطريقة البطيئة بتعمل 100 رحلة للـ kernel، والمتجمّعة 10. المكتبات القياسية بتعمل buffering بدالك، وعشان كده الـ output اللي مش اتعمله flush ممكن يظهر متأخر، أو يضيع لو البرنامج وقع." />
+<Sim name="code" opts={{"programs": [{"name": "مية حرف", "src": "function slow(letters):\n  trips = 0\n  for c in letters:\n    trips = trips + 1\n  return trips\nfunction buffered(letters, size):\n  trips = 0\n  waiting = 0\n  for c in letters:\n    waiting = waiting + 1\n    if waiting == size:\n      trips = trips + 1\n      waiting = 0\n  if waiting > 0:\n    trips = trips + 1\n  return trips\nletters = range(0, 100)\nprint(slow(letters))\nprint(buffered(letters, 10))"}]}} caption="الطريقة البطيئة بتعمل 100 رحلة للـ kernel، والمتجمّعة 10. المكتبات القياسية بتعمل buffering بدالك، وعشان كده الـ output اللي لسه ماتعملهوش flush ممكن يظهر متأخر، أو يضيع لو البرنامج وقع." />
 
 ## لما يغلط
 

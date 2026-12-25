@@ -7,7 +7,7 @@ takeaways:
   - "الـ semaphore هو عدّاد زائد طابور threads نايمة. الـ wait بياخد permit أو بينام. والـ signal بيرجّع واحد أو بيصحّي نايم."
   - "semaphore بيبدأ من 1 بيتصرف زي lock. وبيبدأ من N بيسمح لـ N threads مع بعض."
   - "الـ semaphores كمان بتبلّغ أحداث: thread بتستنى لحد ما واحدة تانية تقول \"جاهز\"."
-  - "المنتج والمستهلك بيتشاركوا buffer محدود. المنتج بينام لما يتملي، والمستهلك ينام لما يفضى."
+  - "المنتج والمستهلك بيتشاركوا buffer محدود. المنتج بينام لما يتملي، والمستهلك بينام لما يفضى."
 refs:
   - { title: "OSTEP: Semaphores", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-sema.pdf", note: "الفصل الكلاسيكي، مع حل المنتج والمستهلك." }
   - { title: "Linux man page: futex(2)", url: "https://man7.org/linux/man-pages/man2/futex.2.html", note: "نداء الـ kernel اللي تحت تقريبًا كل lock وsemaphore في Linux." }
@@ -15,7 +15,7 @@ refs:
 
 ## من lock لعدّاد
 
-الـ lock ليه حالتين: فاضي أو مأخود. طب لو عندك **تلات** طابعات، وعايز تلات threads على الأكتر يستخدموها؟ أو thread لازم تستنى لحد ما **واحدة تانية** تخلّص حاجة؟ الـ **semaphore** بيعمّم الـ lock. اخترعه Edsger Dijkstra سنة 1965 ولسه موجود في كل حتة.
+الـ lock ليه حالتين: فاضي أو متاخد. طب لو عندك **تلات** طابعات، وعايز تلات threads على الأكتر يستخدموها؟ أو thread لازم تستنى لحد ما **واحدة تانية** تخلّص حاجة؟ الـ **semaphore** بيعمّم الـ lock. اخترعه Edsger Dijkstra سنة 1965 ولسه موجود في كل حتة.
 
 الـ semaphore فيه **عدّاد** permits فاضية وطابور نايمين. وله عمليتين:
 

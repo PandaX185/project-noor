@@ -1,0 +1,147 @@
+---
+summary: "\"Randomness is a superpower in computer science. Probability and expected value explain hash collisions, quicksort's average speed, and why 23 people so often share a birthday.\""
+mission: "\"My hash table has 365 buckets and only 23 keys, yet two keys already collided. Was I unlucky, or is math playing a trick on me?\""
+minutes: 35
+needs: ["counting"]
+takeaways:
+  - "\"Probability of an event = favourable outcomes / total outcomes, a number between 0 and 1.\""
+  - "\"Count the sample space carefully: two dice have 36 equally likely pairs, not 11 equally likely sums.\""
+  - "\"Expected value E[X] is the long-run average: each outcome times its probability, added up. It obeys E[X + Y] = E[X] + E[Y].\""
+  - "\"The birthday paradox: once you have about √n random items, a collision among n slots is more likely than not.\""
+refs:
+  - { title: "Khan Academy: Probability", url: "https://www.khanacademy.org/math/statistics-probability/probability-library", note: "Intuition for independent events, conditional probability and expected value." }
+  - { title: "Seeing Theory", url: "https://seeing-theory.brown.edu/", note: "Interactive visual introduction to probability and statistics." }
+  - { title: "Birthday problem (Wikipedia)", url: "https://en.wikipedia.org/wiki/Birthday_problem", note: "Why 23 people are enough for a 50% chance of a shared birthday, and what it means for hashing." }
+---
+
+## Measuring chance
+
+**Probability** turns counting into a number between 0 and 1. When all outcomes are equally likely:
+
+`P(event) = favourable outcomes / total outcomes`
+
+Roll one fair die. It has 6 faces, and 3 of them are even, so the probability of an even number is `3 / 6 = 0.5`, or 50%. The counting part is a loop; the probability part is one division at the end:
+
+```text
+even = 0
+for face in range(1, 7):
+  if face % 2 == 0:
+    even = even + 1
+print(even)
+print(even / 6)
+print(round(even / 6 * 100))
+```
+<Sim name="code" opts={{"programs": [{"name": "Counting even faces, then dividing", "src": "even = 0\nfor face in range(1, 7):\n  if face % 2 == 0:\n    even = even + 1\nprint(even)\nprint(even / 6)\nprint(round(even / 6 * 100))"}]}} caption="The loop counts `3` even faces out of 6. Dividing gives `0.5`, and multiplying by 100 gives `50` percent." />
+
+Two words keep you honest. An **experiment** is whatever produces a random result (rolling the die); an **event** is a set of outcomes you care about (the roll is even). The **sample space** is every possible outcome. The formula above only works when the outcomes in the sample space are equally likely, so most of the skill is listing the sample space correctly.
+
+## The sample space matters
+
+Roll two dice and add the faces. What is the probability the sum is 7? It is tempting to say there are 11 possible sums (2 through 12), so the chance is `1/11`. That is wrong, because the sums are not equally likely. The real sample space is made of **pairs**: a first die and a second die, 36 ordered pairs in total, all equally likely. Count the pairs that add to 7:
+
+```text
+pairs = 0
+total = 0
+for a in range(1, 7):
+  for b in range(1, 7):
+    total = total + 1
+    if a + b == 7:
+      pairs = pairs + 1
+print(pairs, total)
+print(round(pairs / total * 100))
+```
+<Sim name="code" opts={{"programs": [{"name": "Counting the 36 pairs", "src": "pairs = 0\ntotal = 0\nfor a in range(1, 7):\n  for b in range(1, 7):\n    total = total + 1\n    if a + b == 7:\n      pairs = pairs + 1\nprint(pairs, total)\nprint(round(pairs / total * 100))"}]}} caption="Out of `36` pairs, `6` add to seven: (1, 6), (2, 5), (3, 4), (4, 3), (5, 2) and (6, 1). That is `6 / 36 = 1/6`, about `17` percent, not 9 percent." />
+
+Seven is the most likely sum because it has the most pairs behind it. Two is the least likely, with only one pair (1, 1). Notice how the code was careful to let `a` and `b` both run from 1 to 6 and to count ordered pairs separately; that is the sample space from the counting lesson, and getting it right solved the whole problem.
+
+## The birthday paradox: why hashing collides
+
+Now the question from the mission. A hash table with 365 buckets is like 365 possible birthdays. Add 23 keys and ask: what is the chance that at least two keys land in the same bucket?
+
+The direct route is messy, because "at least two" covers two, three or more matching pairs. The trick is the **complement rule**: `P(at least one match) = 1 − P(no match at all)`. For "no match", the keys must land in different buckets: the first key can go anywhere (365/365), the second must avoid the first (364/365), the third must avoid two buckets (363/365), and so on. Multiply the fractions and subtract from 1:
+
+```text
+function collision_chance(people, buckets):
+  safe = 1.0
+  for k in range(0, people):
+    safe = safe * (buckets - k) / buckets
+  return 1 - safe
+for p in [10, 23, 50]:
+  print(p, round(collision_chance(p, 365) * 100))
+```
+<Sim name="code" opts={{"programs": [{"name": "The birthday chance for 10, 23 and 50 keys", "src": "function collision_chance(people, buckets):\n  safe = 1.0\n  for k in range(0, people):\n    safe = safe * (buckets - k) / buckets\n  return 1 - safe\nfor p in [10, 23, 50]:\n  print(p, round(collision_chance(p, 365) * 100))"}]}} caption="With `10` keys the chance of a collision is about `12` percent. With `23` keys it is `51` percent, already more than a coin flip. With `50` keys it is `97` percent." />
+
+So the mission's collision was not bad luck at all; with 23 keys it was slightly more likely than not. The general rule is that collisions become likely once the number of keys reaches about `√n` (more precisely, `1.18 × √n`), where `n` is the number of buckets. For 365 buckets, `√365 ≈ 19`, and 23 is just past the 50% point. This is why hash table designers pick a bucket count much larger than the number of keys they expect, and why "birthday attacks" on hash functions search for collisions sooner than people guess.
+
+## Expected value: what happens on average
+
+Probability tells you how likely one result is. **Expected value** tells you the average result if you repeat the experiment many times:
+
+`E[X] = x₁ × P(x₁) + x₂ × P(x₂) + ...`
+
+For a fair die, each face has probability `1/6`, so `E = (1 + 2 + 3 + 4 + 5 + 6) / 6 = 21 / 6 = 3.5`. You can never roll a 3.5, but roll the die a thousand times and the average will be very close to it. That makes expected value the right tool for decisions: a game that costs 3 to play and pays the face of one die is worth playing, because the expected profit is `3.5 − 3 = 0.5` per game.
+
+One more tool makes expected values easy to compute. **Linearity of expectation** says `E[X + Y] = E[X] + E[Y]` always, even when `X` and `Y` have nothing to do with each other. Flip 10 fair coins: each coin contributes `1 × 0.5 = 0.5` expected heads, so 10 coins contribute 5 expected heads, no matter how the coins are wired together.
+
+```text
+faces = 6
+total = 0
+for face in range(1, faces + 1):
+  total = total + face
+expected = total / faces
+print(expected)
+print(expected - 3)
+heads = 0.0
+for coin in range(0, 10):
+  heads = heads + 1 * 0.5
+print(heads)
+```
+<Sim name="code" opts={{"programs": [{"name": "A fair die and ten coins", "src": "faces = 6\ntotal = 0\nfor face in range(1, faces + 1):\n  total = total + face\nexpected = total / faces\nprint(expected)\nprint(expected - 3)\nheads = 0.0\nfor coin in range(0, 10):\n  heads = heads + 1 * 0.5\nprint(heads)"}]}} caption="The die's expected value is `3.5`, so a 3-coin game has expected profit `0.5`. Ten coins with a 0.5 chance each add up to `5` expected heads." />
+
+## Going deeper: independence and "at least one"
+
+Two events are **independent** when knowing one tells you nothing about the other. Coin flips are independent, so `P(A and B) = P(A) × P(B)`: two heads in a row is `1/2 × 1/2 = 1/4`, and three sixes on three dice is `1/6 × 1/6 × 1/6 = 1/216`.
+
+Events that overlap are not independent, and there you must avoid double counting. Draw one card from a deck: `P(king) = 4/52` and `P(heart) = 13/52`, but `P(king or heart)` is not `17/52`, because the king of hearts was counted twice. Subtract it once: `4/52 + 13/52 − 1/52 = 16/52`. "At least one" questions are usually fastest through the complement rule: `P(at least one six in four rolls) = 1 − (5/6)⁴`, which is about 0.518, slightly better than even.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Assuming two outcomes means 50/50.** A loaded die still has six faces, and a biased coin still has two sides; equal outcomes do not mean equal chances.
+- **Treating sums as the sample space.** The sums 2 to 12 are not equally likely. Count the 36 pairs instead.
+- **Adding probabilities of overlapping events.** `P(A or B) = P(A) + P(B) − P(A and B)`; without the subtraction, the king of hearts is counted twice.
+
+</Note>
+
+<Note kind="life" title="Probability around you">
+
+- Hash tables, Bloom filters and load balancers all size themselves around the birthday bound, which is why a table with 1,000 planned keys wants many thousands of buckets.
+- A 30% chance of rain is not a statement about today alone: forecasters mean it rained in 30% of the past days that looked like this one.
+- Insurance and game design both price products from expected value: the premium or the payout is set so that the average over many customers favours the house.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "A bag has 3 red and 7 blue marbles. What is the probability of drawing a red one?", o: ["7/10", "3/7", "3/10", "1/2"], a: 2, why: "3 favourable outcomes out of 3 + 7 = 10 equally likely ones." },
+  { q: "You roll two fair dice. What is P(sum = 7)?", o: ["1/12", "1/6", "1/11", "7/36"], a: 1, why: "There are 36 equally likely ordered pairs and 6 of them add to 7, so 6/36 = 1/6." },
+  { q: "About how many keys do you need in a 365-bucket hash table before a collision is more likely than not?", o: ["About 183", "About 23", "About 12", "About 365"], a: 1, why: "The birthday paradox: the answer is near √365 ≈ 19, and at 23 keys the chance passes 50%." },
+  { q: "You roll one fair die. What is the expected value?", o: ["3", "3.5", "4", "6"], a: 1, why: "E = (1 + 2 + 3 + 4 + 5 + 6) / 6 = 21/6 = 3.5. It is the long-run average, not a face you can roll." },
+  { q: "What is the chance of at least one head in two fair coin flips?", o: ["1/2", "3/4", "1/4", "2/3"], a: 1, why: "Use the complement: the only way to get no head is TT, with probability 1/4, so 1 − 1/4 = 3/4." }]} />
+
+<Exercise title="At least one six in four rolls">
+
+Write a Sahl program that computes the chance of getting at least one six in four rolls of a fair die, without simulating any rolls. Print the chance rounded to three decimals and as a whole percentage.
+<Fragment slot="solution">
+
+```text
+no_six = 1.0
+for roll in range(0, 4):
+  no_six = no_six * (5 / 6)
+at_least_one = 1 - no_six
+print(round(at_least_one * 1000) / 1000)
+print(round(at_least_one * 100))
+```
+It prints `0.518` and `52`. One roll misses a six with probability 5/6, four independent rolls all miss with `(5/6)⁴ ≈ 0.482`, so at least one six has probability `1 − 0.482 = 0.518`. It is a classic bet: slightly better than even money.
+
+</Fragment>
+</Exercise>

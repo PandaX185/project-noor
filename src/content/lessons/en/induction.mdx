@@ -1,0 +1,173 @@
+---
+summary: "\"How do you know a loop or a recursive function works for every possible input? Induction is the domino trick of math, and recurrences measure how much work a recursive function does.\""
+mission: "\"I wrote a recursive function and tested it on n = 1, 2 and 3. How can I be sure it works for n = 1,000,000 without testing every number?\""
+minutes: 40
+needs: ["recursion"]
+takeaways:
+  - "\"Mathematical induction has two parts: the base case (the first domino falls) and the inductive step (if domino k falls, domino k + 1 falls).\""
+  - "\"Loop invariants are induction in disguise: true before the loop, kept true by every iteration, and they give the answer when the loop ends.\""
+  - "\"A recurrence relation like T(n) = 2T(n/2) + n describes the cost of a recursive algorithm; unrolling it or drawing its recursion tree reveals its Big-O.\""
+  - "\"The naive recursive Fibonacci function is correct but makes about 2ⁿ calls, which is why remembering answers matters.\""
+refs:
+  - { title: "MIT 6.042J: Mathematics for Computer Science", url: "https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-fall-2010/", note: "Thorough guide to ordinary and strong induction." }
+  - { title: "Mathematical induction (Wikipedia)", url: "https://en.wikipedia.org/wiki/Mathematical_induction", note: "The domino picture, the base case and the inductive step, with examples." }
+  - { title: "Master theorem (analysis of algorithms) (Wikipedia)", url: "https://en.wikipedia.org/wiki/Master_theorem_(analysis_of_algorithms)", note: "How to read recurrences like T(n) = 2T(n/2) + n." }
+  - { title: "Loop invariant (Wikipedia)", url: "https://en.wikipedia.org/wiki/Loop_invariant", note: "The loop-invariant way of thinking about why a loop is correct." }
+---
+
+## The domino idea
+
+Testing is never enough. A function can pass a thousand tests and still fail on the next input, and there are infinitely many whole numbers. **Mathematical induction** is a two-step argument that covers all of them at once. Picture an endless row of dominoes standing on edge. You know two things:
+
+1. Someone knocked over the first domino. That is the **base case**.
+2. Every domino, if it falls, knocks over the next one. That is the **inductive step**.
+
+Together they mean every domino falls, and nobody had to watch them all go down.
+
+An induction proof has the same shape: first show the statement for the smallest value, then show "if it is true for `k`, it is also true for `k + 1`". Both parts are needed. Without the base case the chain never starts; without the step, the first domino falls and nothing else does.
+
+## Checking the sum formula
+
+The sum `1 + 2 + ... + n` has a closed formula: `n × (n + 1) / 2`. A recursive function computes it the slow way, peeling off one number at a time:
+
+```text
+function sum_to(n):
+  if n == 0:
+    return 0
+  return n + sum_to(n - 1)
+for n in [1, 2, 3, 10, 20]:
+  print(n, sum_to(n), n * (n + 1) // 2, sum_to(n) == n * (n + 1) // 2)
+```
+<Sim name="code" opts={{"programs": [{"name": "The recursive sum and the formula agree", "src": "function sum_to(n):\n  if n == 0:\n    return 0\n  return n + sum_to(n - 1)\nfor n in [1, 2, 3, 10, 20]:\n  print(n, sum_to(n), n * (n + 1) // 2, sum_to(n) == n * (n + 1) // 2)"}]}} caption="Every line prints `true`: for 1, 2, 3, 10 and 20 the recursive sum equals `n × (n + 1) / 2`, written `n * (n + 1) // 2` in code. Five tests are still only evidence, not proof." />
+
+Here is the proof in three lines:
+
+- **Base case** (`n = 0`): `sum_to(0)` returns 0, and `0 × 1 / 2 = 0`. True.
+- **Inductive step**: assume the formula holds for `k`, so `sum_to(k) = k(k + 1)/2`. Then `sum_to(k + 1) = sum_to(k) + (k + 1) = k(k + 1)/2 + (k + 1) = (k + 1)(k + 2)/2`, which is exactly the formula with `k + 1` in place of `n`.
+- With both parts, the statement holds for 0, therefore for 1, therefore for 2, and on for every whole number.
+
+The recursive call goes down from `n` to `n − 1` until it reaches the base case. Induction reads that same chain in the opposite direction, from 0 upward. Sahl has a practical limit here: it stops with a stack error when about 40 calls are waiting at once, so `sum_to(100)` fails even though the formula is right. Real compilers allow far more depth, but every one of them has a limit.
+
+## Loop invariants: induction inside a loop
+
+Induction is not only for paper proofs; it is how you reason about loops. A **loop invariant** is a statement that is true just before the loop starts and stays true after every iteration. If it also makes the answer obvious once the loop ends, the loop is correct. Here is a loop that finds the largest number:
+
+```text
+nums = [3, 1, 4, 1, 5, 9, 2]
+best = nums[0]
+for i in range(1, length(nums)):
+  if nums[i] > best:
+    best = nums[i]
+  print(i, nums[i], best)
+print("max", best)
+```
+<Sim name="code" opts={{"programs": [{"name": "best never goes down", "src": "nums = [3, 1, 4, 1, 5, 9, 2]\nbest = nums[0]\nfor i in range(1, length(nums)):\n  if nums[i] > best:\n    best = nums[i]\n  print(i, nums[i], best)\nprint(\"max\", best)"}]}} caption="The last column is the invariant in action: `best` is `3` after the first number, stays `3` when `1` arrives, becomes `4`, and finishes at `9`. It never decreases, and at the end it is the largest of all seven numbers." />
+
+The invariant is: **best is the largest of the numbers seen so far.** Check the three parts:
+
+- Before the loop: `best` starts as `nums[0]`, the only number seen so far. True.
+- Each iteration: if the new number beats `best`, `best` takes it; otherwise nothing changes. Either way it is still the largest seen so far.
+- When the loop ends: every number has been seen, so `best` is the largest of the whole list.
+
+Each pass passes the truth to the next pass, exactly like a falling domino. The only difference from `sum_to` is that the loop has a fixed number of passes, so the row of dominoes is finite.
+
+## Recurrences: induction on running time
+
+A **recurrence relation** describes the cost of a recursive algorithm in terms of its own cost on smaller inputs. Merge sort splits the list in two, sorts each half, and merges the halves with a linear pass over `n` items:
+
+`T(n) = 2T(n/2) + n`
+
+How fast does that grow? Unroll it, or imagine the recursion tree. The top level does `n` work. It splits into two problems of size `n/2`, which together do `2 × (n/2) = n` work on the next level. Every level does `n` work in total, and halving `n` until it reaches 1 takes about `log₂ n` levels. Total: `n log₂ n`. The next program evaluates the recurrence directly by making the two recursive calls and adding `n`:
+
+```text
+function work(n):
+  if n <= 1:
+    return 1
+  return 2 * work(n // 2) + n
+for n in [2, 4, 8, 16]:
+  print(n, work(n))
+```
+<Sim name="code" opts={{"programs": [{"name": "T(n) = 2T(n/2) + n, counted", "src": "function work(n):\n  if n <= 1:\n    return 1\n  return 2 * work(n // 2) + n\nfor n in [2, 4, 8, 16]:\n  print(n, work(n))"}]}} caption="For n = 2, 4, 8 and 16 the work is `4`, `12`, `32` and `80`. Compare with `n log₂ n + n`: `16 × 4 + 16 = 80` and `8 × 3 + 8 = 32`. The extra `n` is small next to `n log n`, which is why we call merge sort `O(n log n)`." />
+
+The base case `work(1) = 1` barely shows up in the total compared with `n log n`, but it is what makes the recursion stop. In a recurrence, the base case is the first domino again.
+
+## Counting recursive calls: the Fibonacci trap
+
+The same lens explains why naive Fibonacci is slow:
+
+```text
+function fib(n):
+  if n < 2:
+    return n
+  return fib(n - 1) + fib(n - 2)
+```
+
+It is tiny and correct, and every call calls itself twice. Add a counter in a record to see how often it runs:
+
+```text
+calls = {"n": 0}
+function fibc(n):
+  calls["n"] = calls["n"] + 1
+  if n < 2:
+    return n
+  return fibc(n - 1) + fibc(n - 2)
+for n in [5, 8, 10]:
+  calls["n"] = 0
+  print(n, fibc(n), calls["n"])
+```
+<Sim name="code" opts={{"programs": [{"name": "fib(10) makes 177 calls for an answer of 55", "src": "calls = {\"n\": 0}\nfunction fibc(n):\n  calls[\"n\"] = calls[\"n\"] + 1\n  if n < 2:\n    return n\n  return fibc(n - 1) + fibc(n - 2)\nfor n in [5, 8, 10]:\n  calls[\"n\"] = 0\n  print(n, fibc(n), calls[\"n\"])"}]}} caption="`fib(5) = 5` needs `15` calls, `fib(8) = 21` needs `67`, and `fib(10) = 55` needs `177`. Growing by a factor of about 1.6 per step, `fib(50)` needs more than 40 billion calls." />
+
+Every call branches into two smaller calls until it hits `n < 2`, so the call tree grows exponentially even though the answer only grows like `1.618ⁿ`. The fix is to remember answers you have already computed, which is the idea behind dynamic programming later in the course.
+
+## Going deeper: strong induction, and why this is not cheating
+
+Some proofs need a stronger step: assume the statement for **all** values smaller than `k`, not just for `k − 1`. That is **strong induction**. Example: every whole number above 1 can be written as a product of primes. If `k + 1` is prime, done. If not, it factors as `a × b` with both smaller than `k + 1`; by strong induction each of `a` and `b` is a product of primes, so the whole thing is too. You needed both factors, not just the number before.
+
+Why is none of this circular? You never assume what you want to prove. You prove one conditional sentence, "if the statement holds for `k`, then it holds for `k + 1`", for every `k`, and then you apply it to the base case like calling a function. Each application starts from something already established.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Skipping the base case.** "If it holds for k then it holds for k + 1" is true for plenty of false statements too. The base case is what starts the chain.
+- **Using the result inside the proof.** In the step you may assume the statement for `k` (or for all smaller values), never for `k + 1`.
+- **One base case is not enough for a two-step rule.** If the step jumps from `k` to `k + 2`, you need both `n = 0` and `n = 1`. And in Sahl, recursion keeps about 40 calls waiting at most, so `sum_to(100)` ends with a stack error even though the formula is fine.
+
+</Note>
+
+<Note kind="life" title="Induction around you">
+
+- Every recursive function you will ever write is justified by induction: base cases handle the smallest inputs, and each recursive call handles something smaller.
+- Loop invariants are how programmers argue that a `while` loop is right; they are also the idea behind assertions in tools that check programs formally.
+- Unrolling recurrences is the usual way to find the Big-O of divide-and-conquer algorithms like merge sort and binary search.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What are the two parts of an induction proof?", o: ["A guess and a test", "A base case and an inductive step", "A loop and a counter", "A theorem and a corollary"], a: 1, why: "The base case is the first domino; the inductive step shows that each falling domino knocks over the next." },
+  { q: "`sum_to` is correct for n = 0, 1 and 2. What does the inductive step give you?", o: ["All n ≥ 0, even though you never test them all", "Only n up to 100", "Nothing until you test n = 1,000,000", "Correctness for negative n as well"], a: 0, why: "If the statement holds for k it holds for k + 1, and with the base case that covers every whole number at once." },
+  { q: "In the loop that finds the maximum, what is the loop invariant?", o: ["best is the last number read", "best is the sum of the numbers seen so far", "best is the largest of the numbers seen so far", "i is always even"], a: 2, why: "The invariant holds before the loop and after every iteration, and when the loop ends \"seen so far\" means the whole list." },
+  { q: "A recursive algorithm does T(n) = 2T(n/2) + n work. Roughly how much is that?", o: ["O(n)", "O(n log n)", "O(n²)", "O(2ⁿ)"], a: 1, why: "The recursion tree has log₂ n levels and each level does n work in total, so n × log₂ n." },
+  { q: "Why does the naive recursive `fib(50)` take forever?", o: ["It recomputes the same Fibonacci values again and again, so the number of calls grows like 2ⁿ", "Because fib(50) is bigger than the memory", "Because Sahl has no loops", "Because adding two numbers is slow"], a: 0, why: "Each call branches into two smaller calls until it reaches 0 or 1; fib(10) already makes 177 calls to produce 55." }]} />
+
+<Exercise title="The sum of odd numbers">
+
+The sum of the first `n` odd numbers is `n²`: 1 = 1, 1 + 3 = 4, 1 + 3 + 5 = 9, and so on. Write a recursive function `odd_sum(n)` that adds the first `n` odd numbers and check it against `n * n` for every `n` from 1 to 10.
+<Fragment slot="solution">
+
+```text
+function odd_sum(n):
+  if n == 0:
+    return 0
+  return odd_sum(n - 1) + (2 * n - 1)
+ok = true
+for n in range(1, 11):
+  if odd_sum(n) != n * n:
+    ok = false
+print(odd_sum(5))
+print(odd_sum(10))
+print(ok)
+```
+It prints `25`, `100` and `true`. The induction is short: the base case is `odd_sum(0) = 0 = 0²`. For the step, `odd_sum(k + 1)` adds the next odd number `2(k + 1) − 1` to `odd_sum(k)`, and if `odd_sum(k) = k²` then `k² + 2k + 1 = (k + 1)²`. Every new odd number turns the square `k²` into the next square.
+
+</Fragment>
+</Exercise>

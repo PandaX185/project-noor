@@ -7,7 +7,7 @@ takeaways:
   - "**Key-value:** قاموس عملاق. سريع وبسيط. (Redis وDynamoDB)"
   - "**Document:** سجلات زي JSON مكتفية بنفسها، بشكل مرن. (MongoDB وFirestore)"
   - "**Wide-column:** صفوف بأعمدة ضخمة ومتباعدة، متوزعة على سيرفرات كتير. (Cassandra وHBase)"
-  - "**Graph:** nodes وعلاقات كبيانات أساسية، لتمشي على الروابط. (Neo4j)"
+  - "**Graph:** nodes وعلاقات كبيانات أساسية، عشان تمشي على الروابط. (Neo4j)"
   - "الاختيار عن **access patterns**: إزاي بتقرا البيانات هو اللي بيحدد الـ store."
 refs:
   - { title: "MongoDB: Data modelling", url: "https://www.mongodb.com/docs/manual/data-modeling/", note: "إمتى تعمل embed وإمتى تعمل reference." }
@@ -48,7 +48,7 @@ for p in products:
   print(p["name"], p["price"], extra)
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "شكل مرن", "src": "products = [{name: \"pen\", price: 5}, {name: \"shirt\", price: 120, size: \"M\"}, {name: \"phone\", price: 9000, storage: 128}]\nfor p in products:\n  extra = \"\"\n  if \"size\" in p:\n    extra = \" size \" + p[\"size\"]\n  if \"storage\" in p:\n    extra = \" storage \" + text(p[\"storage\"]) + \" GB\"\n  print(p[\"name\"], p[\"price\"], extra)"}]}} caption="المنتجات ممكن يبقى لها حقول مختلفة: القميص له مقاس، والموبايل له تخزين. مفيش `ALTER TABLE` ولا أعمدة فاضية. حرية الـ **schema-on-read** دي هي قوة الـ document store، وخطره: مفيش حاجة بتمنع غلطة إملائية في اسم حقل إلا لو ضفت validation." />
+<Sim name="code" opts={{"programs": [{"name": "شكل مرن", "src": "products = [{name: \"pen\", price: 5}, {name: \"shirt\", price: 120, size: \"M\"}, {name: \"phone\", price: 9000, storage: 128}]\nfor p in products:\n  extra = \"\"\n  if \"size\" in p:\n    extra = \" size \" + p[\"size\"]\n  if \"storage\" in p:\n    extra = \" storage \" + text(p[\"storage\"]) + \" GB\"\n  print(p[\"name\"], p[\"price\"], extra)"}]}} caption="المنتجات ممكن يبقى لها حقول مختلفة: القميص له مقاس، والموبايل له تخزين. مفيش `ALTER TABLE` ولا أعمدة فاضية. حرية الـ **schema-on-read** دي هي قوة الـ document store، وخطرها: مفيش حاجة بتمنع غلطة إملائية في اسم حقل إلا لو ضفت validation." />
 
 كويس لـ: المحتوى والـ catalogues وprofiles المستخدمين، وبيانات شكلها بيتنوع أو بيتغير. أمثلة: **MongoDB** وFirestore وCouchDB. MongoDB بتخليك تعمل queries جوّه الـ documents، وتعمل لها indexes، و(من 4.0) تستخدم transactions على كذا document.
 
@@ -92,7 +92,7 @@ print("friends of friends of Maya:", result)
 
 ## ندخل أعمق: النمذجة بالـ queries
 
-تصميم العلائقية بيبدأ من **الحقائق** (normalise وبعدين query). وتصميم الـ document والـ wide-column بيبدأ من **الأسئلة** (اعمل ليستة بـ queries بتاعتك، وبعدين شكّل البيانات فكل واحدة قراية واحدة). اعمل embed للي **بيتقرا مع بعض** وبيتغير مع بعض؛ واعمل reference للي مشترك أو كبير أو بيتغير لوحده. تغيير الـ queries بعدين ممكن يعني إعادة كتابة البيانات، فاتفكر الأول.
+تصميم العلائقية بيبدأ من **الحقائق** (normalise وبعدين query). وتصميم الـ document والـ wide-column بيبدأ من **الأسئلة** (اعمل ليستة بـ queries بتاعتك، وبعدين شكّل البيانات فكل واحدة قراية واحدة). اعمل embed للي **بيتقرا مع بعض** وبيتغير مع بعض؛ واعمل reference للي مشترك أو كبير أو بيتغير لوحده. تغيير الـ queries بعدين ممكن يعني إعادة كتابة البيانات، ففكّر الأول.
 
 <Note kind="trap" title="أخطاء شائعة">
 

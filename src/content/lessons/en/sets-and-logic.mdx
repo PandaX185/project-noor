@@ -1,0 +1,173 @@
+---
+summary: "\"Sets group unique items together, and logic lets you combine true/false conditions without bugs. Together they power database queries, filters and type systems.\""
+mission: "\"I have two lists of customers: those who bought coffee and those who bought tea. Help me find who bought both, who bought either, and write conditions that never misfire.\""
+minutes: 35
+needs: ["conditions"]
+takeaways:
+  - "\"A set holds unique elements with no order; union (A ∪ B), intersection (A ∩ B) and difference (A \\\\ B) combine them.\""
+  - "\"Truth tables list every possible combination of inputs for AND, OR and NOT.\""
+  - "\"De Morgan's laws: not (p and q) is (not p) or (not q); not (p or q) is (not p) and (not q).\""
+  - "\"Predicates turn into loops: for all (∀) stops at the first counterexample, there exists (∃) stops at the first witness.\""
+refs:
+  - { title: "MIT 6.042J: Mathematics for Computer Science", url: "https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-fall-2010/", note: "Formal introduction to propositional logic, predicates, and set operations." }
+  - { title: "De Morgan's laws (Wikipedia)", url: "https://en.wikipedia.org/wiki/De_Morgan%27s_laws", note: "The two rules for pushing a NOT inside a condition, with truth tables." }
+  - { title: "Set (mathematics) (Wikipedia)", url: "https://en.wikipedia.org/wiki/Set_(mathematics)", note: "Union, intersection and difference explained with pictures." }
+---
+
+## Sets: a bag with no duplicates
+
+A **set** is a collection where every item appears at most once and order does not matter. `{1, 2, 3}` and `{3, 1, 2}` are the same set, and `{1, 1, 2}` is simply `{1, 2}`. Sahl has no built-in set type, so we build one from a list: before adding an item, check that it is not already there.
+
+Three operations do most of the work:
+- **Union (`A ∪ B`)**: everything in `A`, or in `B`, or in both.
+- **Intersection (`A ∩ B`)**: only what is in **both** `A` and `B`.
+- **Difference (`A \\ B`)**: what is in `A` but not in `B`.
+
+A small shop keeps two lists: customers who bought coffee and customers who bought tea. Watch each operation turn into a loop:
+
+```text
+coffee = ["Ali", "Mona", "Omar", "Salma"]
+tea = ["Mona", "Salma", "Youssef", "Ali"]
+both = []
+for name in coffee:
+  if name in tea and not (name in both):
+    both.add(name)
+either = coffee.copy()
+for name in tea:
+  if not (name in either):
+    either.add(name)
+only_coffee = []
+for name in coffee:
+  if not (name in tea):
+    only_coffee.add(name)
+print(both)
+print(either)
+print(only_coffee)
+```
+<Sim name="code" opts={{"programs": [{"name": "Coffee and tea customers", "src": "coffee = [\"Ali\", \"Mona\", \"Omar\", \"Salma\"]\ntea = [\"Mona\", \"Salma\", \"Youssef\", \"Ali\"]\nboth = []\nfor name in coffee:\n  if name in tea and not (name in both):\n    both.add(name)\neither = coffee.copy()\nfor name in tea:\n  if not (name in either):\n    either.add(name)\nonly_coffee = []\nfor name in coffee:\n  if not (name in tea):\n    only_coffee.add(name)\nprint(both)\nprint(either)\nprint(only_coffee)"}]}} caption="`both` prints `[“Ali”, “Mona”, “Salma”]`, `either` prints all five names, and `only_coffee` prints `[“Omar”]`. The `in` check does the real work, and `not (... in ...)` is what keeps duplicates out." />
+
+All three results start as an empty list and grow with `.add`. A list keeps an order, so the printed names follow the original lists; a true set would not promise any order at all.
+
+## Logic: combining true and false
+
+Every `if` in your code is a tiny logic problem. When you join two conditions `p` and `q`:
+- `p and q` is true only when **both** are true.
+- `p or q` is true when **at least one** is true.
+- `not p` flips true to false and false to true.
+
+A **truth table** lists the answer for every possible input. Two conditions only have four input pairs, so we can print the whole table from a loop:
+
+```text
+for a in [false, true]:
+  for b in [false, true]:
+    left = not (a and b)
+    right = (not a) or (not b)
+    print(a, b, left, right, left == right)
+```
+<Sim name="code" opts={{"programs": [{"name": "De Morgan, row by row", "src": "for a in [false, true]:\n  for b in [false, true]:\n    left = not (a and b)\n    right = (not a) or (not b)\n    print(a, b, left, right, left == right)"}]}} caption="The third and fourth columns match in all four rows, and the last column prints `true` every time: `not (a and b)` always equals `(not a) or (not b)`." />
+
+Those two equal conditions are one of **De Morgan's laws**:
+
+- `not (a and b)` is the same as `(not a) or (not b)`
+- `not (a or b)` is the same as `(not a) and (not b)`
+
+In words: to negate a combined condition, push the `not` inside and swap `and` with `or`. Why? "It is not true that both are here" means at least one of them is missing. "It is not true that either is here" means both are missing.
+
+This is the source of a classic bug. The guard `if not (banned or underage)` and the sloppy `if not banned or underage` are not the same thing: the second one lets in every underage person, banned or not, because `or` only needs one side to be true. When in doubt, keep the brackets or draw the truth table.
+
+## For all, and there exists
+
+Logic gets really useful when a condition is about a whole collection. Two phrases cover most of it:
+
+- **For all** (∀): every item has the property. In code: start with `true`, and the moment one item fails, the answer is `false`.
+- **There exists** (∃): at least one item has the property. In code: start with `false`, and the moment one item passes, the answer is `true`.
+
+```text
+function all_even(nums):
+  for n in nums:
+    if n % 2 != 0:
+      return false
+  return true
+function any_even(nums):
+  for n in nums:
+    if n % 2 == 0:
+      return true
+  return false
+print(all_even([2, 4, 6]), any_even([2, 4, 6]))
+print(all_even([2, 3, 6]), any_even([1, 3, 5]))
+print(all_even([]), any_even([]))
+```
+<Sim name="code" opts={{"programs": [{"name": "Every item versus at least one", "src": "function all_even(nums):\n  for n in nums:\n    if n % 2 != 0:\n      return false\n  return true\nfunction any_even(nums):\n  for n in nums:\n    if n % 2 == 0:\n      return true\n  return false\nprint(all_even([2, 4, 6]), any_even([2, 4, 6]))\nprint(all_even([2, 3, 6]), any_even([1, 3, 5]))\nprint(all_even([]), any_even([]))"}]}} caption="Both `true` on `[2, 4, 6]`. The 3 in `[2, 3, 6]` breaks “every”, and `any_even([1, 3, 5])` finds no witness. The third line is the surprise: on the empty list, “for all” is `true` and “there exists” is `false`." />
+
+The empty list looks odd but is right: "every item is even" only fails when you find a counterexample, and there is none. Logicians call that **vacuously true**.
+
+The same pattern filters a list. Here is a loop that keeps the adults:
+
+```text
+ages = [19, 22, 17, 25, 31]
+adults = []
+for age in ages:
+  if age >= 18:
+    adults.add(age)
+print(adults)
+print(17 in ages, 18 in ages)
+print(adults == [19, 22, 25, 31])
+```
+<Sim name="code" opts={{"programs": [{"name": "Filtering with a condition", "src": "ages = [19, 22, 17, 25, 31]\nadults = []\nfor age in ages:\n  if age >= 18:\n    adults.add(age)\nprint(adults)\nprint(17 in ages, 18 in ages)\nprint(adults == [19, 22, 25, 31])"}]}} caption="`adults` prints `[19, 22, 25, 31]`. `17 in ages` prints `true` while `18 in ages` prints `false`: `in` asks “does there exist an item equal to this value?”." />
+
+## Going deeper: the algebra of conditions
+
+Logic obeys laws just like arithmetic, and they let you simplify code without guessing:
+
+1. **De Morgan** moves `not` inside a group.
+2. **Double negation**: `not (not p)` is just `p`. So `not (not (a in b))` is a slow way of writing `a in b`.
+3. **Distribution**: `a and (b or c)` equals `(a and b) or (a and c)`, and `a or (b and c)` equals `(a or b) and (a or c)`.
+4. **Contrapositive**: `if p then q` means the same as `if not q then not p`. "If it is a dog, it is an animal" says the same as "if it is not an animal, it is not a dog".
+
+Rule 2 has a Sahl twist: the language has no `not in` operator. `x not in y` is a parse error, so you write `not (x in y)`.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using `or` in a range check.** `age >= 18 and age <= 65` is right; `age >= 18 or age <= 65` is true for every number, because no number is on the wrong side of both.
+- **Dropping brackets after `not`.** `not a and b` is read as `(not a) and b`. Wrap the whole condition: `not (a and b)`.
+- **Expecting `all_*` on an empty list to be `false`.** No counterexample means the statement holds, so it returns `true`.
+
+</Note>
+
+<Note kind="life" title="Sets and logic around you">
+
+- A database query like `WHERE age >= 18 AND city = "Cairo"` is a condition applied to millions of rows; query planners rewrite such conditions using De Morgan to make them faster.
+- Search filters ("has a photo and is a friend, or has a mutual friend") are the same `and`/`or` tree you just built, only drawn on screen.
+- The `in` check inside a loop is why some beginner list code crawls: every `in` scans the whole list, so `n` items take about `n × n` comparisons.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is `{1, 2, 2, 3}`?", o: ["A list with four items", "The set with 1, 2 and 3", "An error, sets cannot repeat", "The set with 1, 2, 2 and 3"], a: 1, why: "Sets ignore duplicates, so the second 2 changes nothing." },
+  { q: "A = {1, 2, 3} and B = {2, 3, 4}. What is A ∩ B?", o: ["{1, 2, 3, 4}", "{2, 3}", "{1, 4}", "{1}"], a: 1, why: "Intersection keeps only what is in both sets: 2 and 3." },
+  { q: "Which condition is the same as `not (a and b)`?", o: ["`not a and not b`", "`(not a) or (not b)`", "`a or b`", "`not (a or b)`"], a: 1, why: "De Morgan: a NOT over an AND becomes an OR of NOTs." },
+  { q: "In code, how do you check that every item passes (∀)?", o: ["A loop that stops at the first item that fails", "A loop that counts the failures and divides by the total", "One `if` on the first item", "Sort the list first"], a: 0, why: "Start with true and return false on the first counterexample; if the loop finishes, every item passed." },
+  { q: "What does `all_even([])` return on an empty list?", o: ["false, because there are no even numbers", "An error", "true, because there is no counterexample", "nothing"], a: 2, why: "\"Every item is even\" means no item is odd. An empty list has no odd item, so the statement is vacuously true." }]} />
+
+<Exercise title="Coffee only">
+
+The shop wants a reusable function. Write `only_in(a, b)` that returns a new list with the items of `a` that are not in `b`, keeping their order, and test it on the coffee and tea lists.
+<Fragment slot="solution">
+
+```text
+function only_in(a, b):
+  result = []
+  for item in a:
+    if not (item in b):
+      result.add(item)
+  return result
+coffee = ["Ali", "Mona", "Omar", "Salma"]
+tea = ["Mona", "Salma", "Youssef", "Ali"]
+print(only_in(coffee, tea))
+print(only_in(tea, coffee))
+```
+It prints `["Omar"]` and then `["Youssef"]`. Swapping the arguments swaps the answer, which is why the difference is not a symmetrical operation like union and intersection.
+
+</Fragment>
+</Exercise>

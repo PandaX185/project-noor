@@ -34,20 +34,17 @@ On Ethernet a sender detects a collision. On radio it cannot, since its own sign
 4. **No ACK** means a collision or a loss, so wait a longer random time and retry.
 
 ```text
-channels = [1, 6, 11]
-crowd = [0, 0, 0]
-for n in [1, 6, 6, 11, 6, 1]:
-  for i in range(0, 3):
-    if channels[i] == n:
-      crowd[i] = crowd[i] + 1
-best = 0
-for i in range(1, 3):
-  if crowd[i] < crowd[best]:
-    best = i
-print("neighbours on channels", channels, "=", crowd, "-> pick channel", channels[best])
+backoffs = {laptop: 5, phone: 2, tv: 9}
+winner = ""
+lowest = 1000
+for name in ["laptop", "phone", "tv"]:
+  if backoffs[name] < lowest:
+    lowest = backoffs[name]
+    winner = name
+print(winner, "transmits first after", lowest, "idle slots; the others keep waiting")
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "The shortest wait goes first", "src": "channels = [1, 6, 11]\ncrowd = [0, 0, 0]\nfor n in [1, 6, 6, 11, 6, 1]:\n  for i in range(0, 3):\n    if channels[i] == n:\n      crowd[i] = crowd[i] + 1\nbest = 0\nfor i in range(1, 3):\n  if crowd[i] < crowd[best]:\n    best = i\nprint(\"neighbours on channels\", channels, \"=\", crowd, \"-> pick channel\", channels[best])"}]}} caption="Three devices drew random waits of 5, 2 and 9 slots. The phone's 2 expired first, so it spoke while the others heard the channel go busy and **froze** their counters. The randomness is what stops them all speaking at the same instant. When two draw the same number, they collide and draw again, over a wider range." />
+<Sim name="code" opts={{"programs": [{"name": "The shortest wait goes first", "src": "backoffs = {laptop: 5, phone: 2, tv: 9}\nwinner = \"\"\nlowest = 1000\nfor name in [\"laptop\", \"phone\", \"tv\"]:\n  if backoffs[name] < lowest:\n    lowest = backoffs[name]\n    winner = name\nprint(winner, \"transmits first after\", lowest, \"idle slots; the others keep waiting\")"}]}} caption="Three devices drew random waits of 5, 2 and 9 slots. The phone's 2 expired first, so it spoke while the others heard the channel go busy and **froze** their counters. The randomness is what stops them all speaking at the same instant. When two draw the same number, they collide and draw again, over a wider range." />
 
 This is why Wi-Fi slows down with **many devices**: the air time is divided, and every device spends part of it waiting.
 
@@ -69,17 +66,20 @@ This is why Wi-Fi slows down with **many devices**: the air time is divided, and
 Each band is cut into **channels**. On 2.4 GHz, channels overlap, and only **1, 6 and 11** do not overlap each other, so those are the sensible choices.
 
 ```text
-backoffs = {laptop: 5, phone: 2, tv: 9}
-winner = ""
-lowest = 1000
-for name in ["laptop", "phone", "tv"]:
-  if backoffs[name] < lowest:
-    lowest = backoffs[name]
-    winner = name
-print(winner, "transmits first after", lowest, "idle slots; the others keep waiting")
+channels = [1, 6, 11]
+crowd = [0, 0, 0]
+for n in [1, 6, 6, 11, 6, 1]:
+  for i in range(0, 3):
+    if channels[i] == n:
+      crowd[i] = crowd[i] + 1
+best = 0
+for i in range(1, 3):
+  if crowd[i] < crowd[best]:
+    best = i
+print("neighbours on channels", channels, "=", crowd, "-> pick channel", channels[best])
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "Pick the quietest channel", "src": "backoffs = {laptop: 5, phone: 2, tv: 9}\nwinner = \"\"\nlowest = 1000\nfor name in [\"laptop\", \"phone\", \"tv\"]:\n  if backoffs[name] < lowest:\n    lowest = backoffs[name]\n    winner = name\nprint(winner, \"transmits first after\", lowest, \"idle slots; the others keep waiting\")"}]}} caption="Six neighbouring networks use channels 1, 6, 6, 11, 6, 1. Counting them shows channel 11 is the least crowded, so a router placed there hears the least interference. Most routers do this automatically, and “auto” is usually right." />
+<Sim name="code" opts={{"programs": [{"name": "Pick the quietest channel", "src": "channels = [1, 6, 11]\ncrowd = [0, 0, 0]\nfor n in [1, 6, 6, 11, 6, 1]:\n  for i in range(0, 3):\n    if channels[i] == n:\n      crowd[i] = crowd[i] + 1\nbest = 0\nfor i in range(1, 3):\n  if crowd[i] < crowd[best]:\n    best = i\nprint(\"neighbours on channels\", channels, \"=\", crowd, \"-> pick channel\", channels[best])"}]}} caption="Six neighbouring networks use channels 1, 6, 6, 11, 6, 1. Counting them shows channel 11 is the least crowded, so a router placed there hears the least interference. Most routers do this automatically, and “auto” is usually right." />
 
 ## Joining a network
 

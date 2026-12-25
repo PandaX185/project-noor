@@ -6,7 +6,7 @@ needs: ["processes"]
 takeaways:
   - "الـ thread هي خط تنفيذ جوّه process. الـ threads في process واحدة بتتشارك الذاكرة والملفات المفتوحة، وكل واحدة ليها stack وregisters خاصة."
   - "الـ threads أرخص في الإنشاء والتبديل من الـ processes، وبتتواصل عن طريق الذاكرة المشتركة."
-  - "على cores كتيرة الـ threads بتشتغل فعلًا بالتوازي. وعلى core واحدة بتتناوب."
+  - "على cores كتير الـ threads بتشتغل فعلًا بالتوازي. وعلى core واحد بتتناوب."
   - "crash في thread واحدة ممكن يوقّع الـ process كلها، لأن الذاكرة مشتركة."
 refs:
   - { title: "OSTEP: Thread API", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-api.pdf", note: "الفصل العملي عن إنشاء الـ threads وانتظارها." }
@@ -51,7 +51,7 @@ print("shared total", shared["count"])
 
 ## بالتوازي ولا بالتناوب؟
 
-مع **core واحدة**، الـ threads بتتناوب، وإنت بتاخد **وهم** إن الحاجات بتحصل مع بعض (ده **concurrency**). ومع **cores كتير**، thread-ين بيشتغلوا فعلًا **في نفس اللحظة** (ده **parallelism**). والـ kernel في الأنظمة الحديثة بتجدول **الـ threads** مش الـ processes.
+مع **core واحد**، الـ threads بتتناوب، وإنت بتاخد **وهم** إن الحاجات بتحصل مع بعض (ده **concurrency**). ومع **cores كتير**، thread-ين بيشتغلوا فعلًا **في نفس اللحظة** (ده **parallelism**). والـ kernel في الأنظمة الحديثة بتجدول **الـ threads** مش الـ processes.
 
 نمط شائع هو مجموعة threads عاملة (pool) بتاخد شغل من ليستة، عشان الـ cores تفضل مشغولة.
 

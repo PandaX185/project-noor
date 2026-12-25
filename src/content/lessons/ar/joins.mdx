@@ -68,7 +68,7 @@ for s in students:
     print(s["name"], "has no grades")
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "لقاء اللي مفيش له مطابقة", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}, {id: 4, name: \"Adam\"}]\ngrades = [{student_id: 1, score: 90}, {student_id: 2, score: 60}]\nfor s in students:\n  found = false\n  for g in grades:\n    if s[\"id\"] == g[\"student_id\"]:\n      found = true\n  if not found:\n    print(s[\"name\"], \"has no grades\")"}]}} caption="الكود بيدوّر على الطلبة اللي مطابقوش حاجة. الـ left join مع `IS NULL` هي طريقة SQL إنها تقول نفس الكلام." />
+<Sim name="code" opts={{"programs": [{"name": "تلاقي اللي مفيش له مطابقة", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}, {id: 4, name: \"Adam\"}]\ngrades = [{student_id: 1, score: 90}, {student_id: 2, score: 60}]\nfor s in students:\n  found = false\n  for g in grades:\n    if s[\"id\"] == g[\"student_id\"]:\n      found = true\n  if not found:\n    print(s[\"name\"], \"has no grades\")"}]}} caption="الكود بيدوّر على الطلبة اللي مطابقوش حاجة. الـ left join مع `IS NULL` هي طريقة SQL إنها تقول نفس الكلام." />
 
 فيه أنواع تانية: **RIGHT JOIN** (صورة المراية)، **FULL JOIN** (احتفظ بالناحيتين)، **CROSS JOIN** (كل التزاوجات من غير شرط: نادرًا مطلوبة، وخطيرة مع جداول كبيرة).
 

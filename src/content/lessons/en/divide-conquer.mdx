@@ -2,7 +2,7 @@
 summary: "Divide and conquer breaks a problem into smaller copies of itself, solves each copy the same way until the copies are too small to split, then combines the answers. This lesson shows the three beats (divide, conquer, combine) on adding a list, computes powers by halving the exponent, looks at merge as the combine step, and counts out-of-order pairs in O(n log n) instead of O(n²). It also explains why halving gives log n levels of work."
 mission: "A truck just dropped 1,024 crates at the warehouse's splitting dock, and the shift needs an exact count before the doors close. Counting one by one will take forever, and the crates are already stacked in piles. Is there a way to hand each half of a pile to someone else, keep cutting piles in half until they are small enough to count at a glance, and add the numbers on the way back? Teach me to split the job before I split my head?"
 minutes: 35
-needs: ["recursion", "big-o"]
+needs: ["recursion", "big-o", "induction"]
 takeaways:
   - "Divide and conquer has three steps: divide the problem into smaller pieces of the same kind, conquer each piece by calling the same function until a base case is obvious, then combine the pieces' answers."
   - "`sum_all` splits the list at `mid = n // 2` and adds the two recursive answers. Without a base case (`n <= 1`) the calls never end: Sahl stops with a stack overflow."

@@ -78,7 +78,7 @@ print(allocate(30))
 print(allocate(20))
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "حد للذاكرة", "src": "group = {limit: 100, used: 0}\nfunction allocate(n):\n  if group[\"used\"] + n > group[\"limit\"]:\n    return \"denied\"\n  group[\"used\"] = group[\"used\"] + n\n  return \"ok\"\nprint(allocate(60))\nprint(allocate(30))\nprint(allocate(20))"}]}} caption="المجموعة تقدر تستخدم 100 وحدة في المجموع. الطلب اللي هيعدّي الحد بيترفض، فـ container واحدة مبتقدرش تاكل الجهاز كله." />
+<Sim name="code" opts={{"programs": [{"name": "حد للذاكرة", "src": "group = {limit: 100, used: 0}\nfunction allocate(n):\n  if group[\"used\"] + n > group[\"limit\"]:\n    return \"denied\"\n  group[\"used\"] = group[\"used\"] + n\n  return \"ok\"\nprint(allocate(60))\nprint(allocate(30))\nprint(allocate(20))"}]}} caption="المجموعة تقدر تستخدم 100 وحدة في المجموع. الطلب اللي هيعدّي الحد بيترفض، فـ container واحد مبيقدرش ياكل الجهاز كله." />
 
 الـ container بتبدأ في ملّي ثواني، لأن مفيش kernel guest تعمل boot، وبتستخدم ذاكرة قليلة. والـ **image** بتغلّف برنامج بكل مكتباته، فبيشتغل زي بعض في كل مكان ("اشتغل على جهازي" بقت "اشتغل في الـ image دي"). **Docker** سهّل ده، وـ**Kubernetes** بيشغّل آلاف الـ containers على أجهزة كتير.
 

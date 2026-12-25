@@ -40,7 +40,7 @@ print(allocate_block())
 print(allocate_block())
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "لقاء block فاضي", "src": "bitmap = [true, true, false, false, true, false]\nfunction allocate_block():\n  for i in range(0, length(bitmap)):\n    if not bitmap[i]:\n      bitmap[i] = true\n      return i\n  return -1\nprint(allocate_block())\nprint(allocate_block())\nprint(allocate_block())\nprint(allocate_block())"}]}} caption="الـ allocator بيفحص الـ bitmap لأول `false` وبيعلّمها مستخدمة. ولما مفيش block فاضي بيرجّع −1: الـ disk مليان." />
+<Sim name="code" opts={{"programs": [{"name": "تلاقي block فاضي", "src": "bitmap = [true, true, false, false, true, false]\nfunction allocate_block():\n  for i in range(0, length(bitmap)):\n    if not bitmap[i]:\n      bitmap[i] = true\n      return i\n  return -1\nprint(allocate_block())\nprint(allocate_block())\nprint(allocate_block())\nprint(allocate_block())"}]}} caption="الـ allocator بيفحص الـ bitmap لأول `false` وبيعلّمها مستخدمة. ولما مفيش block فاضي بيرجّع −1: الـ disk مليان." />
 
 ## الـ inode
 
@@ -71,7 +71,7 @@ print(blocks_needed(10) * block_size - 10)
 الـ **journal** هو log صغير. قبل ما يغيّر أي حاجة، الـ file system بيكتب **اللي ناوي يعمله**، وبعدين علامة **commit**، وبعدها بس بيعمل الشغل الحقيقي. بعد crash بيبص في الـ journal:
 
 - Entry كاملة (فيها commit) بتتعاد (**replay**).
-- Entry ناقصة بتتتجاهل.
+- Entry ناقصة بتتجاهل.
 
 ```text
 disk = {a: 1, b: 1}

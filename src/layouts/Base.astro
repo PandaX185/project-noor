@@ -13,7 +13,7 @@ const { lang, title, description, path, current, district } = Astro.props;
 const u = t(lang);
 const other: Lang = lang === 'en' ? 'ar' : 'en';
 const abs = (l: string) => new URL(href(`${l}/${path}`), Astro.site).href;
-const links = [['map', ''], ['index', 'lessons/'], ['language', 'language/'], ['glossary', 'glossary/'], ['search', 'search/']] as const;
+const links = [['map', ''], ['index', 'lessons/'], ['paths', 'paths/'], ['arena', 'arena/'], ['language', 'language/'], ['glossary', 'glossary/'], ['search', 'search/']] as const;
 ---
 <!doctype html>
 <html lang={lang} dir={u.dir} data-theme="night">

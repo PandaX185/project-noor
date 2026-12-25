@@ -59,7 +59,7 @@ for e in log:
 print(db, "committed transactions:", committed)
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "الشغل المتعمل له commit بس هو اللي بينجو", "src": "log = [{tx: 1, key: \"x\", value: 10}, {tx: 1, commit: true}, {tx: 2, key: \"y\", value: 99}]\ndb = {x: 1, y: 2}\ncommitted = []\nfor e in log:\n  if \"commit\" in e:\n    committed.add(e[\"tx\"])\nfor e in log:\n  if \"key\" in e and e[\"tx\"] in committed:\n    db[e[\"key\"]] = e[\"value\"]\nprint(db, \"committed transactions:\", committed)"}]}} caption="Transaction 1 كان عندها سجل commit، فتغييرها اتطبّق. وTransaction 2 مخلصتش commit، فتغييرها في `y` **اتتجاهل**. سجل الـ commit هو نقطة اللا رجوع." />
+<Sim name="code" opts={{"programs": [{"name": "الشغل المتعمل له commit بس هو اللي بينجو", "src": "log = [{tx: 1, key: \"x\", value: 10}, {tx: 1, commit: true}, {tx: 2, key: \"y\", value: 99}]\ndb = {x: 1, y: 2}\ncommitted = []\nfor e in log:\n  if \"commit\" in e:\n    committed.add(e[\"tx\"])\nfor e in log:\n  if \"key\" in e and e[\"tx\"] in committed:\n    db[e[\"key\"]] = e[\"value\"]\nprint(db, \"committed transactions:\", committed)"}]}} caption="Transaction 1 كان عندها سجل commit، فتغييرها اتطبّق. وTransaction 2 مخلصتش commit، فتغييرها في `y` **ماتنفّذش**. سجل الـ commit هو نقطة اللا رجوع." />
 
 ## الـ Checkpoints
 

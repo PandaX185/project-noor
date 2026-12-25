@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { readdirSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { availableParallelism } from 'node:os';
+import { ARENA_CHALLENGES } from '../src/data/arena.ts';
+import { ARENA_SOLUTIONS } from '../src/data/arena-solutions.ts';
 const root = new URL('../dist', import.meta.url).pathname, base = (process.env.SITE_BASE || '').replace(/\/$/, '');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.wasm': 'application/wasm' };
 const server = createServer(async (q, r) => {
@@ -72,6 +74,35 @@ await page.goto(`${origin}en/machine/why-binary/`); await page.waitForFunction((
 await page.locator('.gstage [role=button]').focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Space');
 if (!(await page.locator('.gfb.good').count())) problems.push('keyboard control of a switch failed');
 for (const [l, q] of [['en', 'noise'], ['ar', 'مفتاح']]) { await page.goto(`${origin}${l}/search/`); await page.fill('#q', q); try { await page.waitForSelector('.result', { timeout: 5000 }); } catch { problems.push(`search found nothing for ${q}`); } }
+// Arena: every starter must fail, every reference solution must pass and be saved, and progress must survive a reload.
+for (const lang of ['en', 'ar']) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+  page.on('pageerror', (e) => problems.push(`arena ${lang}: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && problems.push(`arena ${lang}: console ${m.text()}`));
+  await page.goto(`${origin}${lang}/arena/`);
+  if (!(await page.locator(`nav a[href$="/${lang}/arena/"]`).count())) problems.push(`arena ${lang}: no link in the main menu`);
+  for (const ch of ARENA_CHALLENGES) {
+    await page.locator(`.ch-item[data-id="${ch.id}"]`).click();
+    if ((await page.locator('#arena-code').inputValue()) !== ch.starter) problems.push(`arena ${lang}: editor does not show the starter for ${ch.id}`);
+    await page.locator('#arena-run').click();
+    const first = await page.locator('.test-row.pass').count();
+    if (first === ch.tests.length) problems.push(`arena ${lang}: starter for ${ch.id} already passes`);
+    if (!(await page.locator('.test-row.fail').count())) problems.push(`arena ${lang}: starter for ${ch.id} shows no failing test`);
+    await page.locator('#arena-code').fill(ARENA_SOLUTIONS[ch.id]);
+    await page.locator('#arena-run').click();
+    const pass = await page.locator('.test-row.pass').count();
+    if (pass !== ch.tests.length) problems.push(`arena ${lang}: solution for ${ch.id} passed ${pass}/${ch.tests.length}`);
+    if (!(await page.locator('.arena-banner.ok').count())) problems.push(`arena ${lang}: no success banner for ${ch.id}`);
+    if (!(await page.locator(`.ch-badge[data-badge="${ch.id}"].done`).count())) problems.push(`arena ${lang}: no done badge for ${ch.id}`);
+  }
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('nour:arena:done') || '[]'));
+  if (!ARENA_CHALLENGES.every((c) => stored.includes(c.id))) problems.push(`arena ${lang}: progress was not saved`);
+  await page.reload();
+  if ((await page.locator('#arena-count').textContent()) !== String(ARENA_CHALLENGES.length)) problems.push(`arena ${lang}: solved count not restored after reload`);
+  await page.locator('#arena-reset').click();
+  if ((await page.locator('#arena-code').inputValue()) !== ARENA_CHALLENGES[0].starter) problems.push(`arena ${lang}: reset does not bring back the starter`);
+  await page.close();
+}
 await browser.close(); server.close();
 console.log(`${pages.length} pages × 2 widths, ${sims} simulation runs, ${steps} guided steps solved.`);
 if (problems.length) { console.error([...new Set(problems)].join('\n')); process.exit(1); }

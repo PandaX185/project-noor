@@ -40,7 +40,7 @@ print(receive())
 
 ## Pipes
 
-الـ **pipe** قناة في اتجاه واحد. مخرجات برنامج بتجري لمدخلات اللي بعده، والـ kernel بتحتفظ بـ buffer صغير في النص. لما بيمتلي الكاتب بينام، ولما يفضى القارئ بينام (المنتج والمستهلك من درس الـ semaphores). في الـ shell الرمز `|` بيعمل ده.
+الـ **pipe** قناة في اتجاه واحد. مخرجات برنامج بتجري لمدخلات اللي بعده، والـ kernel بتحتفظ بـ buffer صغير في النص. لما بيتملي الكاتب بينام، ولما يفضى القارئ بينام (المنتج والمستهلك من درس الـ semaphores). في الـ shell الرمز `|` بيعمل ده.
 
 ```text
 function upper_stage(lines):
@@ -60,7 +60,7 @@ print(keep_long(upper_stage(data)))
 
 <Sim name="code" opts={{"programs": [{"name": "pipeline من مراحل", "src": "function upper_stage(lines):\n  out = []\n  for l in lines:\n    out.add(l.upper())\n  return out\nfunction keep_long(lines):\n  out = []\n  for l in lines:\n    if length(l) > 3:\n      out.add(l)\n  return out\ndata = [\"ok\", \"hello\", \"nour\", \"yes\"]\nprint(keep_long(upper_stage(data)))"}]}} caption="البيانات بتعدّي على تحويل لحروف كبيرة، وبعدين على فلتر. كل مرحلة مبتعرفش حاجة عن الباقي، وعشان كده الأدوات الصغيرة بتتجمّع كويس." />
 
-الـ **named pipe** (FIFO) ليه اسم ملف، فبرامج مش متعارفة تقدر تلاقيه.
+الـ **named pipe** (FIFO) ليه اسم ملف، فبرامج ماتعرفش بعض تقدر تلاقيه.
 
 ## الذاكرة المشتركة
 

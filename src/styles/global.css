@@ -128,6 +128,13 @@ footer p{margin:0}
 .refs{padding:0;list-style:none}.refs li{margin-bottom:14px}.refs span{display:block;color:var(--muted)}
 .finish{display:grid;gap:22px;margin-top:54px;padding-top:30px;border-top:1px solid var(--line)}
 .finish .btn{justify-self:start}
+.arena-next{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.arena-next h2{margin:0 0 6px;font-size:1.15rem}
+.arena-next p{margin:0 0 12px;color:var(--muted)}
+.arena-next-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.arena-next-list li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.arena-next-list a{font-weight:700;color:var(--accent)}
+.arena-next-list span{color:var(--muted);font-size:.93rem}
 .pager{display:grid;grid-template-columns:1fr 1fr;gap:16px}.pager a{padding:14px 18px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--text);line-height:1.5}
 .pager a:hover{border-color:var(--accent)}.pager a:last-child{text-align:end;grid-column:2}.pager small{display:block;color:var(--muted)}
 @media(max-width:560px){.pager{grid-template-columns:1fr}.pager a:last-child{grid-column:1}}
@@ -318,6 +325,13 @@ pre.form{border:1px solid var(--line);border-radius:8px;background:var(--bg2);pa
 .spot{background:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent);border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .body strong{transition:background .5s,box-shadow .5s}
 @media(max-width:700px){.buddy .rb{width:46px}.buddy .say{padding:7px 10px;font-size:.84rem}.buddy:not(.nudge) .say span{-webkit-line-clamp:2}}
+
+/* Floating Nour on Paths & Arena: bubble can hold a button / longer text */
+.buddy.nour-float .say{pointer-events:auto}
+.buddy.nour-float .say span{display:block;overflow:visible;-webkit-line-clamp:unset;max-height:38vh;overflow-y:auto}
+.buddy.nour-float .say small{white-space:normal}
+.buddy.nour-float .nour-hint-btn{pointer-events:auto;margin-top:8px}
+.buddy .nour-path-hint{display:block;margin-top:6px;color:var(--muted);font-size:.82rem}
 .focus .buddy{display:none}@media print{.buddy{display:none}}
 @media(prefers-reduced-motion:reduce){.buddy{transition:none}}
 .keep{border:1px solid var(--line);border-radius:14px;padding:20px 22px;background:var(--bg2);display:grid;gap:12px;transition:border-color .4s,box-shadow .4s}
@@ -328,3 +342,21 @@ pre.form{border:1px solid var(--line);border-radius:8px;background:var(--bg2);pa
 .sqlq{width:100%;min-height:90px;padding:10px;background:#0b1c22;color:#e8f4f0;border:1px solid var(--line);border-radius:8px;font:15px/1.5 var(--mono);resize:vertical}
 .sqlt{border-collapse:collapse;font:14px var(--mono);margin:6px 0}.sqlt th,.sqlt td{border:1px solid var(--line);padding:4px 10px;text-align:start}.sqlt th{background:var(--bg2);color:var(--accent)}.sqlt td.num{text-align:end}
 .sqlr{overflow:auto}.sqlt.res{outline:2px solid var(--accent)}.sqls{display:grid;gap:6px;margin-top:6px}.sqlt-wrap{overflow:auto}.sqlx .say.bad{color:#ff8a7a}
+
+/* celebration confetti (src/sims/celebrate.ts) */
+.celebrate-layer{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+.celebrate-layer i{position:absolute;display:block;animation:celebrate-fall ease-out forwards}
+.celebrate-layer i.halo{animation:celebrate-halo 1.2s ease-out forwards}
+@keyframes celebrate-fall{
+  0%{transform:translate(-50%,-50%) rotate(0);opacity:1}
+  70%{opacity:1}
+  100%{transform:translate(calc(-50% + var(--dx,0px)),calc(-50% + var(--dy,140px) + 180px)) rotate(var(--rot,200deg));opacity:0}
+}
+@keyframes celebrate-halo{
+  0%{transform:translate(-50%,-50%) scale(.4);opacity:.9;border-radius:50%}
+  100%{transform:translate(-50%,-50%) scale(2.6);opacity:0;border-radius:50%}
+}
+@media(prefers-reduced-motion:reduce){
+  .celebrate-layer i{animation:none!important;opacity:0}
+  .celebrate-layer i.halo{animation:celebrate-halo 1.2s ease-out forwards!important}
+}

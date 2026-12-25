@@ -15,7 +15,7 @@ refs:
 
 ## نفس الفكرة، مشاكل جديدة
 
-الـ Wi-Fi بيشيل نفس نوع frames بتاعة Ethernet، بـ MAC address وpayload. اللي بيتغيّر هو **الوسط**:
+الـ Wi-Fi بيشيل نفس نوع الـ frames بتاعة Ethernet، بـ MAC address وpayload. اللي بيتغيّر هو **الوسط**:
 
 | الكابل | الهوا |
 | --- | --- |
@@ -34,20 +34,17 @@ refs:
 4. **مفيش ACK** معناه collision أو ضياع، فاستنى وقت عشوائي أطول وحاول تاني.
 
 ```text
-channels = [1, 6, 11]
-crowd = [0, 0, 0]
-for n in [1, 6, 6, 11, 6, 1]:
-  for i in range(0, 3):
-    if channels[i] == n:
-      crowd[i] = crowd[i] + 1
-best = 0
-for i in range(1, 3):
-  if crowd[i] < crowd[best]:
-    best = i
-print("neighbours on channels", channels, "=", crowd, "-> pick channel", channels[best])
+backoffs = {laptop: 5, phone: 2, tv: 9}
+winner = ""
+lowest = 1000
+for name in ["laptop", "phone", "tv"]:
+  if backoffs[name] < lowest:
+    lowest = backoffs[name]
+    winner = name
+print(winner, "transmits first after", lowest, "idle slots; the others keep waiting")
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "أقصر انتظار بيتكلم الأول", "src": "channels = [1, 6, 11]\ncrowd = [0, 0, 0]\nfor n in [1, 6, 6, 11, 6, 1]:\n  for i in range(0, 3):\n    if channels[i] == n:\n      crowd[i] = crowd[i] + 1\nbest = 0\nfor i in range(1, 3):\n  if crowd[i] < crowd[best]:\n    best = i\nprint(\"neighbours on channels\", channels, \"=\", crowd, \"-> pick channel\", channels[best])"}]}} caption="تلات أجهزة سحبوا انتظار عشوائي 5 و2 و9 slots. الـ 2 بتاعة الموبايل خلصت الأول، فاتكلم والباقي سمعوا القناة بقت مشغولة و**جمّدوا** عدّاداتهم. العشوائية هي اللي بتمنعهم يتكلموا كلهم في نفس اللحظة. ولما اتنين يسحبوا نفس الرقم، بيعملوا collision وبيسحبوا تاني، من مدى أوسع." />
+<Sim name="code" opts={{"programs": [{"name": "أقصر انتظار بيتكلم الأول", "src": "backoffs = {laptop: 5, phone: 2, tv: 9}\nwinner = \"\"\nlowest = 1000\nfor name in [\"laptop\", \"phone\", \"tv\"]:\n  if backoffs[name] < lowest:\n    lowest = backoffs[name]\n    winner = name\nprint(winner, \"transmits first after\", lowest, \"idle slots; the others keep waiting\")"}]}} caption="تلات أجهزة سحبوا انتظار عشوائي 5 و2 و9 slots. الـ 2 بتاعة الموبايل خلصت الأول، فاتكلم والباقي سمعوا القناة بقت مشغولة و**جمّدوا** عدّاداتهم. العشوائية هي اللي بتمنعهم يتكلموا كلهم في نفس اللحظة. ولما اتنين يسحبوا نفس الرقم، بيعملوا collision وبيسحبوا تاني، من مدى أوسع." />
 
 عشان كده الـ Wi-Fi بيبطّأ مع **أجهزة كتير**: وقت الهوا بيتقسم، وكل جهاز بيصرف جزء منه في الانتظار.
 
@@ -69,17 +66,20 @@ print("neighbours on channels", channels, "=", crowd, "-> pick channel", channel
 كل band متقسم لـ **channels**. في 2.4 GHz الـ channels بتتداخل، و**1 وـ6 وـ11** بس مش بيتداخلوا مع بعض، فهم الاختيارات المنطقية.
 
 ```text
-backoffs = {laptop: 5, phone: 2, tv: 9}
-winner = ""
-lowest = 1000
-for name in ["laptop", "phone", "tv"]:
-  if backoffs[name] < lowest:
-    lowest = backoffs[name]
-    winner = name
-print(winner, "transmits first after", lowest, "idle slots; the others keep waiting")
+channels = [1, 6, 11]
+crowd = [0, 0, 0]
+for n in [1, 6, 6, 11, 6, 1]:
+  for i in range(0, 3):
+    if channels[i] == n:
+      crowd[i] = crowd[i] + 1
+best = 0
+for i in range(1, 3):
+  if crowd[i] < crowd[best]:
+    best = i
+print("neighbours on channels", channels, "=", crowd, "-> pick channel", channels[best])
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "اختار أهدى channel", "src": "backoffs = {laptop: 5, phone: 2, tv: 9}\nwinner = \"\"\nlowest = 1000\nfor name in [\"laptop\", \"phone\", \"tv\"]:\n  if backoffs[name] < lowest:\n    lowest = backoffs[name]\n    winner = name\nprint(winner, \"transmits first after\", lowest, \"idle slots; the others keep waiting\")"}]}} caption="ست شبكات جيران بتستخدم channels 1 وـ6 وـ6 وـ11 وـ6 وـ1. عدّهم بيوري إن channel 11 هي الأقل زحمة، فـ router موضوع هناك بيسمع أقل تشويش. معظم الـ routers بتعمل ده لوحدها، والـ “auto” غالبًا صح." />
+<Sim name="code" opts={{"programs": [{"name": "اختار أهدى channel", "src": "channels = [1, 6, 11]\ncrowd = [0, 0, 0]\nfor n in [1, 6, 6, 11, 6, 1]:\n  for i in range(0, 3):\n    if channels[i] == n:\n      crowd[i] = crowd[i] + 1\nbest = 0\nfor i in range(1, 3):\n  if crowd[i] < crowd[best]:\n    best = i\nprint(\"neighbours on channels\", channels, \"=\", crowd, \"-> pick channel\", channels[best])"}]}} caption="ست شبكات جيران بتستخدم channels 1 وـ6 وـ6 وـ11 وـ6 وـ1. عدّهم بيوري إن channel 11 هي الأقل زحمة، فـ router موضوع هناك بيسمع أقل تشويش. معظم الـ routers بتعمل ده لوحدها، والـ “auto” غالبًا صح." />
 
 ## الانضمام لشبكة
 

@@ -40,7 +40,7 @@ catch e:
 print("AP choice: answer from B anyway:", replica_b["x"], "(stale, A has", replica_a["x"], ")")
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "الاختيار في الكود", "src": "replica_a = {x: 1}\nreplica_b = {x: 1}\nreplica_a[\"x\"] = 2\nfunction read_cp(replica, connected):\n  if not connected:\n    throw \"unavailable: cannot confirm the latest value\"\n  return replica[\"x\"]\ntry:\n  read_cp(replica_b, false)\ncatch e:\n  print(\"CP choice:\", e)\nprint(\"AP choice: answer from B anyway:\", replica_b[\"x\"], \"(stale, A has\", replica_a[\"x\"], \")\")"}]}} caption="كتابة وصلت replica A ومش B، لأن الخط مقطوع. **CP**: الـ B بترفض ترد، لأنها مش متأكدة إنها الأحدث. صح، لكن المستخدم بيشوف error. **AP**: الـ B بترد بالموجود عندها، والمستخدم بياخد قيمة سريعة ممكن تكون **قديمة**. ولا واحد غلط. بيعتمد البيانات إيه." />
+<Sim name="code" opts={{"programs": [{"name": "الاختيار في الكود", "src": "replica_a = {x: 1}\nreplica_b = {x: 1}\nreplica_a[\"x\"] = 2\nfunction read_cp(replica, connected):\n  if not connected:\n    throw \"unavailable: cannot confirm the latest value\"\n  return replica[\"x\"]\ntry:\n  read_cp(replica_b, false)\ncatch e:\n  print(\"CP choice:\", e)\nprint(\"AP choice: answer from B anyway:\", replica_b[\"x\"], \"(stale, A has\", replica_a[\"x\"], \")\")"}]}} caption="كتابة وصلت replica A ومش B، لأن الخط مقطوع. **CP**: الـ B بترفض ترد، لأنها مش متأكدة إنها الأحدث. صح، لكن المستخدم بيشوف error. **AP**: الـ B بترد بالموجود عندها، والمستخدم بياخد قيمة سريعة ممكن تكون **قديمة**. ولا واحد غلط. بيعتمد على نوع البيانات." />
 
 | | بيختار | أثناء الـ partition | كويس لـ |
 | --- | --- | --- | --- |
@@ -84,7 +84,7 @@ print("quorum read of replicas 1 and 2:", best["val"], "(W + R = 4 > N = 3)")
 | --- | --- |
 | **Linearizable** (قوي) | بيتصرف كنسخة واحدة، بترتيب الوقت الحقيقي |
 | **Sequential** | الكل بيشوف نفس الترتيب، ممكن متأخر |
-| **Causal** | السبب قبل النتيجة، والحاجات الغير مرتبطة بأي ترتيب |
+| **Causal** | السبب قبل النتيجة، والحاجات اللي مش مرتبطة بأي ترتيب |
 | **Read-your-writes / session** | بتشوف تغييراتك إنت |
 | **Eventual** | لو الكتابة وقفت، كل النسخ **في الآخر** هتتفق |
 

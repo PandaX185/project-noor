@@ -9,7 +9,7 @@
 [![Open the site](https://img.shields.io/badge/open-the%20site-ffc247?style=for-the-badge&labelColor=0b1c22)](https://pandax185.github.io/project-noor/)
 [![العربية](https://img.shields.io/badge/%D8%A8%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%8A-%D8%A7%D8%A8%D8%AF%D8%A3-ffc247?style=for-the-badge&labelColor=0b1c22)](https://pandax185.github.io/project-noor/ar/)
 
-![Lessons](https://img.shields.io/badge/lessons-119%20of%20119-9fe870?labelColor=0b1c22)
+![Lessons](https://img.shields.io/badge/lessons-125%20of%20125-9fe870?labelColor=0b1c22)
 ![Languages](https://img.shields.io/badge/languages-English%20%2B%20Egyptian%20Arabic-9fe870?labelColor=0b1c22)
 ![Free](https://img.shields.io/badge/price-free%2C%20no%20accounts%2C%20no%20ads-9fe870?labelColor=0b1c22)
 [![License: MIT](https://img.shields.io/badge/license-MIT-9fe870?labelColor=0b1c22)](LICENSE)
@@ -20,18 +20,19 @@
 
 > *"Hi, I'm Nour. I'm here to guide you. We start from nothing, take it one small step at a time, and I'll be right beside you in every lesson."*
 
-Computer science has a reputation for jargon and walls. Nour is built to feel like the opposite: a small robot who walks next to you through six stories, one place at a time. You never read a definition without first touching the idea.
+Computer science has a reputation for jargon and walls. Nour is built to feel like the opposite: a small robot who walks next to you through seven stories, one place at a time. You never read a definition without first touching the idea.
 
-## A journey in six places
+## A journey in seven places
 
 | | Story | Where Nour is | What you do | Status |
 | :-: | --- | --- | --- | --- |
 | 1 | **The Machine** | Inside an empty PC case | Build a computer part by part, from switches and bits to the CPU, memory and boot | ✅ 14 lessons |
 | 2 | **Programming** | A tiny kiosk | Open a shop and add one program per lesson: variables, loops, functions, objects, errors, testing | ✅ 23 lessons |
-| 3 | **Data structures and algorithms** | A warehouse with a million parcels | Learn to find things fast: Big-O, arrays, hash tables, trees, heaps, graphs, sorting, dynamic programming | ✅ 28 lessons |
-| 4 | **Operating systems** | A control tower | Compare Linux, macOS and Windows kernels: processes, threads, memory, files, drivers, virtualization | ✅ 18 lessons |
-| 5 | **Databases** | A records office | Real SQL in your browser: queries, joins, design, indexes, transactions, replication, CAP | ✅ 18 lessons |
-| 6 | **Networking** | A post office | Layers, Wi-Fi, IP, TCP, DNS, HTTP, TLS, CDNs, attacks, and the journey of one tap | ✅ 18 lessons |
+| 3 | **Math for CS** | A toolbox in the corner | Pick up the six tools behind fast code: logarithms, sets and logic, counting, probability, induction, modular arithmetic | ✅ 6 lessons |
+| 4 | **Data structures and algorithms** | A warehouse with a million parcels | Learn to find things fast: Big-O, arrays, hash tables, binary search, sorting, trees, heaps, graphs, dynamic programming | ✅ 28 lessons |
+| 5 | **Operating systems** | A control tower | Compare Linux, macOS and Windows kernels: processes, threads, memory, files, drivers, virtualization | ✅ 18 lessons |
+| 6 | **Databases** | A records office | Real SQL in your browser: queries, joins, design, indexes, transactions, replication, CAP | ✅ 18 lessons |
+| 7 | **Networking** | A post office | Layers, Wi-Fi, IP, TCP, DNS, HTTP, TLS, CDNs, attacks, and the journey of one tap | ✅ 18 lessons |
 
 ## What a lesson feels like
 
@@ -70,6 +71,12 @@ Nour is only a face, and it reacts to you. It gets curious about a new step, che
 </tr>
 </table>
 
+## More than lessons
+
+- **Learning paths and capstones:** curated routes for beginners, exam prep and backend builders, each ending in hands-on projects that combine districts. Everything linkable from the [Paths page](https://pandax185.github.io/project-noor/en/paths/).
+- **Exercise Arena:** write real code in Sahl and get instant automatic feedback on challenges across programming, DSA, and math. Your solved challenges stay in your browser.
+- **Authoring tools:** lessons, guided scenes and code samples are checked by small scripts in `scripts/authoring/`; see [docs/authoring.md](docs/authoring.md).
+
 ## Egyptian Arabic, not a translation
 
 <img align="right" src="docs/img/hero-ar.png" alt="The Arabic home page: أهلًا، أنا نور." width="420">
@@ -96,7 +103,7 @@ Nour is a young project, and there is a lot of room to help:
 
 - **Found a mistake, or a sentence that confused you?** [Open an issue](https://github.com/PandaX185/project-noor/issues/new/choose). This is the most valuable thing you can do.
 - **Native Arabic speakers:** tell us if a line sounds stiff or unnatural.
-- **Want to write or improve a lesson?** Read the [contributing guide](CONTRIBUTING.md).
+- **Want to write or improve a lesson?** Read the [contributing guide](CONTRIBUTING.md) and the [authoring tools](docs/authoring.md).
 
 Please be kind to each other. See the [code of conduct](CODE_OF_CONDUCT.md).
 

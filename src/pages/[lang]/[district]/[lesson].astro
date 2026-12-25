@@ -12,6 +12,7 @@ import Exercise from '../../../components/Exercise.astro';
 import Note from '../../../components/Note.astro';
 import { t, href } from '../../../data/ui';
 import { allLessons, findLesson, type Lang } from '../../../data/curriculum';
+import { ARENA_CHALLENGES } from '../../../data/arena';
 
 export async function getStaticPaths() {
   const entries = await getCollection('lessons');
@@ -35,6 +36,7 @@ const url = (l: typeof lesson) => href(`${lang}/${l.district.id}/${l.slug}/`);
 const part = parts[lesson.slug];
 const guided = `../../../guides/scenes/${lesson.slug}.ts` in import.meta.glob('../../../guides/scenes/*.ts');
 const needs = f.needs.map((s) => { const l = findLesson(s); if (!l) throw new Error(`${entry.id}: unknown prerequisite ${s}`); return l; });
+const arenaForLesson = ARENA_CHALLENGES.filter((c) => c.lessons.includes(lesson.slug));
 ---
 <Base lang={lang} title={lesson.title[lang]} description={f.summary} path={`${d.id}/${lesson.slug}/`} district={d.id}>
   <div class="wrap">
@@ -67,6 +69,17 @@ const needs = f.needs.map((s) => { const l = findLesson(s); if (!l) throw new Er
       </div>
       <div class="finish" data-pagefind-ignore>
         <div class="nourbit"><Robot story={d.id} /><button class="btn primary" id="done" type="button" data-on={u.done} data-off={u.markDone} data-id={lesson.slug} data-nudge={u.nudge} data-saved={u.saved}>{u.markDone}</button></div>
+        {arenaForLesson.length > 0 && (
+          <section class="arena-next">
+            <h2>{u.arenaNext}</h2>
+            <p>{u.arenaNextText}</p>
+            <ul class="arena-next-list">
+              {arenaForLesson.map((ch) => (
+                <li><a href={href(`${lang}/arena/?exercise=${ch.id}`)}>{ch.title[lang === 'ar' ? 1 : 0]}</a><span>{ch.description[lang === 'ar' ? 1 : 0]}</span></li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section class="keep" id="keep" data-total={allLessons.length}>
           <h2>{u.keepTitle}</h2><p>{u.keepText}</p>
           <div class="actions"><span class="count">{u.keepCount}: <b data-count>0</b> / {allLessons.length}</span><button class="btn" id="exp" type="button">{u.export}</button><button class="btn" id="imp" type="button">{u.import}</button><input type="file" id="file" accept="application/json" hidden aria-label={u.import} /></div>
@@ -81,11 +94,14 @@ const needs = f.needs.map((s) => { const l = findLesson(s); if (!l) throw new Er
 </Base>
 <script>
   import { done, toggle, paint, exportFile, importFile } from '../../../sims/progress';
+  import { celebrateEl } from '../../../sims/celebrate';
   const b = document.getElementById('done') as HTMLButtonElement;
   const show = () => { const on = done().includes(b.dataset.id!); b.textContent = on ? b.dataset.on! : b.dataset.off!; b.classList.toggle('primary', !on); };
   b.addEventListener('click', () => {
     toggle(b.dataset.id!); show();
-    window.dispatchEvent(new CustomEvent('nour:feel', { detail: { mood: done().includes(b.dataset.id!) ? 'cheer' : 'oops', ms: 3000 } }));
+    const finished = done().includes(b.dataset.id!);
+    if (finished) celebrateEl(b);
+    window.dispatchEvent(new CustomEvent('nour:feel', { detail: { mood: finished ? 'cheer' : 'oops', ms: 3000 } }));
     const p = document.querySelector('.pc .here');
     if (p && done().includes(b.dataset.id!)) { p.classList.add('pop'); }
   });

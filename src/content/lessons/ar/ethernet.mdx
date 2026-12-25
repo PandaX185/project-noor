@@ -83,7 +83,7 @@ print("sent check", sent, "received check", checksum(data), "damaged:", sent != 
 
 ## الـ Loops والـ spanning tree
 
-لو switchين موصلين بكابلين، الـ broadcast ممكن يلف للأبد (**broadcast storm**) ويوقّع الشبكة، لأن الـ Ethernet frames مفيهاش "time to live". بروتوكول **Spanning Tree (STP)** بيقفل الـ links الزيادة لحد ما واحد يتحتاج. الـ data centres الحديثة بتتجنب المشكلة بتصاميم routed (شوف درس الـ routing).
+لو اتنين switches موصلين بكابلين، الـ broadcast ممكن يلف للأبد (**broadcast storm**) ويوقّع الشبكة، لأن الـ Ethernet frames مفيهاش "time to live". بروتوكول **Spanning Tree (STP)** بيقفل الـ links الزيادة لحد ما واحد يتحتاج. الـ data centres الحديثة بتتجنب المشكلة بتصاميم routed (شوف درس الـ routing).
 
 ## معدات وأنظمة حقيقية
 
@@ -95,7 +95,7 @@ print("sent check", sent, "received check", checksum(data), "damaged:", sent != 
 | **macOS / Windows** | فيهم bridging كمان (Internet sharing وHyper-V virtual switch)، لكنهم غالبًا **end hosts** |
 | **الكابلات** | Cat 5e (1 Gbps) وCat 6 (لحد 10 Gbps على مسافات قصيرة) وfibre للمسافات الطويلة |
 
-**ده مهم ليه؟** كل حاجة فوق Ethernet بتفترض "وصّل الـ frame دي لـ MAC ده على شبكتي المحلية". درس الـ router بيبني على كده: الـ router جهاز رجل في كل شبكة من اتنين محليين.
+**ده مهم ليه؟** كل حاجة فوق Ethernet بتفترض "وصّل الـ frame دي لـ MAC ده على شبكتي المحلية". درس الـ router بيبني على كده: الـ router جهاز حاطط رجل في كل شبكة من اتنين محليين.
 
 ## ندخل أعمق: ليه عناوين MAC ممكن تتخدع
 

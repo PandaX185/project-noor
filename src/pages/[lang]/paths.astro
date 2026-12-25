@@ -1,0 +1,259 @@
+---
+import Base from '../../layouts/Base.astro';
+import { href } from '../../data/ui';
+import { districts, type Lang, type Text } from '../../data/curriculum';
+import { learningPaths, capstones } from '../../data/paths';
+import Robot from '../../components/Robot.astro';
+
+export const getStaticPaths = () => [{ params: { lang: 'en' } }, { params: { lang: 'ar' } }];
+const lang = Astro.params.lang as Lang;
+
+const copy = {
+  en: {
+    title: 'Learning Paths & Capstones',
+    intro: 'Follow a curated route for your goal, or combine multiple districts in a hands-on capstone project.',
+    pathsHead: 'Curated Learning Paths',
+    capstonesHead: 'Capstone Projects',
+    capstonesIntro: 'Multi-topic projects that tie together what you learned across districts.',
+    combines: 'Combines',
+    requirements: 'Requirements',
+    extensions: 'Extension ideas',
+    doneLabel: 'done',
+    nourIntro: 'Pick a path and I will walk you through it.',
+  },
+  ar: {
+    title: 'مسارات التعلم والمشاريع',
+    intro: 'امشي في مسار جاهز حسب هدفك، أو اجمع كذا قصة مع بعض في مشروع عملي متكامل.',
+    pathsHead: 'مسارات تعلم مختارة',
+    capstonesHead: 'مشاريع التخرج (Capstones)',
+    capstonesIntro: 'مشاريع بتجمع أكتر من مجال عشان تطبّق اللي اتعلمته عملي.',
+    combines: 'بيجمع بين',
+    requirements: 'المطلوب',
+    extensions: 'أفكار للتطوير',
+    doneLabel: 'خلصت',
+    nourIntro: 'اختار مسار وأنا أمشي معاك فيه.',
+  },
+}[lang];
+
+const lessonMap = new Map<string, { title: Text; districtTitle: Text }>();
+const districtMap = new Map<string, Text>();
+for (const d of districts) {
+  districtMap.set(d.id, d.title);
+  for (const l of d.lessons) {
+    lessonMap.set(`${d.id}/${l.slug}`, { title: l.title, districtTitle: d.title });
+  }
+}
+---
+<Base lang={lang} title={copy.title} description={copy.intro} path="paths/" current="paths">
+  <div class="wrap">
+    <header class="pagehead">
+      <h1>{copy.title}</h1>
+      <p>{copy.intro}</p>
+    </header>
+
+
+    <section class="paths-sec">
+      <h2>{copy.pathsHead}</h2>
+      <div class="paths-grid">
+        {learningPaths.map((p) => {
+          const slugs = p.milestones.map((m) => m.slug).join(',');
+          return (
+            <article class="path-card" data-path-slugs={slugs} data-path-id={p.id} data-nour-en={p.nour.en} data-nour-ar={p.nour.ar} data-title-en={p.title.en} data-title-ar={p.title.ar} tabindex="0" role="button" aria-expanded="false">
+              <div class="path-head">
+                <div>
+                  <h3>{p.title[lang]}</h3>
+                  <p class="path-aud">{p.audience[lang]}</p>
+                </div>
+                <span class="path-prog" data-path-progress>0 / {p.milestones.length} {copy.doneLabel}</span>
+              </div>
+              <p class="path-sub">{p.subtitle[lang]}</p>
+              <ol class="milestones">
+                {p.milestones.map((m, i) => {
+                  const info = lessonMap.get(`${m.district}/${m.slug}`);
+                  return (
+                    <li>
+                      <a href={href(`${lang}/${m.district}/${m.slug}/`)} data-slug={m.slug} data-d={m.district}>
+                        <span class="m-num">{i + 1}</span>
+                        <span class="m-title">{info ? info.title[lang] : m.slug}</span>
+                        <span class="m-dist">{info ? info.districtTitle[lang] : m.district}</span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ol>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+
+    <section class="caps-sec">
+      <h2>{copy.capstonesHead}</h2>
+      <p class="caps-intro">{copy.capstonesIntro}</p>
+      <div class="caps-grid">
+        {capstones.map((c) => (
+          <article class="cap-card">
+            <h3>{c.title[lang]}</h3>
+            <p class="cap-sum">{c.summary[lang]}</p>
+            <div class="cap-dists" aria-label={copy.combines}>
+              {c.districts.map((d) => (
+                <a class="cap-badge" data-d={d} href={href(`${lang}/${d}/`)}>{districtMap.get(d)?.[lang] ?? d}</a>
+              ))}
+            </div>
+            <div class="cap-cols">
+              <div>
+                <h4>{copy.requirements}</h4>
+                <ul>{c.requirements[lang].map((r) => <li>{r}</li>)}</ul>
+              </div>
+              <div>
+                <h4>{copy.extensions}</h4>
+                <ul>{c.extensions[lang].map((e) => <li>{e}</li>)}</ul>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  </div>
+
+    <div class="buddy on nour-float" id="nour-buddy">
+      <Robot story="programming" mood="happy" label={copy.title} />
+      <div class="say">
+        <small id="nour-path-title">{learningPaths[0].title[lang]}</small>
+        <span id="nour-path-text">{learningPaths[0].nour[lang]}</span>
+        <span class="nour-path-hint">{copy.nourIntro}</span>
+      </div>
+    </div>
+</Base>
+
+<script>
+  import { done } from '../../sims/progress';
+  import { talk } from '../../sims/nour';
+  import { celebrateEl } from '../../sims/celebrate';
+  const nourText = document.getElementById('nour-path-text')!;
+  const nourTitle = document.getElementById('nour-path-title')!;
+  const nourFace = document.querySelector('#nour-buddy svg.rb') as unknown as Element | null;
+  let shownPath = '';
+  const speak = (card: HTMLElement, animate = true) => {
+    const id = card.dataset.pathId || '';
+    if (!id || id === shownPath) return;
+    shownPath = id;
+    const ar = document.documentElement.lang === 'ar';
+    nourText.textContent = (ar ? card.dataset.nourAr : card.dataset.nourEn) || '';
+    nourTitle.textContent = (ar ? card.dataset.titleAr : card.dataset.titleEn) || '';
+    card.setAttribute('aria-expanded', 'true');
+    if (animate && nourFace) talk(nourFace, 2000);
+  };
+  document.querySelectorAll<HTMLElement>('.path-card').forEach((card) => {
+    card.addEventListener('click', (e) => { if (!(e.target as Element).closest('a')) speak(card); });
+    card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); speak(card); } });
+    card.addEventListener('focus', () => speak(card));
+  });
+  // Nour follows the path on screen: as you scroll, he describes whichever
+  // path card is crossing the middle of the viewport.
+  const visible = new Map<HTMLElement, number>();
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) visible.set(e.target as HTMLElement, e.isIntersecting ? e.intersectionRatio : 0);
+    let best: HTMLElement | null = null, bestRatio = 0;
+    visible.forEach((r, el) => { if (r > bestRatio) { bestRatio = r; best = el; } });
+    if (best && bestRatio > 0.05) speak(best);
+  }, { threshold: [0, 0.1, 0.25, 0.5, 0.75, 1], rootMargin: '-35% 0px -35% 0px' });
+  document.querySelectorAll<HTMLElement>('.path-card').forEach((c) => io.observe(c));
+  const d = new Set(done());
+  document.querySelectorAll<HTMLElement>('[data-path-slugs]').forEach((card) => {
+    const slugs = (card.dataset.pathSlugs || '').split(',').filter(Boolean);
+    const count = slugs.filter((s) => d.has(s)).length;
+    const el = card.querySelector<HTMLElement>('[data-path-progress]');
+    if (el) {
+      el.textContent = el.textContent!.replace(/^\d+/, String(count));
+      if (count === slugs.length && slugs.length > 0) {
+        el.classList.add('done');
+        celebrateEl(card);
+        window.dispatchEvent(new CustomEvent('nour:feel', { detail: { mood: 'cheer', ms: 3500 } }));
+      }
+    }
+  });
+</script>
+
+<style>
+  .path-card { cursor: pointer; }
+  .path-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .paths-sec, .caps-sec { margin-top: 2.2rem; }
+  .paths-sec h2, .caps-sec h2 { margin-bottom: 0.6rem; }
+  .caps-intro { color: var(--muted); margin-bottom: 1.2rem; }
+  .paths-grid { display: grid; gap: 1.5rem; margin-top: 1rem; }
+  .path-card, .cap-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1.25rem 1.4rem;
+  }
+  .path-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+  .path-head h3, .cap-card h3 { margin: 0; font-size: 1.25rem; }
+  .path-aud { margin: 0.25rem 0 0; font-size: 0.88rem; color: var(--muted); }
+  .path-sub { margin: 0.75rem 0 1rem; color: var(--ink); }
+  .path-prog {
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .path-prog.done { border-color: var(--accent); color: var(--accent); }
+  .milestones {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 0.5rem;
+  }
+  .milestones a {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    text-decoration: none;
+    color: inherit;
+    font-size: 0.92rem;
+    transition: border-color 0.15s;
+  }
+  .milestones a:hover { border-color: var(--accent); }
+  .milestones a.lit { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .m-num {
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .milestones a.lit .m-num { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  .m-title { flex: 1; min-width: 0; }
+  .m-dist { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+
+  .caps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; }
+  .cap-sum { color: var(--muted); margin: 0.5rem 0 0.85rem; }
+  .cap-dists { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1rem; }
+  .cap-badge {
+    font-size: 0.8rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    text-decoration: none;
+    color: var(--ink);
+  }
+  .cap-badge:hover { border-color: var(--accent); }
+  .cap-cols { display: grid; gap: 0.9rem; }
+  .cap-cols h4 { margin: 0 0 0.35rem; font-size: 0.95rem; }
+  .cap-cols ul { margin: 0; padding-inline-start: 1.2rem; font-size: 0.9rem; color: var(--muted); }
+  .cap-cols li + li { margin-top: 0.25rem; }
+</style>

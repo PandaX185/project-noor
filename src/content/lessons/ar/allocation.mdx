@@ -39,7 +39,7 @@ print(alloc(50))
 print(alloc(40))
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "تلات طلبات", "src": "free_blocks = [{start: 0, size: 100}]\nfunction alloc(size):\n  for b in free_blocks:\n    if b[\"size\"] >= size:\n      addr = b[\"start\"]\n      b[\"start\"] = b[\"start\"] + size\n      b[\"size\"] = b[\"size\"] - size\n      return addr\n  return -1\nprint(alloc(30))\nprint(alloc(50))\nprint(alloc(40))"}]}} caption="أول اتنين بينجحوا، عند 0 و30. والتالت محتاج 40 لكن فاضل 20 بس، فبيفشل بـ −1 مع إن الذاكرة عمرها ما امتلت." />
+<Sim name="code" opts={{"programs": [{"name": "تلات طلبات", "src": "free_blocks = [{start: 0, size: 100}]\nfunction alloc(size):\n  for b in free_blocks:\n    if b[\"size\"] >= size:\n      addr = b[\"start\"]\n      b[\"start\"] = b[\"start\"] + size\n      b[\"size\"] = b[\"size\"] - size\n      return addr\n  return -1\nprint(alloc(30))\nprint(alloc(50))\nprint(alloc(40))"}]}} caption="أول اتنين بينجحوا، عند 0 و30. والتالت محتاج 40 لكن فاضل 20 بس، فبيفشل بـ −1 مع إن الذاكرة عمرها ما اتملت." />
 
 سياسات تانية: **best fit** (أصغر بلوك بيتّسع، وبيسيب فتافيت صغيرة)، و**worst fit** (الأكبر، وبيحافظ على قطع كبيرة لحد). ولما حاجة تتحرّر، البلوكات الفاضية المتجاورة **بتتدمج** (**coalescing**)، وإلا الفجوات عمرها ما هترجع تكبر.
 

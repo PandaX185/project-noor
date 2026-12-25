@@ -6,7 +6,7 @@ needs: ["normalization"]
 takeaways:
   - "الـ database بتقرا وتكتب في **pages** بحجم ثابت (من 4 لـ 16 KB)، لأن الـ disks والـ SSDs سريعة في الـ blocks وبطيئة في البايت الواحد."
   - "الصفوف عايشة في pages. قراءات pages أقل معناها query أسرع، والفكرة دي لوحدها بتفسّر معظم الأداء."
-  - "الـ **B-tree** بيخلّي البيانات مترتبة في pages عشان لقاء صف واحد ياخد كام قراءة page، مش آلاف."
+  - "الـ **B-tree** بيخلّي البيانات مترتبة في pages عشان تلاقي صف واحد في كام قراءة page، مش آلاف."
   - "**Row stores** بتحط الصف كله مع بعض، وده بيناسب التطبيقات. **Column stores** بتحط كل عمود مع بعضه، وده بيناسب التحليلات."
 refs:
   - { title: "Use The Index, Luke: a guide to database performance", url: "https://use-the-index-luke.com", note: "كتاب مجاني عن إزاي الـ databases بتلاقي الصفوف." }

@@ -1,0 +1,173 @@
+---
+summary: "\"المجموعات بتجمّع العناصر الفريدة مع بعض، والمنطق بيخليك تجمع شروط صح وغلط من غير بَجات. الاتنين مع بعض بيشغّلوا استعلامات قواعد البيانات والفلاتر وأنظمة الأنواع.\""
+mission: "\"عندي ليستتين لعملاء: اللي اشتروا قهوة واللي اشتروا شاي. ساعدني أعرف مين اشترى الاتنين، ومين اشترى واحد على الأقل، واكتب شروط عمرها ما بتغلط.\""
+minutes: 35
+needs: ["conditions"]
+takeaways:
+  - "\"المجموعة (set) بتشيل عناصر فريدة من غير ترتيب؛ الاتحاد (A ∪ B) والتقاطع (A ∩ B) والفرق (A \\\\ B) بيجمعوهم.\""
+  - "\"جدول الحقيقة (truth table) بيسرد كل احتمالات المدخلات لـ AND و OR و NOT.\""
+  - "\"قوانين دي مورغان: not (p and q) بتساوي (not p) or (not q)، و not (p or q) بتساوي (not p) and (not q).\""
+  - "\"المحمولات (predicates) بتتحول لـ loops: for all (∀) بيقف عند أول مثال مضاد، و there exists (∃) بيقف عند أول دليل.\""
+refs:
+  - { title: "MIT 6.042J: Mathematics for Computer Science", url: "https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-fall-2010/", note: "مقدمة رسمية لمنطق القضايا والمحمولات وعمليات المجموعات." }
+  - { title: "De Morgan's laws (Wikipedia)", url: "https://en.wikipedia.org/wiki/De_Morgan%27s_laws", note: "القاعدتين لدفع الـ NOT جوّه الشرط، مع جداول الحقيقة." }
+  - { title: "Set (mathematics) (Wikipedia)", url: "https://en.wikipedia.org/wiki/Set_(mathematics)", note: "الاتحاد والتقاطع والفرق بالصور." }
+---
+
+## المجموعات: شنطة من غير تكرار
+
+**المجموعة (set)** هي تجميعة كل عنصر فيها بيظهر مرة واحدة على الأكثر، وترتيبها مش مهم. `{1, 2, 3}` هي نفس المجموعة `{3, 1, 2}`، و`{1, 1, 2}` هي ببساطة `{1, 2}`. Sahl مفيهاش نوع set جاهز، فبنبنيها من ليستة: قبل ما تضيف عنصر، اتأكد إنه مش موجود أصلًا.
+
+تلات عمليات بيعملوا أغلب الشغل:
+- **الاتحاد (`A ∪ B`)**: كل اللي في `A`، أو في `B`، أو في الاتنين.
+- **التقاطع (`A ∩ B`)**: اللي في **الاتنين** `A` و `B` بس.
+- **الفرق (`A \\ B`)**: اللي في `A` ومش في `B`.
+
+دكان صغير عنده ليستتين: عملاء اشتروا قهوة وعملاء اشتروا شاي. بص كل عملية بتتحول لـ loop إزاي:
+
+```text
+coffee = ["Ali", "Mona", "Omar", "Salma"]
+tea = ["Mona", "Salma", "Youssef", "Ali"]
+both = []
+for name in coffee:
+  if name in tea and not (name in both):
+    both.add(name)
+either = coffee.copy()
+for name in tea:
+  if not (name in either):
+    either.add(name)
+only_coffee = []
+for name in coffee:
+  if not (name in tea):
+    only_coffee.add(name)
+print(both)
+print(either)
+print(only_coffee)
+```
+<Sim name="code" opts={{"programs": [{"name": "عملاء القهوة والشاي", "src": "coffee = [\"Ali\", \"Mona\", \"Omar\", \"Salma\"]\ntea = [\"Mona\", \"Salma\", \"Youssef\", \"Ali\"]\nboth = []\nfor name in coffee:\n  if name in tea and not (name in both):\n    both.add(name)\neither = coffee.copy()\nfor name in tea:\n  if not (name in either):\n    either.add(name)\nonly_coffee = []\nfor name in coffee:\n  if not (name in tea):\n    only_coffee.add(name)\nprint(both)\nprint(either)\nprint(only_coffee)"}]}} caption="`both` بتطبع `[“Ali”, “Mona”, “Salma”]`، و`either` بتطبع الخمس أسماء، و`only_coffee` بتطبع `[“Omar”]`. فحص الـ `in` هو اللي بيعمل الشغل الحقيقي، و`not (... in ...)` هو اللي بيمنع التكرار." />
+
+التلات نتايج بيبدأوا ليستة فاضية وبيكبروا بـ `.add`. الليستة بتحافظ على ترتيب، فالأسامي المطبوعة ماشية ورا الليستات الأصلية؛ إنما المجموعة الحقيقية مش بتوعد بترتيب خالص.
+
+## المنطق: تجميع الصح والغلط
+
+كل `if` في كودك هي مسألة منطق صغيرة. لما تجمع شرطين `p` و `q`:
+- `p and q` بتكون true بس لما **الاتنين** يبقوا true.
+- `p or q` بتكون true لما **واحد على الأقل** يبقى true.
+- `not p` بتقلب الـ true لـ false والـ false لـ true.
+
+**جدول الحقيقة (truth table)** بيسرد الإجابة لكل مدخلات ممكنة. شرطين ليهم أربع أزواج مدخلات بس، فقدرنا نطبع الجدول كله بـ loop:
+
+```text
+for a in [false, true]:
+  for b in [false, true]:
+    left = not (a and b)
+    right = (not a) or (not b)
+    print(a, b, left, right, left == right)
+```
+<Sim name="code" opts={{"programs": [{"name": "دي مورغان، سطر سطر", "src": "for a in [false, true]:\n  for b in [false, true]:\n    left = not (a and b)\n    right = (not a) or (not b)\n    print(a, b, left, right, left == right)"}]}} caption="العمود التالت والرابع متطابقين في الأربع سطور، والعمود الأخير بيطبع `true` كل مرة: `not (a and b)` دايمًا بتساوي `(not a) or (not b)`." />
+
+الشرطين المتساويين دول هما واحد من **قوانين دي مورغان (De Morgan's laws)**:
+
+- `not (a and b)` هي نفسها `(not a) or (not b)`
+- `not (a or b)` هي نفسها `(not a) and (not b)`
+
+بالكلام العادي: عشان تنفي شرط مركّب، دخّل الـ `not` جوّه وبدّل `and` بـ `or`. ليه؟ "مش صح إن الاتنين موجودين" معناها واحد منهم على الأقل ناقص. و"مش صح إن أي واحد منهم موجود" معناها الاتنين ناقصين.
+
+من هنا بتيجي بَجّة كلاسيكية. الشرط `if not (banned or underage)` والشرط المستهتر `if not banned or underage` مش نفس الحاجة: التاني بيسمح لكل قاصر يدخل، ممنوع كان أو لأ، لأن الـ `or` محتاج طرف واحد بس يبقى true. لو شاكك، سيب الأقواس أو ارسم جدول الحقيقة.
+
+## لكل، وفيه واحد على الأقل
+
+المنطق بيبقى مفيد بجد لما الشرط يكون عن تجميعة كاملة. جملتين بيغطوا أغلب الحالات:
+
+- **لكل العناصر (For all / ∀)**: كل عنصر عنده الخاصية. في الكود: ابدأ بـ `true`، وأول ما عنصر يفشل، الإجابة تبقى `false`.
+- **فيه عنصر على الأقل (There exists / ∃)**: عنصر واحد على الأقل عنده الخاصية. في الكود: ابدأ بـ `false`، وأول ما عنصر ينجح، الإجابة تبقى `true`.
+
+```text
+function all_even(nums):
+  for n in nums:
+    if n % 2 != 0:
+      return false
+  return true
+function any_even(nums):
+  for n in nums:
+    if n % 2 == 0:
+      return true
+  return false
+print(all_even([2, 4, 6]), any_even([2, 4, 6]))
+print(all_even([2, 3, 6]), any_even([1, 3, 5]))
+print(all_even([]), any_even([]))
+```
+<Sim name="code" opts={{"programs": [{"name": "كل عنصر مقابل عنصر واحد على الأقل", "src": "function all_even(nums):\n  for n in nums:\n    if n % 2 != 0:\n      return false\n  return true\nfunction any_even(nums):\n  for n in nums:\n    if n % 2 == 0:\n      return true\n  return false\nprint(all_even([2, 4, 6]), any_even([2, 4, 6]))\nprint(all_even([2, 3, 6]), any_even([1, 3, 5]))\nprint(all_even([]), any_even([]))"}]}} caption="الاتنين `true` على `[2, 4, 6]`. الـ 3 في `[2, 3, 6]` بتكسر “لكل”، و`any_even([1, 3, 5])` مش لاقية أي دليل. السطر التالت هو المفاجأة: على ليستة فاضية، “لكل” بتطلع `true` و“فيه” بتطلع `false`." />
+
+الليستة الفاضية شكلها غريب بس صح: "كل العناصر زوجية" بتفشل بس لما تلاقي مثال مضاد، ومفيش هنا. علماء المنطق بيسمّوا ده **صدق فارغ (vacuously true)**.
+
+نفس النمط بيفلتر ليستة. ده loop بيحتفظ بالبالغين بس:
+
+```text
+ages = [19, 22, 17, 25, 31]
+adults = []
+for age in ages:
+  if age >= 18:
+    adults.add(age)
+print(adults)
+print(17 in ages, 18 in ages)
+print(adults == [19, 22, 25, 31])
+```
+<Sim name="code" opts={{"programs": [{"name": "فلترة بشرط", "src": "ages = [19, 22, 17, 25, 31]\nadults = []\nfor age in ages:\n  if age >= 18:\n    adults.add(age)\nprint(adults)\nprint(17 in ages, 18 in ages)\nprint(adults == [19, 22, 25, 31])"}]}} caption="`adults` بتطبع `[19, 22, 25, 31]`. `17 in ages` بتطبع `true` و`18 in ages` بتطبع `false`: الـ `in` بيسأل “فيه عنصر يساوي القيمة دي؟”." />
+
+## ندخل أعمق: جبر الشروط
+
+المنطق بيطيع قوانين زي الحساب بالظبط، وبتخليك تبسّط الكود من غير تخمين:
+
+1. **دي مورغان** بتنقل الـ `not` لجوّه القوس.
+2. **النفي المزدوج (Double negation)**: `not (not p)` هي ببساطة `p`. يعني `not (not (a in b))` طريقة بطيئة إنك تكتب `a in b`.
+3. **التوزيع (Distribution)**: `a and (b or c)` بتساوي `(a and b) or (a and c)`، و`a or (b and c)` بتساوي `(a or b) and (a or c)`.
+4. **العكس بالنفي (Contrapositive)**: `if p then q` معناها نفس معنى `if not q then not p`. "لو ده كلب يبقى ده حيوان" نفس معنى "لو ده مش حيوان يبقى ده مش كلب".
+
+القانون التاني ليه لمسة Sahl خاصة: اللغة مفيهاش عامل `not in`. كتابة `x not in y` بتطلع خطأ في القراءة، فبتكتب `not (x in y)`.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **استخدام `or` في فحص المدى.** `age >= 18 and age <= 65` صح؛ إنما `age >= 18 or age <= 65` بتبقى true لكل الأرقام، لأن مفيش رقم واقع في الغلط على الناحيتين.
+- **سيبان الأقواس بعد `not`.** `not a and b` بتتقرا `(not a) and b`. حط الشرط كله بين أقواس: `not (a and b)`.
+- **تفتكر إن `all_*` على ليستة فاضية هترجّع `false`.** مفيش مثال مضاد يعني الجملة صح، فبترجّع `true`.
+
+</Note>
+
+<Note kind="life" title="مجموعات ومنطق حواليك">
+
+- استعلام قاعدة بيانات زي `WHERE age >= 18 AND city = "Cairo"` هو شرط بيتطبّق على ملايين الصفوف؛ ومحرّك الاستعلامات بيعيد كتابة الشروط دي بقوانين دي مورغان عشان يسرّعها.
+- فلاتر البحث ("عنده صورة وصديق، أو عنده صديق مشترك") هي نفس شجرة الـ `and`/`or` اللي بنيتها دلوقتي، بس مرسومة على الشاشة.
+- فحص الـ `in` جوّه loop هو سبب إن كود ليستات المبتدئين بيبطأ: كل `in` بيمسح الليستة كلها، فـ `n` عنصر بياخدوا حوالي `n × n` مقارنة.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "`{1, 2, 2, 3}` ده إيه؟", o: ["ليستة فيها أربع عناصر", "مجموعة فيها 1 و 2 و 3", "خطأ، المجموعة مينفعش تتكرر", "مجموعة فيها 1 و 2 و 2 و 3"], a: 1, why: "المجموعة بتتجاهل التكرار، فالـ 2 التانية مش بتغيّر حاجة." },
+  { q: "لو A = {1, 2, 3} و B = {2, 3, 4}، يبقى A ∩ B إيه؟", o: ["{1, 2, 3, 4}", "{2, 3}", "{1, 4}", "{1}"], a: 1, why: "التقاطع بياخد اللي في المجموعتين بس: 2 و 3." },
+  { q: "أنهي شرط بيساوي `not (a and b)`؟", o: ["`not a and not b`", "`(not a) or (not b)`", "`a or b`", "`not (a or b)`"], a: 1, why: "دي مورغان: الـ NOT فوق الـ AND بيتحول لـ OR بين نفيتين." },
+  { q: "في الكود، بنتأكد إزاي إن كل العناصر ناجحة (∀)؟", o: ["بـ loop بيقف عند أول عنصر يفشل", "بـ loop بيعد الفاشلين ويقسم على العدد الكلي", "بـ `if` واحدة على أول عنصر", "بترتيب الليستة الأول"], a: 0, why: "ابدأ بـ true وارجّع false عند أول مثال مضاد؛ ولو الـ loop خلصت يبقى كل العناصر نجحت." },
+  { q: "`all_even([])` على ليستة فاضية بترجّع إيه؟", o: ["false، لأن مفيش أرقام زوجية", "خطأ", "true، لأن مفيش مثال مضاد", "nothing"], a: 2, why: "\"كل العناصر زوجية\" معناها مفيش عنصر فردي. الليستة الفاضية مفيهاش عنصر فردي، فالجملة صح بشكل فاضي." }]} />
+
+<Exercise title="القهوة بس">
+
+الدكان عايز دالة يعيد استخدامها. اكتب `only_in(a, b)` بترجّع ليستة جديدة فيها عناصر `a` اللي مش في `b`، بنفس ترتيبها، وجرّبها على ليستتي القهوة والشاي.
+<Fragment slot="solution">
+
+```text
+function only_in(a, b):
+  result = []
+  for item in a:
+    if not (item in b):
+      result.add(item)
+  return result
+coffee = ["Ali", "Mona", "Omar", "Salma"]
+tea = ["Mona", "Salma", "Youssef", "Ali"]
+print(only_in(coffee, tea))
+print(only_in(tea, coffee))
+```
+بتطبع `["Omar"]` وبعدين `["Youssef"]`. تبديل الوسيطين بيبدّل الإجابة، وعشان كده الفرق مش عملية متماثلة زي الاتحاد والتقاطع.
+
+</Fragment>
+</Exercise>

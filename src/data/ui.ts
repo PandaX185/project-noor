@@ -1,7 +1,7 @@
 import type { Lang } from './curriculum';
 const en = {
   name: 'Nour', dir: 'ltr', other: 'عربي', otherLang: 'ar',
-  map: 'Home', index: 'All lessons', language: 'Rule book', glossary: 'Glossary', search: 'Search',
+  map: 'Home', index: 'All lessons', paths: 'Paths', arena: 'Arena', language: 'Rule book', glossary: 'Glossary', search: 'Search',
   theme: 'Switch day and night', skip: 'Skip to content', menu: 'Menu',
   tagline: 'Learn computer science from zero, with Nour as your guide.',
   heroTitle: 'Hi, I’m Nour.',
@@ -16,9 +16,10 @@ const en = {
     ['Understand it fully', 'Then read a complete explanation in plain words, with the exact rules and a deeper section for the ideas that matter most.'],
     ['Install it', 'Answer a few questions, solve the exercises, and add the piece to Nour’s workplace.'],
   ],
-  parts: 'Pieces', stagesTitle: 'Six stories, one robot', guideTitle: 'Build it', guideText: 'Take your time. Every step can be repeated, and nothing can break.', readTitle: 'The full explanation', readText: 'Now that you have built it, here is everything behind it, from the beginning.', readyPart: 'You are building:',
+  parts: 'Pieces', stagesTitle: 'Seven stories, one robot', guideTitle: 'Build it', guideText: 'Take your time. Every step can be repeated, and nothing can break.', readTitle: 'The full explanation', readText: 'Now that you have built it, here is everything behind it, from the beginning.', readyPart: 'You are building:',
   mission: 'Nour', minutes: 'min', needs: 'Read first', contents: 'In this lesson',
   takeaways: 'What to remember', refs: 'Read elsewhere', markDone: 'I finished this lesson', done: 'Saved as finished. Undo?',
+  arenaNext: 'Try it in the Arena', arenaNextText: 'These short challenges use exactly what this lesson taught. Solve one and it counts towards your Arena progress.',
   prev: 'Previous', next: 'Next', focus: 'Focus mode', focusHint: 'hides the story and the drawing',
   solution: 'Show the solution', exercise: 'Exercise', quiz: 'Check yourself', right: 'Correct.', wrong: 'Not quite.',
   simLoading: 'Loading the simulation…', noJs: 'This part is interactive and needs JavaScript. The text around it covers the same idea.',
@@ -46,7 +47,7 @@ const en = {
 };
 const ar: typeof en = {
   name: 'نور', dir: 'rtl', other: 'English', otherLang: 'en',
-  map: 'الرئيسية', index: 'كل الدروس', language: 'كتاب القواعد', glossary: 'القاموس', search: 'بحث',
+  map: 'الرئيسية', index: 'كل الدروس', paths: 'المسارات', arena: 'ساحة التمارين', language: 'كتاب القواعد', glossary: 'القاموس', search: 'بحث',
   theme: 'بدّل بين الليل والنهار', skip: 'روح للمحتوى على طول', menu: 'القائمة',
   tagline: 'اتعلم علوم الحاسب من الصفر، ونور معاك تمشّيك خطوة خطوة.',
   heroTitle: 'أهلًا، أنا نور.',
@@ -61,9 +62,10 @@ const ar: typeof en = {
     ['افهمها للآخر', 'بعدها اقرا الشرح الكامل بكلام بسيط، ومعاه القواعد بالظبط، وجزء أعمق للأفكار المهمة.'],
     ['ركّبها', 'جاوب كام سؤال، وحل التمارين، وضيف الحتة لمكان شغل نور.'],
   ],
-  parts: 'القطع', stagesTitle: '6 قصص وروبوت واحد', guideTitle: 'يلا نبنيها', guideText: 'خد وقتك. كل خطوة تقدر تعيدها، ومفيش حاجة هتبوظ.', readTitle: 'الشرح الكامل', readText: 'دلوقتي بعد ما بنيتها، ده كل اللي وراها من الأول خالص.', readyPart: 'انت بتبني:',
+  parts: 'القطع', stagesTitle: '7 قصص وروبوت واحد', guideTitle: 'يلا نبنيها', guideText: 'خد وقتك. كل خطوة تقدر تعيدها، ومفيش حاجة هتبوظ.', readTitle: 'الشرح الكامل', readText: 'دلوقتي بعد ما بنيتها، ده كل اللي وراها من الأول خالص.', readyPart: 'انت بتبني:',
   mission: 'نور', minutes: 'دقيقة', needs: 'اقرا الأول', contents: 'في الدرس ده',
   takeaways: 'اللي تطلع بيه من هنا', refs: 'اقرا برّه', markDone: 'خلّصت الدرس ده', done: 'اتحفظ إنك خلّصته. ترجّع؟',
+  arenaNext: 'جرّبها في ساحة التمارين', arenaNextText: 'التحديات القصيرة دي بتستخدم اللي الدرس ده علّمهولك بالظبط. حل واحدة وهتتحسب في تقدّمك في الساحة.',
   prev: 'اللي فات', next: 'اللي جاي', focus: 'وضع التركيز', focusHint: 'بيخفي القصة والرسمة',
   solution: 'ورّيني الحل', exercise: 'تمرين', quiz: 'اختبر نفسك', right: 'صح.', wrong: 'مش دي.',
   simLoading: 'المحاكاة بتحمّل…', noJs: 'الجزء ده تفاعلي ومحتاج JavaScript. الكلام اللي حواليه بيشرح نفس الفكرة.',

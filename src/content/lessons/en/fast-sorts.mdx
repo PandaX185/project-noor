@@ -2,7 +2,7 @@
 summary: "Two sorts break the n² barrier by splitting the work. Merge sort cuts the list in half, sorts each half the same way, and merges the two sorted halves in one pass; it is O(n log n) in every case. Quicksort picks a pivot, sends smaller values to one side and bigger ones to the other, and sorts each side; it is O(n log n) on average and often the fastest in practice, but bad pivots can drag it down to O(n²). When you just need the job done, the built-in `a.sort()` is already one of these, written and tuned by experts."
 mission: "The warehouse is moving to a new shelving system and I have 50,000 codes to put in order. Bubble sort would be about a billion comparisons; I would still be there next week. I need a way to sort a big list by breaking it into smaller pieces, and I want to see why that is so much faster. Show me merge sort and quicksort, and tell me when I should simply press the built-in sort."
 minutes: 45
-needs: ["simple-sorts", "recursion"]
+needs: ["simple-sorts", "recursion", "probability"]
 takeaways:
   - "Merge sort: split the list into two halves, sort each half with the same function, then merge the two sorted halves by repeatedly taking the smaller front value. O(n log n) always, O(n) extra memory, and stable when ties take the left value."
   - "Quicksort: choose a pivot, partition the list so smaller values end up left of it and bigger values right of it, then sort both sides. Average O(n log n), worst O(n²) when the pivot is always the smallest or largest value, O(log n) extra space for the recursion."

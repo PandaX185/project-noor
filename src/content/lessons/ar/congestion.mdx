@@ -6,12 +6,12 @@ needs: ["tcp"]
 takeaways:
   - "**Flow control** بيحمي **المستقبل**: بيعلن **window** من مساحة الـ buffer الفاضية."
   - "**Congestion control** بيحمي **الشبكة**: المرسل عنده **congestion window (cwnd)** وبيبعت أقصاه min(cwnd, receiver window)."
-  - "**Slow start** بيضاعف cwnd كل round trip، وبعدين **congestion avoidance** بيضيف واحد كل round trip. **الضياع** بيتاخد كعلامة زحمة: الـ cwnd بتتـ**نصّف**."
+  - "**Slow start** بيضاعف cwnd كل round trip، وبعدين **congestion avoidance** بيضيف واحد كل round trip. **الضياع** بيتاخد كعلامة زحمة: الـ cwnd **بتتنصّف**."
   - "نمط **AIMD** ده (additive increase وmultiplicative decrease) بيخلّي flows كتير تتشارك link بعدل."
 refs:
   - { title: "Congestion Avoidance and Control (Jacobson, 1988)", url: "https://ee.lbl.gov/papers/congavoid.pdf", note: "الورقة اللي أنقذت الإنترنت من الانهيار." }
   - { title: "BBR: congestion-based congestion control", url: "https://queue.acm.org/detail.cfm?id=3022184", note: "طريقة Google: قِس الأنبوب، متستناش الضياع." }
-  - { title: "Bufferbloat.net", url: "https://www.bufferbloat.net", note: "ليه buffer ممتلي بيخلّي شبكة البيت كلها تلاج." }
+  - { title: "Bufferbloat.net", url: "https://www.bufferbloat.net", note: "ليه buffer مليان بيخلّي شبكة البيت كلها تلاج." }
 ---
 
 ## مشكلتين مختلفتين
@@ -26,7 +26,7 @@ refs:
 
 ## Congestion collapse
 
-سنة 1986، الإنترنت المبكر عانى من **congestion collapse**: الـ throughput على link بين موقعين وقع من 32 kbps لـ **40 bps**. المرسلين فضلوا يعيدوا بيانات ضايعة، وده حمّل الشبكة أكتر، فاتسبب ضياع أكتر. سنة 1988، Van Jacobson ضاف congestion control لـ TCP، والإنترنت شغال على أحفاده من وقتها. كل شبكة كبيرة احتاجت نفس الدرس: مورد مشترك محتاج **protocol مؤدب**.
+سنة 1986، الإنترنت المبكر عانى من **congestion collapse**: الـ throughput على link بين موقعين وقع من 32 kbps لـ **40 bps**. المرسلين فضلوا يعيدوا بيانات ضايعة، وده حمّل الشبكة أكتر، فتسبب في ضياع أكتر. سنة 1988، Van Jacobson ضاف congestion control لـ TCP، والإنترنت شغال على أحفاده من وقتها. كل شبكة كبيرة احتاجت نفس الدرس: مورد مشترك محتاج **protocol مؤدب**.
 
 ## Slow start، وبعدين نمو حذر
 
@@ -72,7 +72,7 @@ for r in range(0, 14):
 print("two flows start at 10 and 2, and after 14 rounds sit at", a, "and", b)
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "flowين بيتقاربوا", "src": "a = 10\nb = 2\nfor r in range(0, 14):\n  if a + b > 14:\n    a = a // 2\n    b = b // 2\n  else:\n    a = a + 1\n    b = b + 1\nprint(\"two flows start at 10 and 2, and after 14 rounds sit at\", a, \"and\", b)"}]}} caption="flow بدأ بـ 10 وواحد بدأ بـ 2 خلصوا شبه متساويين. كل جولة، الاتنين بيكبروا بنفس المقدار، وده بيحافظ على **الفرق** بينهم، وكل مرة بيحمّلوا الـ link زيادة، الاتنين بيتـ**نصّفوا**، وده بينصّف الفرق. التكرار بيعصر الفرق لحد ما يختفي. عشان كده تحميلين بيتشاركوا link بالتساوي تقريبًا، من غير حد مسؤول." />
+<Sim name="code" opts={{"programs": [{"name": "flowين بيتقاربوا", "src": "a = 10\nb = 2\nfor r in range(0, 14):\n  if a + b > 14:\n    a = a // 2\n    b = b // 2\n  else:\n    a = a + 1\n    b = b + 1\nprint(\"two flows start at 10 and 2, and after 14 rounds sit at\", a, \"and\", b)"}]}} caption="flow بدأ بـ 10 وواحد بدأ بـ 2 خلصوا شبه متساويين. كل جولة، الاتنين بيكبروا بنفس المقدار، وده بيحافظ على **الفرق** بينهم، وكل مرة بيحمّلوا الـ link زيادة، الاتنين **بيتنصّفوا**، وده بينصّف الفرق. التكرار بيعصر الفرق لحد ما يختفي. عشان كده تحميلين بيتشاركوا link بالتساوي تقريبًا، من غير حد مسؤول." />
 
 ## الخوارزميات
 
@@ -80,7 +80,7 @@ print("two flows start at 10 and 2, and after 14 rounds sit at", a, "and", b)
 | --- | --- | --- |
 | **Reno / NewReno** | الـ AIMD الكلاسيكي مع fast retransmit وrecovery | الكتب الدراسية؛ أنظمة أقدم |
 | **CUBIC** | الـ window بتكبر كمنحنى تكعيبي: سريع بعيد عن آخر نقطة ضياع، وحذر قريب منها، وده بيناسب links **سريعة وطويلة** | الافتراضي على Linux، وWindows الحالي |
-| **BBR** (من Google) | مبيعتبرش الضياع هو الإشارة. بيـ**قيس** bandwidth عنق الزجاجة وأقل round-trip time وبيسير بالمطابقة | اختياري على Linux؛ بيتستخدم في Google وYouTube وغيرها |
+| **BBR** (من Google) | مبيعتبرش الضياع هو الإشارة. **بيقيس** bandwidth عنق الزجاجة وأقل round-trip time وبيسير بالمطابقة | اختياري على Linux؛ بيتستخدم في Google وYouTube وغيرها |
 | **controllers بتاعة QUIC** | نفس الخوارزميات، لكن في التطبيق، فبتتحدّث بسرعة | HTTP/3 |
 
 **ليه الأنظمة بتختار مختلف؟** الخوارزميات المعتمدة على الضياع (Reno وCUBIC) بسيطة وعادلة مع بعض، لكن **بتملا الطوابير** وبتعتبر ضياع Wi-Fi العشوائي زحمة. وBBR بيخلّي الطوابير قصيرة وبيتعامل مع links بتضيّع أحسن، لكن لما بيتشارك عنق زجاجة مع CUBIC ممكن ياخد أكتر من نصيبه، فاعتماده محل نقاش. Linux بتسيب الاختيار **لكل اتصال**، وWindows وmacOS بيختاروا لك.

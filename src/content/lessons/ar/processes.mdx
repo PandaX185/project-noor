@@ -41,7 +41,7 @@ for p in table:
   print(p["pid"], p["name"], p["state"])
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "جدول processes صغير", "src": "table = []\nfunction spawn(name):\n  p = {pid: length(table) + 1, name: name, state: \"ready\"}\n  table.add(p)\n  return p\na = spawn(\"music\")\nb = spawn(\"mail\")\na[\"state\"] = \"running\"\nfor p in table:\n  print(p[\"pid\"], p[\"name\"], p[\"state\"])"}]}} caption="كل spawn بتضيف كارت. واحدة بس `running` هنا لأن عندنا core واحدة، والتانية مستنية." />
+<Sim name="code" opts={{"programs": [{"name": "جدول processes صغير", "src": "table = []\nfunction spawn(name):\n  p = {pid: length(table) + 1, name: name, state: \"ready\"}\n  table.add(p)\n  return p\na = spawn(\"music\")\nb = spawn(\"mail\")\na[\"state\"] = \"running\"\nfor p in table:\n  print(p[\"pid\"], p[\"name\"], p[\"state\"])"}]}} caption="كل spawn بتضيف كارت. واحدة بس `running` هنا لأن عندنا core واحد، والتانية مستنية." />
 
 ## حياة الـ process
 

@@ -13,6 +13,7 @@ const decor: Record<string, string> = {
   dsa: '<path class="beam" d="M40 40h818M40 62h818M60 40v64M838 40v64"/>',
   os: '<path class="beam" d="M449 14v52M449 40h0M300 66h300M270 90h360"/><circle class="beacon" cx="449" cy="14" r="9"/>',
   databases: '<path class="beam" d="M60 34h780M60 62h780M60 90h780"/>',
+  math: '<path class="beam" d="M100 32v26M87 45h26M220 32v26M207 45h26M340 32v26M327 45h26M460 32v26M447 45h26M580 32v26M567 45h26M700 32v26M687 45h26M820 32v26M807 45h26"/>',
 };
 ---
 <svg class:list={['pc', 'shop', 'wh', `st-${d.id}`, { mini: only }]} viewBox="14 14 870 546" role={only ? 'img' : 'group'} aria-label={only ? parts[only]?.name[lang] : d.title[lang]}>

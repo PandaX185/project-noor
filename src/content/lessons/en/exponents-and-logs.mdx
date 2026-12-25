@@ -1,0 +1,144 @@
+---
+summary: "\"Why does binary search take only 20 steps for a million items? Because halving is the opposite of doubling, and that opposite has a name: log₂.\""
+mission: "\"Every time I open a sorted catalogue in the middle, half the pages vanish. Tell me how many times I can cut a million in half before only one page is left.\""
+minutes: 35
+needs: ["loops"]
+takeaways:
+  - "\"Exponents (2ⁿ) measure repeated doubling; logarithms (log₂ n) measure repeated halvings.\""
+  - "\"If 2ᵏ = n, then log₂ n = k. A million items need only 20 halvings, because 2²⁰ is just over a million.\""
+  - "\"In Big-O, log₂ n and log₁₀ n differ only by a constant factor, so we just write O(log n).\""
+  - "\"A binary tree of height h holds at most 2ʰ⁺¹ − 1 nodes, which is why a balanced tree has height about log₂ n.\""
+refs:
+  - { title: "Khan Academy: Logarithms", url: "https://www.khanacademy.org/math/algebra2/x2ec2f6f830c9fb89:logs", note: "Clear visual intuition for exponents and logarithms as inverses." }
+  - { title: "MIT 6.042J: Mathematics for Computer Science", url: "https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-fall-2010/", note: "Free university course covering the math foundations of CS." }
+  - { title: "Binary logarithm (Wikipedia)", url: "https://en.wikipedia.org/wiki/Binary_logarithm", note: "The log base 2: its laws, its growth, and where it shows up in computing." }
+---
+
+## Doubling vs. halving
+
+Start with 1 grain of rice and double it every day: 1, 2, 4, 8, 16, 32... After `k` days you have `2ᵏ` grains. That is **exponentiation**: repeated multiplication by the same number. It starts slowly and then explodes.
+
+Now run the movie backward. Start with `n` items and halve them every step: `n`, `n/2`, `n/4`, ... until one is left. How many steps does that take? That question is the **logarithm**, written `log₂ n`. It starts fast and then barely moves.
+
+A tiny program answers the question for 1,024:
+
+```text
+n = 1024
+steps = 0
+while n > 1:
+  n = n / 2
+  steps = steps + 1
+print(steps)
+```
+<Sim name="code" opts={{"programs": [{"name": "Halving 1024", "src": "n = 1024\nsteps = 0\nwhile n > 1:\n  n = n / 2\n  steps = steps + 1\nprint(steps)"}]}} caption="The loop prints `10`: after 10 halvings, 1,024 has become 1, because 2¹⁰ = 1024." />
+
+The two ideas are the same sentence read in two directions. `2¹⁰ = 1024` and `log₂ 1024 = 10` say exactly the same thing. One asks "what do I get after 10 doublings?", the other asks "how many halvings does it take to get down to 1?".
+
+Here is the doubling direction as a table. Each line of the loop multiplies the pile by 2:
+
+```text
+p = 1
+for k in range(0, 11):
+  print(k, p)
+  p = p * 2
+```
+<Sim name="code" opts={{"programs": [{"name": "Powers of two", "src": "p = 1\nfor k in range(0, 11):\n  print(k, p)\n  p = p * 2"}]}} caption="Every line is one more doubling: after `k` doublings the pile is 2ᵏ. It crawls at first, then rushes past a thousand at `k = 10`." />
+
+## Why CS loves base 2
+
+In everyday maths, `log` often means base 10. In computer science, `log` almost always means **base 2** (`log₂`), because computers split things in two: a bit is 0 or 1, binary search cuts a list in half, and a binary tree branches left or right.
+
+Watch how slowly `log₂ n` grows:
+
+- `n = 1,000` → `log₂ n ≈ 10`
+- `n = 1,000,000` → `log₂ n ≈ 20`
+- `n = 1,000,000,000` → `log₂ n ≈ 30`
+
+Multiplying the input by a thousand only adds 10 steps. The next program counts the halvings for all three sizes so you can see it happen:
+
+```text
+function halvings(n):
+  steps = 0
+  while n > 1:
+    n = n / 2
+    steps = steps + 1
+  return steps
+for n in [1000, 1000000, 1000000000]:
+  print(n, halvings(n))
+```
+<Sim name="code" opts={{"programs": [{"name": "A thousand, a million, a billion", "src": "function halvings(n):\n  steps = 0\n  while n > 1:\n    n = n / 2\n    steps = steps + 1\n  return steps\nfor n in [1000, 1000000, 1000000000]:\n  print(n, halvings(n))"}]}} caption="The three lines print `1000 10`, `1000000 20` and `1000000000 30`. The input grew a million times and the work grew by 20 steps." />
+
+The exact value of `log₂ 1,000` is about 9.97, not a whole number. The loop prints 10 because it counts how many cuts are needed until the pile is at most 1, and 9 cuts leave you at about 1.95.
+
+### Why Big-O drops the base
+
+What if an algorithm splits into 3 parts instead of 2 (`log₃ n`)? By the change-of-base rule, `log₃ n = log₂ n / log₂ 3`. Since `log₂ 3 ≈ 1.585` is a constant, Big-O drops it, and that is why we write `O(log n)` without any base. An `O(log n)` algorithm that splits in three is a bit faster; it is not a different kind of speed.
+
+## Trees and binary search
+
+A binary tree of height `h` has 1 root, 2 children, 4 grandchildren, and so on. The total is `1 + 2 + 4 + ... + 2ʰ = 2ʰ⁺¹ − 1` nodes. The next program adds up the levels of a perfect tree, one height at a time:
+
+```text
+nodes = 1
+total = 0
+for h in range(0, 6):
+  total = total + nodes
+  print(h, nodes, total)
+  nodes = nodes * 2
+```
+<Sim name="code" opts={{"programs": [{"name": "Counting the nodes of a perfect tree", "src": "nodes = 1\ntotal = 0\nfor h in range(0, 6):\n  total = total + nodes\n  print(h, nodes, total)\n  nodes = nodes * 2"}]}} caption="Each line prints the height, the nodes on that level, and the running total: `1, 3, 7, 15, 31, 63` — always one less than the next power of two." />
+
+Flip that around: if a balanced tree holds `n` items, its height is about `log₂ n`. Every lookup walks from the root to a leaf, so it takes `O(log n)` steps. A billion items fit in a tree of height 30.
+
+This is the same halving trick as binary search, written as a tree. In both cases each step throws away about half of what is left, and that is all a logarithm counts.
+
+## Going deeper: exponent rules you actually use
+
+Three rules show up constantly when analysing code:
+
+1. `2ᵃ · 2ᵇ = 2ᵃ⁺ᵇ` — doubling `a` times and then `b` more times is doubling `a + b` times.
+2. `log(a · b) = log a + log b` — why `log(n²)` is `2 log n`, which is a constant times `log n`, still `O(log n)`.
+3. `2^(log₂ n) = n` — exponents and logs cancel each other out.
+
+Rule 1 is why nested loops multiply and sequential loops add: two loops of `n` steps one after the other do `2n` work, which Big-O calls `O(n)`.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Confusing `O(log n)` with `O(1)`.** `log n` still grows, just very slowly. Doubling the input adds one step, not zero.
+- **Forgetting that `log₂ 1 = 0`.** A list with one item needs zero halvings. Going the other way, one doubling takes you from 1 to 2.
+- **Thinking `log₂ n` is always a whole number.** It is 10 only when `n = 1024`; for 1,000 it is about 9.97, and it is the number of halvings you count that gives 10.
+
+</Note>
+
+<Note kind="life" title="Logarithms around you">
+
+- Guessing a number between 1 and 100 ("higher or lower") takes at most 7 guesses because `2⁷ = 128`.
+- The Richter scale for earthquakes and decibels for sound are both logarithmic: each step is a multiplication, not an addition.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is log₂ 64?", o: ["4", "6", "8", "32"], a: 1, why: "2 × 2 × 2 × 2 × 2 × 2 = 64, which is 2⁶." },
+  { q: "If n grows from 1,000 to 1,000,000, how much does log₂ n grow?", o: ["1,000 times bigger", "About 2 times bigger (from 10 to 20)", "100 times bigger", "It stays 10"], a: 1, why: "2¹⁰ ≈ 1,000 and 2²⁰ ≈ 1,000,000, so log₂ n only goes from 10 to 20." },
+  { q: "Why does Big-O write O(log n) without a base?", o: ["Only base 2 exists in CS", "Different bases only differ by a constant factor", "Logs are always 1", "Base 10 is illegal in code"], a: 1, why: "logₐ n = log_b n / log_b a, and Big-O drops constant factors." },
+  { q: "A balanced binary tree holds 1,000 items. Roughly how tall is it?", o: ["About 10 levels", "About 500 levels", "About 1,000 levels", "About 2 levels"], a: 0, why: "Every level doubles the room, so the height is about log₂ 1,000 ≈ 10." },
+  { q: "You start with 1 and double it 10 times. What is log₂ of the result?", o: ["10", "20", "100", "1,024"], a: 0, why: "The result is 2¹⁰ = 1,024, and log₂ 1,024 asks how many doublings got there: 10." }]} />
+
+<Exercise title="Count the halvings">
+
+Modify the Sahl program so it starts at `n = 1000000` (one million) and prints how many halvings it takes to reach 1 or less.
+<Fragment slot="solution">
+
+```text
+n = 1000000
+steps = 0
+while n > 1:
+  n = n / 2
+  steps = steps + 1
+print(steps)
+```
+It prints `20`, because after 20 halvings one million has dropped to about 0.95. In other words, `2²⁰ = 1,048,576` is just over a million.
+
+</Fragment>
+</Exercise>

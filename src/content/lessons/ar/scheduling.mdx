@@ -6,11 +6,11 @@ needs: ["processes", "threads"]
 takeaways:
   - "الـ scheduler بيقرر أنهي thread جاهزة تشتغل على أنهي core، وقد إيه (الـ time slice أو الـ quantum)."
   - "الأهداف بتتعارض: انتظار قليل واستجابة سريعة وعدل وإنتاجية عالية."
-  - "الأول يجي الأول يخدم بسيط، لكن شغلانة طويلة بتخلّي الكل يستنى. الـ round robin بيدّي الكل أدوار قصيرة. والأولويات بتسيب المهم يمشي الأول، والـ aging بيمنع الصغيرين من التجويع."
+  - "اللي ييجي الأول يتخدم الأول بسيط، لكن شغلانة طويلة بتخلّي الكل يستنى. الـ round robin بيدّي الكل أدوار قصيرة. والأولويات بتسيب المهم يمشي الأول، والـ aging بيمنع الصغيرين من التجويع."
   - "Linux بتستخدم scheduler بتقسّم الوقت بعدل (EEVDF)، وWindows بأولويات ودفعات (boosts)، وmacOS بأولويات متجمّعة في classes جودة الخدمة."
 refs:
   - { title: "OSTEP: Scheduling: Introduction", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf", note: "المقارنة الكلاسيكية بين FIFO وأقصر شغلانة أولًا وround robin." }
-  - { title: "Linux kernel: EEVDF scheduler", url: "https://docs.kernel.org/scheduler/sched-eevdf.html", note: "الـ scheduler اللي بدلت CFS في Linux 6.6." }
+  - { title: "Linux kernel: EEVDF scheduler", url: "https://docs.kernel.org/scheduler/sched-eevdf.html", note: "الـ scheduler اللي بدّلت CFS في Linux 6.6." }
 ---
 
 ## مين الجاي؟
@@ -22,7 +22,7 @@ refs:
 - **Throughput:** أكبر شغل ممكن في الثانية.
 - **عدل:** كل برنامج ياخد نصيب معقول.
 
-## الأول يجي الأول يخدم
+## اللي ييجي الأول يتخدم الأول
 
 أبسط قاعدة طابور: اللي وصل الأول يشتغل لحد ما يخلص. سهل، لكن عنده **convoy effect**: شغلانة طويلة قدّام بتخلّي كل القصيرين يستنوا.
 
@@ -72,7 +72,7 @@ print(round_robin([5, 3, 1], 2))
 
 <Sim name="code" opts={{"programs": [{"name": "quantum بـ 2", "src": "function round_robin(bursts, quantum):\n  left = bursts.copy()\n  finish = []\n  for i in range(0, length(bursts)):\n    finish.add(0)\n  t = 0\n  while true:\n    all_done = true\n    for i in range(0, length(left)):\n      if left[i] > 0:\n        all_done = false\n        run = quantum\n        if left[i] < quantum:\n          run = left[i]\n        t = t + run\n        left[i] = left[i] - run\n        if left[i] == 0:\n          finish[i] = t\n    if all_done:\n      return finish\nprint(round_robin([5, 3, 1], 2))"}]}} caption="القصيرة (1) بتخلص في الوقت 5 مع إنها كانت آخر واحدة في الطابور. والأطول بتخلص آخر واحدة، في 9." />
 
-الـ quantum صفقة. لو طويل أوي بيبقى زي الأول يجي الأول يخدم. ولو قصير أوي، الـ context switches (اللي مش ببلاش) بتاكل الوقت. الأنظمة الحقيقية بتستخدم slices من كام ملّي ثانية لعشرات.
+الـ quantum صفقة. لو طويل أوي بيبقى زي اللي ييجي الأول يتخدم الأول. ولو قصير أوي، الـ context switches (اللي مش ببلاش) بتاكل الوقت. الأنظمة الحقيقية بتستخدم slices من كام ملّي ثانية لعشرات.
 
 ## الأولويات والتجويع
 
