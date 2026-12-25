@@ -1,0 +1,324 @@
+---
+summary: "الـ queue بتخدم الأقدم الأول. والـ heap بتخدم الأهم الأول، وبتعمل ده بـ tree بتتخزّن جوّه array عادية. هتتعلم الحركتين، الطلوع والنزول، والـ sort اللي بييجي ببلاش."
+mission: "الطرود بتوصل طول اليوم، وفيها طرود مستعجلة. السير بيخدم الأقدم الأول، فالطرد المستعجل بيستنى ورا مية طرد عادي. عايز أعرف دايمًا أنهي طرد هو الأكتر استعجالًا، وإضافة الطرد تبقى سريعة كمان. وريني إزاي."
+minutes: 40
+needs: ["trees", "arrays", "queues"]
+takeaways:
+  - "الـ heap بتحتفظ بأصغر قيمة (أو أكبر) فوق، وكل parent أصغر من أولاده. مش بتحتفظ بكل حاجة مترتبة."
+  - "الـ heap هي complete tree متخزّنة في array: أولاد الـ index i في 2i + 1 و2i + 2، والـ parent في (i − 1) // 2."
+  - "الـ push بتضيف في الآخر وبتطلّع لفوق. والـ pop بتاخد اللي فوق وبتحط آخر عنصر مكانه وبتنزّله. الاتنين O(log n)، والـ peek على اللي فوق O(1)."
+  - "الـ heap هي الطريقة القياسية لبناء priority queue. والـ heapsort وأكبر k قيمة بييجوا منها."
+refs:
+  - { title: "VisuAlgo: Binary heap", url: "https://visualgo.net/en/heap", note: "إضافة واستخراج وبناء heap وكل swap ظاهر." }
+  - { title: "Python docs: heapq", url: "https://docs.python.org/3/library/heapq.html", note: "الـ priority queue الحقيقية في Python، وهي heap على list." }
+---
+
+## المشكلة
+
+عندك كوم مهام ليها أولويات. محتاج تاخد الأكتر استعجالًا مرة ورا مرة، ومهام جديدة بتوصل. إيه الاختيارات؟
+
+- **list مش مترتبة.** الإضافة O(1)، لكن إيجاد الأكتر استعجالًا O(n).
+- **list مترتبة.** الإيجاد O(1)، لكن الإضافة معناها تزحزح: O(n).
+- **balanced tree.** كله O(log n)، لكنها ماكينة كبيرة بس عشان تعرف الأصغر.
+
+الـ **heap** بتعمل ده بأقل. مش بتحاول تحتفظ بكل حاجة مترتبة، بس بالحاجة اللي بتسأل عليها: **اللي فوق دايمًا هو الأصغر** (*min-heap*؛ اقلب المقارنة وتبقى max-heap).
+
+## قاعدة الـ heap
+
+> كل node أصغر من أو بتساوي أولادها.
+
+وبس. القاعدة مش بتقول حاجة عن شمال قصاد يمين، ولا عن node وولاد عمها. أولاد الـ node أكبر منها، وكل نسلها كمان. فـ**أصغر قيمة في الـ tree كلها لازم تبقى عند الـ root**، من غير بحث.
+
+القاعدة التانية عن الشكل: الـ tree **complete**. كل مستوى مليان، ما عدا الأخير ممكن، وبيتملي من الشمال. ده بيخلّي الـ tree أقصر ما يمكن (ارتفاع حوالي log₂ n) من غير أي rotations.
+
+جرّب. ضيف أرقام وخد الأصغر.
+
+<Sim name="heapviz" opts={{"start": [2, 5, 3, 9, 6, 4, 8]}} caption="ضيف 1: بتنزل في الآخر وبتطلع لحد فوق. وبعدين دوس “خد الأصغر”: آخر عنصر بيقفز فوق وبينزل." />
+
+## tree جوّه array
+
+بما إن الـ tree complete، مفيهاش فراغات، فتقدر تتخزّن في **array عادية** من غير روابط خالص. رقّم الـ nodes مستوى مستوى، من الشمال لليمين، من 0. بعدين:
+
+- أولاد الـ index `i` في `2i + 1` و`2i + 2`،
+- والـ parent بتاع الـ index `i` في `(i − 1) // 2`.
+
+دي الصورة اللي تحت في السيم: نفس القيم، بنفس ترتيب مستويات الـ tree.
+
+```text
+heap = [2, 5, 3, 9, 6, 4, 8]
+i = 4
+print("item", heap[i], "has parent", heap[(i - 1) // 2])
+print("item", heap[1], "has children", heap[3], "and", heap[4])
+print("item", heap[0], "is the root and the smallest")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مشي بالحساب", "src": "heap = [2, 5, 3, 9, 6, 4, 8]\ni = 4\nprint(\"item\", heap[i], \"has parent\", heap[(i - 1) // 2])\nprint(\"item\", heap[1], \"has children\", heap[3], \"and\", heap[4])\nprint(\"item\", heap[0], \"is the root and the smallest\")"}]}} caption="مفيش pointers. أماكن الـ parent والأولاد بتتحسب، وده سريع زي أي وصول لـ array، ولطيف على الـ cache." />
+
+## الـ Push: طلوع لفوق
+
+1. حط القيمة الجديدة في **الآخر** (أول مكان فاضي، وده بيخلّي الـ tree complete).
+2. طول ما هي أصغر من الـ parent بتاعها، **بدّلهم**.
+
+القيمة بتطلع للمكان اللي محتاجاه بس، يعني ارتفاع الـ tree على الأكتر، فالـ push بتكلّف **O(log n)**.
+
+```text
+function swap(heap, a, b):
+  tmp = heap[a]
+  heap[a] = heap[b]
+  heap[b] = tmp
+function push(heap, v):
+  heap.add(v)
+  i = length(heap) - 1
+  while i > 0:
+    parent = (i - 1) // 2
+    if heap[parent] <= heap[i]:
+      break
+    swap(heap, parent, i)
+    i = parent
+heap = []
+for v in [7, 3, 9, 1, 5]:
+  push(heap, v)
+  print(heap)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "خمس push", "src": "function swap(heap, a, b):\n  tmp = heap[a]\n  heap[a] = heap[b]\n  heap[b] = tmp\nfunction push(heap, v):\n  heap.add(v)\n  i = length(heap) - 1\n  while i > 0:\n    parent = (i - 1) // 2\n    if heap[parent] <= heap[i]:\n      break\n    swap(heap, parent, i)\n    i = parent\nheap = []\nfor v in [7, 3, 9, 1, 5]:\n  push(heap, v)\n  print(heap)"}]}} caption="بعد كل push أصغر قيمة عند index 0. راقب الـ 1 وهي بتطلع للأول." />
+
+## الـ Pop: نزول لتحت
+
+مينفعش تمسح الـ root وخلاص، لأن ده بيسيب فجوة. بدل كده:
+
+1. افتكر الـ root (دي إجابتك).
+2. خد **آخر** عنصر وحطه عند الـ root. الشكل بيفضل complete.
+3. ممكن يبقى كبير على مكانه. طول ما هو أكبر من واحد من أولاده، **بدّله مع الـ child الأصغر**.
+
+ليه الـ child *الأصغر*؟ عشان اللي بيطلع فوق يبقى أصغر من الـ child التاني، والقاعدة تفضل سليمة.
+
+```text
+function swap(heap, a, b):
+  tmp = heap[a]
+  heap[a] = heap[b]
+  heap[b] = tmp
+function push(heap, v):
+  heap.add(v)
+  i = length(heap) - 1
+  while i > 0:
+    parent = (i - 1) // 2
+    if heap[parent] <= heap[i]:
+      break
+    swap(heap, parent, i)
+    i = parent
+function pop_min(heap):
+  top = heap[0]
+  last = heap.pop()
+  if length(heap) > 0:
+    heap[0] = last
+    i = 0
+    while true:
+      left = 2 * i + 1
+      right = left + 1
+      small = i
+      if left < length(heap) and heap[left] < heap[small]:
+        small = left
+      if right < length(heap) and heap[right] < heap[small]:
+        small = right
+      if small == i:
+        break
+      swap(heap, i, small)
+      i = small
+  return top
+heap = []
+for v in [7, 3, 9, 1, 5]:
+  push(heap, v)
+print(heap)
+print(pop_min(heap))
+print(heap)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "pop واحدة", "src": "function swap(heap, a, b):\n  tmp = heap[a]\n  heap[a] = heap[b]\n  heap[b] = tmp\nfunction push(heap, v):\n  heap.add(v)\n  i = length(heap) - 1\n  while i > 0:\n    parent = (i - 1) // 2\n    if heap[parent] <= heap[i]:\n      break\n    swap(heap, parent, i)\n    i = parent\nfunction pop_min(heap):\n  top = heap[0]\n  last = heap.pop()\n  if length(heap) > 0:\n    heap[0] = last\n    i = 0\n    while true:\n      left = 2 * i + 1\n      right = left + 1\n      small = i\n      if left < length(heap) and heap[left] < heap[small]:\n        small = left\n      if right < length(heap) and heap[right] < heap[small]:\n        small = right\n      if small == i:\n        break\n      swap(heap, i, small)\n      i = small\n  return top\nheap = []\nfor v in [7, 3, 9, 1, 5]:\n  push(heap, v)\nprint(heap)\nprint(pop_min(heap))\nprint(heap)"}]}} caption="الـ 1 مشيت. وآخر عنصر (5) خد مكانه ونزل لحد ما أولاده الاتنين بقوا أكبر منه. الـ pop هي O(log n)." />
+
+## Heapsort تقريبًا ببلاش
+
+اعمل push لكل حاجة، وبعدين pop لكل حاجة. القيم بتطلع مترتبة.
+
+```text
+function swap(heap, a, b):
+  tmp = heap[a]
+  heap[a] = heap[b]
+  heap[b] = tmp
+function push(heap, v):
+  heap.add(v)
+  i = length(heap) - 1
+  while i > 0:
+    parent = (i - 1) // 2
+    if heap[parent] <= heap[i]:
+      break
+    swap(heap, parent, i)
+    i = parent
+function pop_min(heap):
+  top = heap[0]
+  last = heap.pop()
+  if length(heap) > 0:
+    heap[0] = last
+    i = 0
+    while true:
+      left = 2 * i + 1
+      right = left + 1
+      small = i
+      if left < length(heap) and heap[left] < heap[small]:
+        small = left
+      if right < length(heap) and heap[right] < heap[small]:
+        small = right
+      if small == i:
+        break
+      swap(heap, i, small)
+      i = small
+  return top
+heap = []
+for v in [8, 3, 5, 1, 9, 2]:
+  push(heap, v)
+sorted_list = []
+while length(heap) > 0:
+  sorted_list.add(pop_min(heap))
+print(sorted_list)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "ترتيب بالـ heap", "src": "function swap(heap, a, b):\n  tmp = heap[a]\n  heap[a] = heap[b]\n  heap[b] = tmp\nfunction push(heap, v):\n  heap.add(v)\n  i = length(heap) - 1\n  while i > 0:\n    parent = (i - 1) // 2\n    if heap[parent] <= heap[i]:\n      break\n    swap(heap, parent, i)\n    i = parent\nfunction pop_min(heap):\n  top = heap[0]\n  last = heap.pop()\n  if length(heap) > 0:\n    heap[0] = last\n    i = 0\n    while true:\n      left = 2 * i + 1\n      right = left + 1\n      small = i\n      if left < length(heap) and heap[left] < heap[small]:\n        small = left\n      if right < length(heap) and heap[right] < heap[small]:\n        small = right\n      if small == i:\n        break\n      swap(heap, i, small)\n      i = small\n  return top\nheap = []\nfor v in [8, 3, 5, 1, 9, 2]:\n  push(heap, v)\nsorted_list = []\nwhile length(heap) > 0:\n  sorted_list.add(pop_min(heap))\nprint(sorted_list)"}]}} caption="n عملية push وn عملية pop بتكلّف O(n log n) في المجموع، زي أحسن طرق الترتيب بالمقارنة. والترتيب ده مش محتاج recursion." />
+
+## أكبر k قيمة
+
+لو عايز **أكبر تلات فواتير** من مليون. ترتيبهم كلهم بيكلّف O(n log n). طريقة أذكى: احتفظ بـ **min-heap صغيرة حجمها 3**. لكل فاتورة اعمل push، ولو بقوا أكتر من 3 اعمل pop للأصغر. في الآخر الـ heap فيها أكبر تلاتة. التكلفة O(n log 3)، يعني قريبة من O(n)، والذاكرة صغيرة جدًا.
+
+```text
+function swap(heap, a, b):
+  tmp = heap[a]
+  heap[a] = heap[b]
+  heap[b] = tmp
+function push(heap, v):
+  heap.add(v)
+  i = length(heap) - 1
+  while i > 0:
+    parent = (i - 1) // 2
+    if heap[parent] <= heap[i]:
+      break
+    swap(heap, parent, i)
+    i = parent
+function pop_min(heap):
+  top = heap[0]
+  last = heap.pop()
+  if length(heap) > 0:
+    heap[0] = last
+    i = 0
+    while true:
+      left = 2 * i + 1
+      right = left + 1
+      small = i
+      if left < length(heap) and heap[left] < heap[small]:
+        small = left
+      if right < length(heap) and heap[right] < heap[small]:
+        small = right
+      if small == i:
+        break
+      swap(heap, i, small)
+      i = small
+  return top
+bills = [40, 95, 12, 60, 77, 5, 88]
+best = []
+for b in bills:
+  push(best, b)
+  if length(best) > 3:
+    pop_min(best)
+print(best)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أكبر تلاتة من سبعة", "src": "function swap(heap, a, b):\n  tmp = heap[a]\n  heap[a] = heap[b]\n  heap[b] = tmp\nfunction push(heap, v):\n  heap.add(v)\n  i = length(heap) - 1\n  while i > 0:\n    parent = (i - 1) // 2\n    if heap[parent] <= heap[i]:\n      break\n    swap(heap, parent, i)\n    i = parent\nfunction pop_min(heap):\n  top = heap[0]\n  last = heap.pop()\n  if length(heap) > 0:\n    heap[0] = last\n    i = 0\n    while true:\n      left = 2 * i + 1\n      right = left + 1\n      small = i\n      if left < length(heap) and heap[left] < heap[small]:\n        small = left\n      if right < length(heap) and heap[right] < heap[small]:\n        small = right\n      if small == i:\n        break\n      swap(heap, i, small)\n      i = small\n  return top\nbills = [40, 95, 12, 60, 77, 5, 88]\nbest = []\nfor b in bills:\n  push(best, b)\n  if length(best) > 3:\n    pop_min(best)\nprint(best)"}]}} caption="أصغر واحدة في “أحسن اللي لحد دلوقتي” دايمًا فوق، جاهزة تتشال لما حد أحسن منها يوصل." />
+
+## ندخل أعمق: بناء heap والـ heaps بتتستخدم فين
+
+### بناء heap في O(n)
+
+عمل push لـ n عنصر واحد واحد بيكلّف O(n log n). فيه طريقة أسرع. حط كل العناصر في الـ array زي ما هي، وبعدين، من **النص رجوعًا للأول**، نزّل كل عنصر. نص العناصر اللي هي leaves مش محتاجة حاجة. والربع اللي فوقيها بينزلوا مستوى واحد بالكتير، وهكذا. مجموع الكميات الصغيرة دي **O(n)** بس. مفاجأة حلوة إن "من تحت لفوق" بتغلب "واحد واحد".
+
+### الـ heap مبتعملش إيه
+
+الـ heap بتلاقي الأصغر بسرعة، لكنها ملهاش لازمة في الأسئلة التانية. "هل 42 في الـ heap؟" محتاجة O(n). "اديني كل حاجة بالترتيب" محتاجة sort. "إيه تاني أصغر؟" محتاجة pop. لو محتاج دول استخدم balanced tree.
+
+### الـ heaps بتتستخدم فين
+
+- **الـ Priority queues** في الـ schedulers والمحاكاة والـ routers: المهمة الجاية هي الأعلى أولوية.
+- **أقصر مسار لـ Dijkstra** و**spanning tree لـ Prim**، خوارزميتين graph مشهورتين جايين في المخزن. بيحتاجوا باستمرار "أقرب مكان لسه ما زرناهوش".
+- **دمج** ليستات كتير مترتبة في واحدة، بالاحتفاظ بمقدمة كل ليستة في heap.
+- **الوسيط في stream**: heapين، max-heap للنص الأصغر وmin-heap للنص الأكبر.
+- **Top-k**، زي فوق، في محركات البحث ولوحات المتصدّرين.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن الـ array مترتبة.** الـ root بس هي المضمونة إنها الأصغر. [1, 5, 3] heap صح، و[1, 3, 5] كمان.
+- **تبدّل مع الـ child الغلط وانت نازل.** بدّل مع الأصغر في الـ min-heap.
+- **تنسى إن الـ indexes بتبدأ من 0.** أولاد i هما 2i + 1 و2i + 2. ولو الترقيم من 1 هيبقوا 2i و2i + 1.
+- **تستخدم heap للبحث.** هي معمولة لـ "اللي فوق" وبس.
+
+</Note>
+
+<Note kind="life" title="الـ heaps حواليك">
+
+- طوارئ المستشفى: المرضى بيتكشف عليهم بالاستعجال مش بترتيب الوصول.
+- تطبيق مهام بيعرض دايمًا المهمة اللي ميعادها أقرب.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "أصغر قيمة في الـ min-heap فين؟", o: ["في آخر الـ array", "عند index 0، الـ root", "في النص", "محدش عارف من غير بحث"], a: 1, why: "قاعدة الـ heap بتجبر الأصغر يبقى فوق." },
+  { q: "في شكل الـ array، أولاد الـ index 3 فين؟", o: ["4 و5", "5 و6", "7 و8", "6 و7"], a: 2, why: "2 × 3 + 1 = 7 و2 × 3 + 2 = 8." },
+  { q: "تكلفة الـ push والـ pop كام؟", o: ["O(1)", "O(log n)", "O(n)", "O(n²)"], a: 1, why: "القيمة بتتحرك على مسار واحد ارتفاعه log n." },
+  { q: "أنهي سؤال مش مناسب للـ heap؟", o: ["إيه أكتر مهمة مستعجلة؟", "ضيف مهمة جديدة", "هل المهمة 42 في الـ heap؟", "شيل أكتر مهمة مستعجلة"], a: 2, why: "اللي فوق بس هو اللي سهل توصله. أي حاجة تانية بحث في الـ array." }]} />
+
+<Exercise title="أرخص اتنين">
+
+ليستة أسعار `[40, 95, 12, 60, 77, 5, 88]`. استخدم heap واطبع **أرخص** اتنين بالترتيب. الإجابة 5 وبعدها 12. استخدم `push` و`pop_min` من الدرس.
+<Fragment slot="solution">
+
+```text
+function swap(heap, a, b):
+  tmp = heap[a]
+  heap[a] = heap[b]
+  heap[b] = tmp
+function push(heap, v):
+  heap.add(v)
+  i = length(heap) - 1
+  while i > 0:
+    parent = (i - 1) // 2
+    if heap[parent] <= heap[i]:
+      break
+    swap(heap, parent, i)
+    i = parent
+function pop_min(heap):
+  top = heap[0]
+  last = heap.pop()
+  if length(heap) > 0:
+    heap[0] = last
+    i = 0
+    while true:
+      left = 2 * i + 1
+      right = left + 1
+      small = i
+      if left < length(heap) and heap[left] < heap[small]:
+        small = left
+      if right < length(heap) and heap[right] < heap[small]:
+        small = right
+      if small == i:
+        break
+      swap(heap, i, small)
+      i = small
+  return top
+heap = []
+for p in [40, 95, 12, 60, 77, 5, 88]:
+  push(heap, p)
+print(pop_min(heap))
+print(pop_min(heap))
+```
+
+سبع push بتكلّف `O(n log n)`، وكل pop من الاتنين بتكلّف `O(log n)`. لأصغر اتنين من مليون، ده أحسن من ترتيب مليون قيمة، رغم إن heap حجمها 2 كانت هتبقى أحسن، زي قسم "أكبر k قيمة".
+
+</Fragment>
+</Exercise>

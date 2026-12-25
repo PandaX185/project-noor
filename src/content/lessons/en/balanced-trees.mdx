@@ -1,0 +1,280 @@
+---
+summary: "A search tree is fast only while it is short. Learn how a tree can notice that it is leaning, and repair itself with a tiny move called a rotation, so that no insert order can ever turn it into a stick."
+mission: "Sorted deliveries keep arriving, and my tree is leaning into a stick again. I cannot ask the suppliers to ship in a different order. Teach the tree to straighten itself after every parcel, so that finding anything stays about twenty steps for a million parcels."
+minutes: 42
+needs: ["bst"]
+takeaways:
+  - "A balanced tree keeps its height close to log₂ n, however the values arrive. Every operation is then O(log n), guaranteed."
+  - "AVL trees keep the heights of the two subtrees of every node within 1 of each other."
+  - "A rotation changes a few links so that the tree gets shorter, and it keeps the sorted order untouched."
+  - "Four cases of imbalance (left-left, right-right, left-right and right-left) are fixed with one or two rotations."
+refs:
+  - { title: "VisuAlgo: AVL tree", url: "https://visualgo.net/en/bst", note: "Switch to AVL mode and watch the rotations fix the tree after each insert." }
+  - { title: "Wikipedia: Self-balancing binary search tree", url: "https://en.wikipedia.org/wiki/Self-balancing_binary_search_tree", note: "The family of trees that repair their own shape, and how they differ." }
+---
+
+## The problem again
+
+In the last lesson a binary search tree was perfect, until the values arrived in order. Then it became a chain, and a search needed n steps. We cannot control the order of the data, so the tree has to take care of itself: **after every insert or remove, check whether it is leaning, and fix it.**
+
+How do we measure "leaning"? Look at any node. If its left subtree is much taller than the right one, the node is **unbalanced**. In an **AVL tree** (named after its inventors, Adelson-Velsky and Landis), the rule is:
+
+> For every node, the heights of its left and right subtrees differ by **at most 1**.
+
+The difference (left height minus right height) is the node's **balance factor**, and it must be −1, 0 or 1. When an insert makes it 2 or −2, the tree repairs itself right there.
+
+## The rotation
+
+A **rotation** is a tiny local rewiring of three links that makes one side shorter and the other side taller, without breaking the search rule.
+
+Take the chain 1 → 2 → 3, which leans right. Make 2 the top: 1 becomes its left child, and 3 stays its right child. Now the tree is flat. The values read 1, 2, 3 in-order both before and after. Only the shape changed.
+
+```text
+function ht(t):
+  if t == nothing:
+    return 0
+  return t.h
+function fix(t):
+  a = ht(t.left)
+  b = ht(t.right)
+  if a > b:
+    t.h = a + 1
+  else:
+    t.h = b + 1
+function rotate_left(x):
+  y = x.right
+  x.right = y.left
+  y.left = x
+  fix(x)
+  fix(y)
+  return y
+function inorder(t):
+  if t == nothing:
+    return ""
+  return inorder(t.left) + text(t.value) + " " + inorder(t.right)
+c = {value: 3, left: nothing, right: nothing, h: 1}
+b = {value: 2, left: nothing, right: c, h: 2}
+a = {value: 1, left: nothing, right: b, h: 3}
+print("before:", a.value, "on top, height", ht(a))
+print(inorder(a))
+top = rotate_left(a)
+print("after:", top.value, "on top, height", ht(top))
+print(inorder(top))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One left rotation", "src": "function ht(t):\n  if t == nothing:\n    return 0\n  return t.h\nfunction fix(t):\n  a = ht(t.left)\n  b = ht(t.right)\n  if a > b:\n    t.h = a + 1\n  else:\n    t.h = b + 1\nfunction rotate_left(x):\n  y = x.right\n  x.right = y.left\n  y.left = x\n  fix(x)\n  fix(y)\n  return y\nfunction inorder(t):\n  if t == nothing:\n    return \"\"\n  return inorder(t.left) + text(t.value) + \" \" + inorder(t.right)\nc = {value: 3, left: nothing, right: nothing, h: 1}\nb = {value: 2, left: nothing, right: c, h: 2}\na = {value: 1, left: nothing, right: b, h: 3}\nprint(\"before:\", a.value, \"on top, height\", ht(a))\nprint(inorder(a))\ntop = rotate_left(a)\nprint(\"after:\", top.value, \"on top, height\", ht(top))\nprint(inorder(top))"}]}} caption="The height goes from 3 to 2, and the in-order walk is the same. The rotation turned the chain into a small triangle." />
+
+The sorted order is safe because a rotation only moves a subtree from one side of a node to the other where it still belongs between the same two values. Nothing is compared or sorted again.
+
+## The four cases
+
+Suppose a new node makes some node too tall on one side. There are four shapes, and each has a fixed repair:
+
+| Where the extra height is | Name | Repair |
+| --- | --- | --- |
+| Left child's left side | Left-left | One right rotation |
+| Right child's right side | Right-right | One left rotation |
+| Left child's right side | Left-right | A left rotation on the child, then a right rotation |
+| Right child's left side | Right-left | A right rotation on the child, then a left rotation |
+
+The last two are the "bent" ones: the extra height is on the inner side, so one rotation would only flip the lean. First straighten the child to make it a left-left or right-right case, then rotate.
+
+Try to make the tree lean. In this tree, every insert is followed by a check, and the sim says when it rotated.
+
+<Sim name="treeviz" opts={{"avl": true}} caption="Press “Insert 1 to 7 in order”. A plain tree would become a stick of height 7, and this one ends with height 3. Insert 30, then 10, then 20 to see a bent case." />
+
+```text
+function ht(t):
+  if t == nothing:
+    return 0
+  return t.h
+function fix(t):
+  a = ht(t.left)
+  b = ht(t.right)
+  if a > b:
+    t.h = a + 1
+  else:
+    t.h = b + 1
+function rotate_right(y):
+  x = y.left
+  y.left = x.right
+  x.right = y
+  fix(y)
+  fix(x)
+  return x
+function rotate_left(x):
+  y = x.right
+  x.right = y.left
+  y.left = x
+  fix(x)
+  fix(y)
+  return y
+function insert(t, v):
+  if t == nothing:
+    return {value: v, left: nothing, right: nothing, h: 1}
+  if v < t.value:
+    t.left = insert(t.left, v)
+  if v > t.value:
+    t.right = insert(t.right, v)
+  fix(t)
+  balance = ht(t.left) - ht(t.right)
+  if balance > 1:
+    if ht(t.left.left) < ht(t.left.right):
+      t.left = rotate_left(t.left)
+    return rotate_right(t)
+  if balance < -1:
+    if ht(t.right.right) < ht(t.right.left):
+      t.right = rotate_right(t.right)
+    return rotate_left(t)
+  return t
+function inorder(t):
+  if t == nothing:
+    return ""
+  return inorder(t.left) + text(t.value) + " " + inorder(t.right)
+tree = nothing
+for v in [30, 10, 20]:
+  tree = insert(tree, v)
+print("root", tree.value, "left", tree.left.value, "right", tree.right.value)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A left-right case", "src": "function ht(t):\n  if t == nothing:\n    return 0\n  return t.h\nfunction fix(t):\n  a = ht(t.left)\n  b = ht(t.right)\n  if a > b:\n    t.h = a + 1\n  else:\n    t.h = b + 1\nfunction rotate_right(y):\n  x = y.left\n  y.left = x.right\n  x.right = y\n  fix(y)\n  fix(x)\n  return x\nfunction rotate_left(x):\n  y = x.right\n  x.right = y.left\n  y.left = x\n  fix(x)\n  fix(y)\n  return y\nfunction insert(t, v):\n  if t == nothing:\n    return {value: v, left: nothing, right: nothing, h: 1}\n  if v < t.value:\n    t.left = insert(t.left, v)\n  if v > t.value:\n    t.right = insert(t.right, v)\n  fix(t)\n  balance = ht(t.left) - ht(t.right)\n  if balance > 1:\n    if ht(t.left.left) < ht(t.left.right):\n      t.left = rotate_left(t.left)\n    return rotate_right(t)\n  if balance < -1:\n    if ht(t.right.right) < ht(t.right.left):\n      t.right = rotate_right(t.right)\n    return rotate_left(t)\n  return t\nfunction inorder(t):\n  if t == nothing:\n    return \"\"\n  return inorder(t.left) + text(t.value) + \" \" + inorder(t.right)\ntree = nothing\nfor v in [30, 10, 20]:\n  tree = insert(tree, v)\nprint(\"root\", tree.value, \"left\", tree.left.value, \"right\", tree.right.value)"}]}} caption="Inserting 30, 10, 20 bends the tree to the left and then to the right. After two rotations, 20 is the root with 10 and 30 as children." />
+
+## The result
+
+```text
+function ht(t):
+  if t == nothing:
+    return 0
+  return t.h
+function fix(t):
+  a = ht(t.left)
+  b = ht(t.right)
+  if a > b:
+    t.h = a + 1
+  else:
+    t.h = b + 1
+function rotate_right(y):
+  x = y.left
+  y.left = x.right
+  x.right = y
+  fix(y)
+  fix(x)
+  return x
+function rotate_left(x):
+  y = x.right
+  x.right = y.left
+  y.left = x
+  fix(x)
+  fix(y)
+  return y
+function insert(t, v):
+  if t == nothing:
+    return {value: v, left: nothing, right: nothing, h: 1}
+  if v < t.value:
+    t.left = insert(t.left, v)
+  if v > t.value:
+    t.right = insert(t.right, v)
+  fix(t)
+  balance = ht(t.left) - ht(t.right)
+  if balance > 1:
+    if ht(t.left.left) < ht(t.left.right):
+      t.left = rotate_left(t.left)
+    return rotate_right(t)
+  if balance < -1:
+    if ht(t.right.right) < ht(t.right.left):
+      t.right = rotate_right(t.right)
+    return rotate_left(t)
+  return t
+function inorder(t):
+  if t == nothing:
+    return ""
+  return inorder(t.left) + text(t.value) + " " + inorder(t.right)
+tree = nothing
+for v in [1, 2, 3, 4, 5, 6, 7]:
+  tree = insert(tree, v)
+print("root", tree.value, "height", ht(tree))
+print(inorder(tree))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Seven sorted values", "src": "function ht(t):\n  if t == nothing:\n    return 0\n  return t.h\nfunction fix(t):\n  a = ht(t.left)\n  b = ht(t.right)\n  if a > b:\n    t.h = a + 1\n  else:\n    t.h = b + 1\nfunction rotate_right(y):\n  x = y.left\n  y.left = x.right\n  x.right = y\n  fix(y)\n  fix(x)\n  return x\nfunction rotate_left(x):\n  y = x.right\n  x.right = y.left\n  y.left = x\n  fix(x)\n  fix(y)\n  return y\nfunction insert(t, v):\n  if t == nothing:\n    return {value: v, left: nothing, right: nothing, h: 1}\n  if v < t.value:\n    t.left = insert(t.left, v)\n  if v > t.value:\n    t.right = insert(t.right, v)\n  fix(t)\n  balance = ht(t.left) - ht(t.right)\n  if balance > 1:\n    if ht(t.left.left) < ht(t.left.right):\n      t.left = rotate_left(t.left)\n    return rotate_right(t)\n  if balance < -1:\n    if ht(t.right.right) < ht(t.right.left):\n      t.right = rotate_right(t.right)\n    return rotate_left(t)\n  return t\nfunction inorder(t):\n  if t == nothing:\n    return \"\"\n  return inorder(t.left) + text(t.value) + \" \" + inorder(t.right)\ntree = nothing\nfor v in [1, 2, 3, 4, 5, 6, 7]:\n  tree = insert(tree, v)\nprint(\"root\", tree.value, \"height\", ht(tree))\nprint(inorder(tree))"}]}} caption="Sorted input is the worst case for a plain BST. Here the root is 4 and the height is 3, the best possible for seven values." />
+
+With 15 sorted values (try it in the sim) the height is 4, a perfectly full tree, where a plain tree would give 15. An AVL tree of n values has a height of at most about **1.44 × log₂ n**. For a million values that is under 29 levels, never more. So search, insert and remove are all **O(log n) in the worst case**, with no "if the data is lucky" in the sentence. Each insert needs at most two rotations, and each rotation is a few link changes, which costs O(1).
+
+## Going deeper: other ways to stay balanced
+
+### AVL against red-black
+
+An AVL tree is strict, so its searches are the fastest. The price is that it rotates often when you insert and remove a lot. A **red-black tree** is more relaxed: it colours nodes red or black and only guarantees that the longest path is at most twice the shortest. Height is a little more, but it needs fewer rotations. Many libraries (the ordered map and set in C++, Java's `TreeMap`) use red-black trees. Both give O(log n) and you now know the idea of both: keep a small invariant and repair it with rotations.
+
+### Wide trees for disks: B-trees
+
+Reading from a disk (or an SSD) is slow, and it reads a whole block at once. A binary tree uses one tiny node per block, which wastes the trip. A **B-tree** puts **hundreds** of values in one node, so one block read narrows the search a hundredfold. A million values need only about 3 block reads. Almost every **database** index and many **file systems** are B-trees. You will see them again in the Databases story.
+
+### Randomness instead of rotations
+
+A **treap** gives each node a random priority and arranges the tree so that priorities obey a heap rule (the next lesson). A **skip list** keeps layers of linked lists, each skipping more. Both are balanced with high probability and are much simpler to write. If you ever need a sorted structure and have no library, they are nice options.
+
+### What about removing?
+
+Removal can unbalance the tree too, and the repair works in the same way, but it may need a rotation at several levels on the way back up. Still O(log n).
+
+### Is perfect balance worth it?
+
+You could always rebuild the whole tree as perfectly balanced, but that costs O(n) each time. The art of these trees is to make **just enough** repair after each change, so that the cost is small and the tree is never bad.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking a rotation changes the order.** It does not. The in-order walk stays the same.
+- **Using one rotation for a bent case.** Left-right and right-left need two.
+- **Forgetting to update heights.** After a rotation, fix the lower node first and then the upper one.
+- **Choosing a balanced tree when a hash table would do.** If you never need order, the hash table is simpler and faster.
+
+</Note>
+
+<Note kind="life" title="Balanced trees around you">
+
+- A tournament bracket gives every team the same number of rounds. A bracket where each winner plays the next challenger in a line would be a stick, and the last team would play 15 matches.
+- Database indexes: every time you search for a name in a large app, a B-tree is working for you.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a rotation never change?", o: ["The height", "The in-order sequence of values", "Which node is the root", "The number of leaves"], a: 1, why: "A rotation keeps the left-to-right order, which is why searches still work." },
+  { q: "In an AVL tree the balance factor of a node can be...", o: ["Any number", "Only 0", "−1, 0 or 1", "Only 1"], a: 2, why: "A difference of 2 is repaired at once." },
+  { q: "Which insert order is worst for a plain BST?", o: ["Random", "Already sorted", "Alternating big and small", "All equal"], a: 1, why: "Each value goes to the same side, so the tree becomes a chain." },
+  { q: "Why do databases use B-trees instead of binary trees?", o: ["They are easier to write", "They use less memory", "One disk read can narrow the search by hundreds", "They are always perfectly balanced"], a: 2, why: "A disk trip is slow, so each node should carry many values." }]} />
+
+<Exercise title="is it balanced">
+
+Write a function `is_balanced(t)` that is true when, at every node, the heights of the two subtrees differ by at most 1. Test it on a chain of three nodes (false) and a small triangle (true).
+<Fragment slot="solution">
+
+```text
+function height(t):
+  if t == nothing:
+    return 0
+  a = height(t.left)
+  b = height(t.right)
+  if a > b:
+    return a + 1
+  return b + 1
+function is_balanced(t):
+  if t == nothing:
+    return true
+  diff = height(t.left) - height(t.right)
+  if diff > 1 or diff < -1:
+    return false
+  return is_balanced(t.left) and is_balanced(t.right)
+c = {value: 3, left: nothing, right: nothing}
+b = {value: 2, left: nothing, right: c}
+chain = {value: 1, left: nothing, right: b}
+small = {value: 2, left: {value: 1, left: nothing, right: nothing}, right: c}
+print(is_balanced(chain))
+print(is_balanced(small))
+```
+
+A node is fine when its two sides differ by at most 1 **and** both of its subtrees are fine, so the function calls itself on both. Computing the height at every node repeats work, and the total is `O(n²)` in the worst case. A faster version returns the height and the answer together from one walk, in `O(n)`.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,280 @@
+---
+summary: "الـ search tree سريعة طالما قصيرة. هتتعلم إزاي الـ tree تلاحظ إنها مايلة وتصلّح نفسها بحركة صغيرة اسمها rotation، فمفيش ترتيب إضافة يقدر يحوّلها لعصاية."
+mission: "الشحنات المترتبة بتوصل، والـ tree بتاعتي بتميل وبتبقى عصاية تاني. مقدرش أقول للموردين يبعتوا بترتيب تاني. علّم الـ tree تعدّل نفسها بعد كل طرد، عشان البحث يفضل حوالي عشرين خطوة لمليون طرد."
+minutes: 42
+needs: ["bst"]
+takeaways:
+  - "الـ balanced tree بتحافظ على ارتفاعها قريب من log₂ n، مهما كانت القيم بتوصل إزاي. وعشان كده كل عملية O(log n) مضمونة."
+  - "الـ AVL trees بتخلّي ارتفاعي الـ subtreeين لكل node فرقهم 1 على الأكتر."
+  - "الـ rotation بتغيّر كام رابط عشان الـ tree تقصر، وبتسيب الترتيب المرتب زي ما هو."
+  - "أربع حالات ميل (left-left وright-right وleft-right وright-left) بتتصلّح بـ rotation واحدة أو اتنين."
+refs:
+  - { title: "VisuAlgo: AVL tree", url: "https://visualgo.net/en/bst", note: "حوّل لوضع AVL وشوف الـ rotations بتصلّح الـ tree بعد كل إضافة." }
+  - { title: "Wikipedia: Self-balancing binary search tree", url: "https://en.wikipedia.org/wiki/Self-balancing_binary_search_tree", note: "عيلة الـ trees اللي بتصلّح شكلها بنفسها، وإيه الفرق بينهم." }
+---
+
+## المشكلة تاني
+
+في الدرس اللي فات الـ binary search tree كانت مثالية، لحد ما القيم وصلت مترتبة. ساعتها بقت سلسلة، والبحث محتاج n خطوة. إحنا مش بنتحكم في ترتيب البيانات، فالـ tree لازم تاخد بالها من نفسها: **بعد كل إضافة أو حذف، اتأكد إنها مش مايلة، وصلّحها.**
+
+إزاي نقيس "الميل"؟ بُص على أي node. لو الـ subtree الشمال أطول بكتير من اليمين، يبقى الـ node **مش متوازنة**. في الـ **AVL tree** (على اسم مخترعيها، Adelson-Velsky وLandis) القاعدة هي:
+
+> لكل node، ارتفاعا الـ subtree الشمال واليمين فرقهم **1 على الأكتر**.
+
+الفرق (ارتفاع الشمال ناقص ارتفاع اليمين) اسمه **balance factor** للـ node، ولازم يبقى −1 أو 0 أو 1. ولما إضافة تخلّيه 2 أو −2، الـ tree بتصلّح نفسها في نفس اللحظة.
+
+## الـ Rotation
+
+الـ **rotation** هي إعادة توصيل صغيرة ومحلية لتلات روابط بتخلّي ناحية أقصر والناحية التانية أطول، من غير ما تكسر قاعدة البحث.
+
+خد السلسلة 1 → 2 → 3 المايلة يمين. خلّي 2 هي اللي فوق: 1 بتبقى child شمال، و3 تفضل child يمين. دلوقتي الـ tree مفرودة. القيم بتتقرا 1 و2 و3 in-order قبل وبعد. الشكل بس هو اللي اتغيّر.
+
+```text
+function ht(t):
+  if t == nothing:
+    return 0
+  return t.h
+function fix(t):
+  a = ht(t.left)
+  b = ht(t.right)
+  if a > b:
+    t.h = a + 1
+  else:
+    t.h = b + 1
+function rotate_left(x):
+  y = x.right
+  x.right = y.left
+  y.left = x
+  fix(x)
+  fix(y)
+  return y
+function inorder(t):
+  if t == nothing:
+    return ""
+  return inorder(t.left) + text(t.value) + " " + inorder(t.right)
+c = {value: 3, left: nothing, right: nothing, h: 1}
+b = {value: 2, left: nothing, right: c, h: 2}
+a = {value: 1, left: nothing, right: b, h: 3}
+print("before:", a.value, "on top, height", ht(a))
+print(inorder(a))
+top = rotate_left(a)
+print("after:", top.value, "on top, height", ht(top))
+print(inorder(top))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "rotation واحدة ناحية الشمال", "src": "function ht(t):\n  if t == nothing:\n    return 0\n  return t.h\nfunction fix(t):\n  a = ht(t.left)\n  b = ht(t.right)\n  if a > b:\n    t.h = a + 1\n  else:\n    t.h = b + 1\nfunction rotate_left(x):\n  y = x.right\n  x.right = y.left\n  y.left = x\n  fix(x)\n  fix(y)\n  return y\nfunction inorder(t):\n  if t == nothing:\n    return \"\"\n  return inorder(t.left) + text(t.value) + \" \" + inorder(t.right)\nc = {value: 3, left: nothing, right: nothing, h: 1}\nb = {value: 2, left: nothing, right: c, h: 2}\na = {value: 1, left: nothing, right: b, h: 3}\nprint(\"before:\", a.value, \"on top, height\", ht(a))\nprint(inorder(a))\ntop = rotate_left(a)\nprint(\"after:\", top.value, \"on top, height\", ht(top))\nprint(inorder(top))"}]}} caption="الارتفاع نزل من 3 لـ 2، والمشي in-order هو هو. الـ rotation حوّلت السلسلة لمثلث صغير." />
+
+الترتيب المرتب في أمان لأن الـ rotation بتنقل subtree من ناحية node للتانية في مكان بيفضل فيه بين نفس القيمتين. مفيش حاجة بتتقارن أو بتترتب تاني.
+
+## الأربع حالات
+
+لنفترض node جديدة خلّت node طويلة قوي من ناحية. فيه أربع أشكال، وكل واحد ليه علاج ثابت:
+
+| الارتفاع الزيادة فين | الاسم | العلاج |
+| --- | --- | --- |
+| شمال الـ child الشمال | Left-left | rotation واحدة يمين |
+| يمين الـ child اليمين | Right-right | rotation واحدة شمال |
+| يمين الـ child الشمال | Left-right | rotation شمال على الـ child، وبعدها rotation يمين |
+| شمال الـ child اليمين | Right-left | rotation يمين على الـ child، وبعدها rotation شمال |
+
+آخر اتنين هما "المعوّجين": الارتفاع الزيادة في الناحية الجوّانية، فـ rotation واحدة هتقلب الميل بس. فاعدّل الـ child الأول عشان تبقى left-left أو right-right، وبعدها اعمل rotation.
+
+جرّب تخلّي الـ tree تميل. في الـ tree دي كل إضافة بيتبعها فحص، والسيم بتقولك لما تعمل rotation.
+
+<Sim name="treeviz" opts={{"avl": true}} caption="دوس “ضيف من 1 لـ 7 بالترتيب”. الـ BST العادية كانت هتبقى عصاية ارتفاعها 7، وهنا بتنتهي بارتفاع 3. ضيف 30 وبعدها 10 وبعدها 20 وشوف حالة معوّجة." />
+
+```text
+function ht(t):
+  if t == nothing:
+    return 0
+  return t.h
+function fix(t):
+  a = ht(t.left)
+  b = ht(t.right)
+  if a > b:
+    t.h = a + 1
+  else:
+    t.h = b + 1
+function rotate_right(y):
+  x = y.left
+  y.left = x.right
+  x.right = y
+  fix(y)
+  fix(x)
+  return x
+function rotate_left(x):
+  y = x.right
+  x.right = y.left
+  y.left = x
+  fix(x)
+  fix(y)
+  return y
+function insert(t, v):
+  if t == nothing:
+    return {value: v, left: nothing, right: nothing, h: 1}
+  if v < t.value:
+    t.left = insert(t.left, v)
+  if v > t.value:
+    t.right = insert(t.right, v)
+  fix(t)
+  balance = ht(t.left) - ht(t.right)
+  if balance > 1:
+    if ht(t.left.left) < ht(t.left.right):
+      t.left = rotate_left(t.left)
+    return rotate_right(t)
+  if balance < -1:
+    if ht(t.right.right) < ht(t.right.left):
+      t.right = rotate_right(t.right)
+    return rotate_left(t)
+  return t
+function inorder(t):
+  if t == nothing:
+    return ""
+  return inorder(t.left) + text(t.value) + " " + inorder(t.right)
+tree = nothing
+for v in [30, 10, 20]:
+  tree = insert(tree, v)
+print("root", tree.value, "left", tree.left.value, "right", tree.right.value)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "حالة left-right", "src": "function ht(t):\n  if t == nothing:\n    return 0\n  return t.h\nfunction fix(t):\n  a = ht(t.left)\n  b = ht(t.right)\n  if a > b:\n    t.h = a + 1\n  else:\n    t.h = b + 1\nfunction rotate_right(y):\n  x = y.left\n  y.left = x.right\n  x.right = y\n  fix(y)\n  fix(x)\n  return x\nfunction rotate_left(x):\n  y = x.right\n  x.right = y.left\n  y.left = x\n  fix(x)\n  fix(y)\n  return y\nfunction insert(t, v):\n  if t == nothing:\n    return {value: v, left: nothing, right: nothing, h: 1}\n  if v < t.value:\n    t.left = insert(t.left, v)\n  if v > t.value:\n    t.right = insert(t.right, v)\n  fix(t)\n  balance = ht(t.left) - ht(t.right)\n  if balance > 1:\n    if ht(t.left.left) < ht(t.left.right):\n      t.left = rotate_left(t.left)\n    return rotate_right(t)\n  if balance < -1:\n    if ht(t.right.right) < ht(t.right.left):\n      t.right = rotate_right(t.right)\n    return rotate_left(t)\n  return t\nfunction inorder(t):\n  if t == nothing:\n    return \"\"\n  return inorder(t.left) + text(t.value) + \" \" + inorder(t.right)\ntree = nothing\nfor v in [30, 10, 20]:\n  tree = insert(tree, v)\nprint(\"root\", tree.value, \"left\", tree.left.value, \"right\", tree.right.value)"}]}} caption="إضافة 30 و10 و20 بتعوّج الـ tree شمال وبعدها يمين. بعد rotationين، الـ 20 هي الـ root وتحتها 10 و30." />
+
+## النتيجة
+
+```text
+function ht(t):
+  if t == nothing:
+    return 0
+  return t.h
+function fix(t):
+  a = ht(t.left)
+  b = ht(t.right)
+  if a > b:
+    t.h = a + 1
+  else:
+    t.h = b + 1
+function rotate_right(y):
+  x = y.left
+  y.left = x.right
+  x.right = y
+  fix(y)
+  fix(x)
+  return x
+function rotate_left(x):
+  y = x.right
+  x.right = y.left
+  y.left = x
+  fix(x)
+  fix(y)
+  return y
+function insert(t, v):
+  if t == nothing:
+    return {value: v, left: nothing, right: nothing, h: 1}
+  if v < t.value:
+    t.left = insert(t.left, v)
+  if v > t.value:
+    t.right = insert(t.right, v)
+  fix(t)
+  balance = ht(t.left) - ht(t.right)
+  if balance > 1:
+    if ht(t.left.left) < ht(t.left.right):
+      t.left = rotate_left(t.left)
+    return rotate_right(t)
+  if balance < -1:
+    if ht(t.right.right) < ht(t.right.left):
+      t.right = rotate_right(t.right)
+    return rotate_left(t)
+  return t
+function inorder(t):
+  if t == nothing:
+    return ""
+  return inorder(t.left) + text(t.value) + " " + inorder(t.right)
+tree = nothing
+for v in [1, 2, 3, 4, 5, 6, 7]:
+  tree = insert(tree, v)
+print("root", tree.value, "height", ht(tree))
+print(inorder(tree))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "سبع قيم مترتبة", "src": "function ht(t):\n  if t == nothing:\n    return 0\n  return t.h\nfunction fix(t):\n  a = ht(t.left)\n  b = ht(t.right)\n  if a > b:\n    t.h = a + 1\n  else:\n    t.h = b + 1\nfunction rotate_right(y):\n  x = y.left\n  y.left = x.right\n  x.right = y\n  fix(y)\n  fix(x)\n  return x\nfunction rotate_left(x):\n  y = x.right\n  x.right = y.left\n  y.left = x\n  fix(x)\n  fix(y)\n  return y\nfunction insert(t, v):\n  if t == nothing:\n    return {value: v, left: nothing, right: nothing, h: 1}\n  if v < t.value:\n    t.left = insert(t.left, v)\n  if v > t.value:\n    t.right = insert(t.right, v)\n  fix(t)\n  balance = ht(t.left) - ht(t.right)\n  if balance > 1:\n    if ht(t.left.left) < ht(t.left.right):\n      t.left = rotate_left(t.left)\n    return rotate_right(t)\n  if balance < -1:\n    if ht(t.right.right) < ht(t.right.left):\n      t.right = rotate_right(t.right)\n    return rotate_left(t)\n  return t\nfunction inorder(t):\n  if t == nothing:\n    return \"\"\n  return inorder(t.left) + text(t.value) + \" \" + inorder(t.right)\ntree = nothing\nfor v in [1, 2, 3, 4, 5, 6, 7]:\n  tree = insert(tree, v)\nprint(\"root\", tree.value, \"height\", ht(tree))\nprint(inorder(tree))"}]}} caption="الإدخال المترتب هو أسوأ حالة للـ BST العادية. هنا الـ root هي 4 والارتفاع 3، وده أحسن ما يمكن لسبع قيم." />
+
+مع 15 قيمة مترتبة (جرّبها في السيم) الارتفاع 4، tree مليانة تمامًا، والعادية كانت هتدّي 15. الـ AVL tree فيها n قيمة ارتفاعها **1.44 × log₂ n** على الأكتر. لمليون قيمة ده أقل من 29 مستوى، مش أكتر. فالبحث والإضافة والحذف كلهم **O(log n) في أسوأ حالة**، من غير "لو البيانات محظوظة" في الجملة. كل إضافة محتاجة rotationين على الأكتر، وكل rotation هي كام تغيير رابط، يعني O(1).
+
+## ندخل أعمق: طرق تانية للتوازن
+
+### AVL قصاد red-black
+
+الـ AVL صارمة، فبحثها هو الأسرع. التمن إنها بتعمل rotations كتير لما تضيف وتحذف كتير. أما الـ **red-black tree** فأرحم: بتلوّن الـ nodes أحمر وأسود وبتضمن بس إن أطول مسار مش أكتر من ضعف أقصر مسار. الارتفاع أكتر شوية، لكن محتاجة rotations أقل. مكتبات كتير (الـ ordered map والـ set في C++، و`TreeMap` في Java) بتستخدم red-black. الاتنين O(log n) وإنت دلوقتي فاهم فكرة الاتنين: احتفظ بشرط صغير وصلّحه بـ rotations.
+
+### Trees عريضة للـ disks: الـ B-trees
+
+القراية من الـ disk (أو SSD) بطيئة، وبتقرا block كامل مرة واحدة. الـ binary tree بتستخدم node صغيرة لكل block، وده بيضيّع الرحلة. الـ **B-tree** بتحط **مئات** القيم في node واحدة، فقراية block واحدة بتضيّق البحث مئة مرة. مليون قيمة محتاجين حوالي 3 قراءات block بس. تقريبًا كل **database** index وكتير من **أنظمة الملفات** هي B-trees. هتشوفها تاني في قصة الـ Databases.
+
+### العشوائية بدل الـ rotations
+
+الـ **treap** بتدّي كل node أولوية عشوائية وبترتّب الـ tree بحيث الأولويات تمشي بقاعدة الـ heap (الدرس الجاي). والـ **skip list** بتحتفظ بطبقات من linked lists كل واحدة بتتخطى أكتر. الاتنين متوازنين باحتمال عالي وأبسط بكتير في الكتابة. لو احتجت structure مترتبة وملقيتش مكتبة، دي اختيارات حلوة.
+
+### والحذف؟
+
+الحذف ممكن يبوّظ التوازن كمان، والعلاج بنفس الطريقة، لكنه ممكن يحتاج rotation في كذا مستوى وهو راجع لفوق. لسه O(log n).
+
+### هل التوازن الكامل يستاهل؟
+
+تقدر دايمًا تبني الـ tree كلها من الأول متوازنة تمامًا، لكن ده O(n) كل مرة. فن الـ trees دي إنها تعمل **القدر الكفاية** من الإصلاح بعد كل تغيير، فالتكلفة تفضل صغيرة والـ tree عمرها ما تبقى وحشة.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن الـ rotation بتغيّر الترتيب.** مبتغيّرهوش. المشي in-order بيفضل زي ما هو.
+- **تستخدم rotation واحدة لحالة معوّجة.** الـ left-right والـ right-left محتاجين اتنين.
+- **تنسى تحدّث الارتفاعات.** بعد الـ rotation، صلّح الـ node التحتانية الأول وبعدين الفوقانية.
+- **تختار balanced tree والـ hash table كانت كفاية.** لو مش محتاج ترتيب، الـ hash table أبسط وأسرع.
+
+</Note>
+
+<Note kind="life" title="الـ balanced trees حواليك">
+
+- بطولة بنظام الأدوار بتدّي كل فريق نفس عدد الجولات. ولو كل فايز بيلعب مع المتحدي اللي بعده في صف هتبقى عصاية، وآخر فريق هيلعب 15 ماتش.
+- الـ database indexes: كل مرة بتدوّر على اسم في تطبيق كبير، B-tree بتشتغل لحسابك.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه اللي الـ rotation مبتغيّرهوش أبدًا؟", o: ["الارتفاع", "ترتيب القيم in-order", "مين الـ root", "عدد الـ leaves"], a: 1, why: "الـ rotation بتحافظ على الترتيب من الشمال لليمين، عشان كده البحث لسه بيشتغل." },
+  { q: "في الـ AVL tree الـ balance factor لأي node ممكن يبقى...", o: ["أي رقم", "0 بس", "−1 أو 0 أو 1", "1 بس"], a: 2, why: "الفرق 2 بيتصلّح فورًا." },
+  { q: "أنهي ترتيب إضافة هو الأسوأ للـ BST العادية؟", o: ["عشوائي", "مترتب بالفعل", "بالتبادل كبير وصغير", "كلهم متساويين"], a: 1, why: "كل قيمة بتروح لنفس الناحية، فالـ tree بتبقى سلسلة." },
+  { q: "ليه الـ databases بتستخدم B-trees بدل الـ binary trees؟", o: ["أسهل في الكتابة", "بتستخدم ذاكرة أقل", "قراية disk واحدة بتضيّق البحث مئات المرات", "متوازنة دايمًا تمامًا"], a: 2, why: "رحلة الـ disk بطيئة، فكل node لازم تشيل قيم كتير." }]} />
+
+<Exercise title="هل هي متوازنة">
+
+اكتب دالة `is_balanced(t)` ترجّع true لما، عند كل node، ارتفاعا الـ subtreeين فرقهم 1 على الأكتر. جرّبها على سلسلة من 3 nodes (false) ومثلث صغير (true).
+<Fragment slot="solution">
+
+```text
+function height(t):
+  if t == nothing:
+    return 0
+  a = height(t.left)
+  b = height(t.right)
+  if a > b:
+    return a + 1
+  return b + 1
+function is_balanced(t):
+  if t == nothing:
+    return true
+  diff = height(t.left) - height(t.right)
+  if diff > 1 or diff < -1:
+    return false
+  return is_balanced(t.left) and is_balanced(t.right)
+c = {value: 3, left: nothing, right: nothing}
+b = {value: 2, left: nothing, right: c}
+chain = {value: 1, left: nothing, right: b}
+small = {value: 2, left: {value: 1, left: nothing, right: nothing}, right: c}
+print(is_balanced(chain))
+print(is_balanced(small))
+```
+
+الـ node سليمة لما ناحيتيها فرقهم 1 على الأكتر **و**الـ subtreeين بتوعها سليمين، فالدالة بتنادي نفسها على الاتنين. حساب الارتفاع عند كل node بيكرر شغل، والمجموع `O(n²)` في أسوأ حالة. والنسخة الأسرع بترجّع الارتفاع والإجابة مع بعض من مشية واحدة، في `O(n)`.
+
+</Fragment>
+</Exercise>

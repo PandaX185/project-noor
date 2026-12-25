@@ -1,0 +1,229 @@
+---
+summary: "فيه حاجات مش في صف واحد. المخزن فيه أدوار وممرات ورفوف وكراتين جوّه كراتين. الـ tree هي طريقة الكمبيوتر يخزّن بيها حاجات بتحتوي حاجات، والمشي عليها هو أحسن استخدام للـ recursion."
+mission: "المخزن مش رف واحد طويل. فيه أدوار، وفي كل دور ممرات، وفي كل ممر رفوف. الزبون طالب كل اللي في ممر 3، وأنا بلف في دواير. علّمني أخزّن المخزن كـ tree، وأمشي عليه من غير ما أفوّت كرتونة."
+minutes: 42
+needs: ["linked-lists", "recursion", "queues"]
+takeaways:
+  - "الـ tree مكوّنة من nodes. واحدة منهم هي الـ root، وكل node تانية ليها parent واحد بالظبط. اللي ملهاش أولاد هي الـ leaves."
+  - "الـ tree بتكرر نفسها: كل child هو root لـ tree أصغر. عشان كده الـ recursion مناسبة لها بالطبيعة."
+  - "المشي depth-first بينزل عميق قبل ما يوسّع: pre-order وin-order وpost-order. بيختلفوا في وقت التعامل مع الـ node نفسها بس."
+  - "الـ breadth-first (level order) بتستخدم queue وبتزور الـ tree مستوى مستوى."
+refs:
+  - { title: "VisuAlgo: Binary tree traversals", url: "https://visualgo.net/en/bst", note: "شوف الـ traversals الأربعة وهي بتمشي على شجرة." }
+  - { title: "Wikipedia: Tree traversal", url: "https://en.wikipedia.org/wiki/Tree_traversal", note: "المشيات الأربعة بالصور، وكل واحدة مفيدة في إيه." }
+---
+
+## حاجات جوّه حاجات
+
+الـ list صف: عنصر ورا عنصر. لكن بُص إزاي الحاجات الحقيقية متنظمة. الشركة فيها أقسام، فيها فرق، فيها ناس. الفولدر فيه فولدرات، فيها ملفات. العيلة فيها آباء، عندهم أولاد، عندهم أولاد. دي كلها **trees**.
+
+الـ tree مبنية من **nodes** متوصلة بروابط، زي الـ linked lists اللي شفتها، لكن كل node ممكن يكون ليها **أكتر من** node بعدها.
+
+- الـ node اللي فوق هي الـ **root**. وفيه واحدة بس.
+- الـ node اللي تحت node على طول هي **child**، واللي فوقها **parent**.
+- الـ nodes اللي ليها نفس الـ parent هما **siblings**.
+- الـ node اللي ملهاش أولاد هي **leaf**.
+- الـ **depth** بتاع node هو عدد الروابط بينها وبين الـ root. والـ **height** للـ tree هو طول أطول مسار من الـ root لـ leaf.
+
+قاعدتين بيخلّوا الـ tree tree: كل node ما عدا الـ root ليها **parent واحد بالظبط**، و**مفيش لفّات**. لو تقدر تمشي في دايرة يبقى ده graph (درس بعدين)، مش tree.
+
+دي واحدة صغيرة. هي **binary tree**: كل node ليها اتنين أولاد على الأكتر، اسمهم **left** و**right**.
+
+<Sim name="treeviz" opts={{"start": [40, 20, 60, 10, 30, 50, 70], "walks": true}} caption="دوس على زراير المشي الأربعة وراقب ترتيب إضاءة الـ nodes. الأرقام متحطة بقاعدة هتتعلمها في الدرس الجاي. دلوقتي بُص على الشكل بس." />
+
+في الكود الـ node هي record فيه قيمة ورابطين، ممكن يبقوا `nothing` لو الـ child مش موجود.
+
+```text
+function node(value, left, right):
+  return {value: value, left: left, right: right}
+leaf_d = node("D", nothing, nothing)
+leaf_e = node("E", nothing, nothing)
+leaf_f = node("F", nothing, nothing)
+b = node("B", leaf_d, leaf_e)
+c = node("C", nothing, leaf_f)
+tree = node("A", b, c)
+print(tree.value)
+print(tree.left.value)
+print(tree.left.right.value)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "tree من 6 nodes", "src": "function node(value, left, right):\n  return {value: value, left: left, right: right}\nleaf_d = node(\"D\", nothing, nothing)\nleaf_e = node(\"E\", nothing, nothing)\nleaf_f = node(\"F\", nothing, nothing)\nb = node(\"B\", leaf_d, leaf_e)\nc = node(\"C\", nothing, leaf_f)\ntree = node(\"A\", b, c)\nprint(tree.value)\nprint(tree.left.value)\nprint(tree.left.right.value)"}]}} caption="`tree.left.right` معناها “روح للـ child الشمال، وبعدين لـ child بتاعه اليمين”. والـ leaves فيها `nothing` من الناحيتين." />
+
+## ليه الـ recursion والـ trees أصحاب
+
+بُص على node اسمها B وكل اللي تحتها. دي كمان tree، بس أصغر. كل child هو root لـ tree صغيرة. يعني الـ tree هي **root زائد trees أصغر**. فأي شغل على tree يتكتب كده: *اتعامل مع الـ root، وبعدين اعمل نفس الشغل على كل child.* والـ tree الفاضية (`nothing`) هي المكان اللي الـ recursion بتقف فيه.
+
+الفكرة دي لوحدها كفاية تعدّ وتدوّر وتجمع وتطبع أي tree في الدنيا.
+
+```text
+function node(value, left, right):
+  return {value: value, left: left, right: right}
+tree = node("A", node("B", node("D", nothing, nothing), node("E", nothing, nothing)), node("C", nothing, node("F", nothing, nothing)))
+function height(t):
+  if t == nothing:
+    return 0
+  a = height(t.left)
+  b = height(t.right)
+  if a > b:
+    return a + 1
+  return b + 1
+function count(t):
+  if t == nothing:
+    return 0
+  return 1 + count(t.left) + count(t.right)
+print(height(tree))
+print(count(tree))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الارتفاع والحجم", "src": "function node(value, left, right):\n  return {value: value, left: left, right: right}\ntree = node(\"A\", node(\"B\", node(\"D\", nothing, nothing), node(\"E\", nothing, nothing)), node(\"C\", nothing, node(\"F\", nothing, nothing)))\nfunction height(t):\n  if t == nothing:\n    return 0\n  a = height(t.left)\n  b = height(t.right)\n  if a > b:\n    return a + 1\n  return b + 1\nfunction count(t):\n  if t == nothing:\n    return 0\n  return 1 + count(t.left) + count(t.right)\nprint(height(tree))\nprint(count(tree))"}]}} caption="ارتفاع الـ tree هو واحد زيادة على الـ subtree الأطول. والحجم هو واحد (الـ root) زائد حجم الـ subtreeين. الاتنين بينتهوا عند `nothing`." />
+
+## المشي على الـ tree
+
+إزاي تزور كل node؟ فيه عيلتين كبار.
+
+### Depth first: انزل وبعدين اطلع
+
+فيه تلات ترتيبات، بيختلفوا في **إمتى تتعامل مع الـ node نفسها** بالنسبة للـ subtreeين بتوعها بس.
+
+- **Pre-order**: الـ node، وبعدين left، وبعدين right. "اتعامل معايا قبل أولادي." مفيدة لنسخ tree.
+- **In-order**: left، وبعدين الـ node، وبعدين right. في الـ binary search tree بتزور القيم **مترتبة**، وهتشوف ده كمان شوية.
+- **Post-order**: left، وبعدين right، وبعدين الـ node. "اتعامل مع أولادي قبلي." مفيدة لمسح tree أو جمع الأحجام: لازم تعرف مجموع المحتوى قبل ما تجمع الفولدر.
+
+```text
+function node(value, left, right):
+  return {value: value, left: left, right: right}
+tree = node("A", node("B", node("D", nothing, nothing), node("E", nothing, nothing)), node("C", nothing, node("F", nothing, nothing)))
+function pre(t):
+  if t == nothing:
+    return ""
+  return t.value + " " + pre(t.left) + pre(t.right)
+function inorder(t):
+  if t == nothing:
+    return ""
+  return inorder(t.left) + t.value + " " + inorder(t.right)
+function post(t):
+  if t == nothing:
+    return ""
+  return post(t.left) + post(t.right) + t.value + " "
+print(pre(tree))
+print(inorder(tree))
+print(post(tree))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تلات ترتيبات، tree واحدة", "src": "function node(value, left, right):\n  return {value: value, left: left, right: right}\ntree = node(\"A\", node(\"B\", node(\"D\", nothing, nothing), node(\"E\", nothing, nothing)), node(\"C\", nothing, node(\"F\", nothing, nothing)))\nfunction pre(t):\n  if t == nothing:\n    return \"\"\n  return t.value + \" \" + pre(t.left) + pre(t.right)\nfunction inorder(t):\n  if t == nothing:\n    return \"\"\n  return inorder(t.left) + t.value + \" \" + inorder(t.right)\nfunction post(t):\n  if t == nothing:\n    return \"\"\n  return post(t.left) + post(t.right) + t.value + \" \"\nprint(pre(tree))\nprint(inorder(tree))\nprint(post(tree))"}]}} caption="الكود هو نفس التلات سطور بترتيب مختلف. Pre: A B D E C F. In: D B E A C F. Post: D E B F C A." />
+
+### Breadth first: مستوى مستوى
+
+زور الـ root، وبعدين كل أولاده، وبعدين كل أولاد أولاده. دي مش طبيعية للـ recursion. محتاج **queue**: خد الـ node اللي قدّام، زورها، وحط أولادها في الآخر. شفت ده بالظبط في درس الـ queue.
+
+```text
+function node(value, left, right):
+  return {value: value, left: left, right: right}
+tree = node("A", node("B", node("D", nothing, nothing), node("E", nothing, nothing)), node("C", nothing, node("F", nothing, nothing)))
+queue = [tree]
+seen = ""
+while length(queue) > 0:
+  t = queue.pop(0)
+  seen = seen + t.value + " "
+  if t.left != nothing:
+    queue.add(t.left)
+  if t.right != nothing:
+    queue.add(t.right)
+print(seen)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مستوى مستوى", "src": "function node(value, left, right):\n  return {value: value, left: left, right: right}\ntree = node(\"A\", node(\"B\", node(\"D\", nothing, nothing), node(\"E\", nothing, nothing)), node(\"C\", nothing, node(\"F\", nothing, nothing)))\nqueue = [tree]\nseen = \"\"\nwhile length(queue) > 0:\n  t = queue.pop(0)\n  seen = seen + t.value + \" \"\n  if t.left != nothing:\n    queue.add(t.left)\n  if t.right != nothing:\n    queue.add(t.right)\nprint(seen)"}]}} caption="A، وبعدين B وC، وبعدين D وE وF. الـ nodes الأقرب للـ root بتيجي الأول." />
+
+أنهي واحدة تستخدم؟ الـ depth-first أقصر في الكتابة وبتستهلك ذاكرة قليلة لو الـ tree رفيعة. والـ breadth-first بتلاقي **الأقرب** الأول، زي أقل ملف عمقًا باسم معيّن.
+
+## مش binary بس
+
+الفولدر ممكن يبقى فيه 20 ملف. هنا الـ node بتحتفظ بـ **list من الأولاد** بدل رابطين. الأفكار هي هي.
+
+```text
+function file(name, size):
+  return {name: name, size: size, kids: []}
+function folder(name, kids):
+  return {name: name, size: 0, kids: kids}
+root = folder("warehouse", [file("map", 3), folder("tools", [file("saw", 5), file("drill", 8)]), folder("food", [file("tea", 2)])])
+function total(t):
+  sum = t.size
+  for k in t.kids:
+    sum = sum + total(k)
+  return sum
+function show(t, depth):
+  indent = ""
+  for i in range(0, depth):
+    indent = indent + "  "
+  print(indent + t.name)
+  for k in t.kids:
+    show(k, depth + 1)
+show(root, 0)
+print(total(root))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مخزن من فولدرات", "src": "function file(name, size):\n  return {name: name, size: size, kids: []}\nfunction folder(name, kids):\n  return {name: name, size: 0, kids: kids}\nroot = folder(\"warehouse\", [file(\"map\", 3), folder(\"tools\", [file(\"saw\", 5), file(\"drill\", 8)]), folder(\"food\", [file(\"tea\", 2)])])\nfunction total(t):\n  sum = t.size\n  for k in t.kids:\n    sum = sum + total(k)\n  return sum\nfunction show(t, depth):\n  indent = \"\"\n  for i in range(0, depth):\n    indent = indent + \"  \"\n  print(indent + t.name)\n  for k in t.kids:\n    show(k, depth + 1)\nshow(root, 0)\nprint(total(root))"}]}} caption="`show` بتطبع كل node بمسافة على قد عمقها. و`total` شغل post-order: اجمع الأولاد الأول وبعدين الـ node." />
+
+## ندخل أعمق: الأشكال والأحجام والـ stack
+
+### الـ tree ممكن تبقى كبيرة قد إيه؟
+
+الـ binary tree ارتفاعها h بتشيل 2ʰ − 1 node على الأكتر: 1 فوق، وبعدين 2 و4 و8 وهكذا. اعكس الكلام: tree فيها n node ممكن تبقى قصيرة لحد حوالي **log₂ n** مستوى. مليون node بيدخلوا في 20 مستوى. لكن نفس المليون ممكن يبقوا **سلسلة**، كل node ليها child واحد، يعني linked list بخطوات زيادة وارتفاع مليون. الشكل هو اللي بيحدد السرعة. إبقاء الـ trees قصيرة هو موضوع التلات دروس الجايين.
+
+### ليه المشي O(n)
+
+كل node بتتزار مرة واحدة وكل زيارة شغل ثابت، فكل مشي بيكلّف `O(n)` مهما كان الشكل.
+
+### الـ stack المستخبية
+
+المشي بالـ recursion بيستخدم الـ call stack. ولـ tree عميقة جدًا (سلسلة مليون node) بيحصل overflow. الحل إنك تعمل stack بتاعتك بـ list، وتعمل push لأولاد الـ node، وتلف. ده اللي الـ depth-first search على الـ graphs بتعمله بعدين.
+
+### trees تانية هتقابلها
+
+**نظام الملفات**، والـ **HTML** بتاع صفحة الويب (الـ DOM)، والـ **syntax tree** جوّه المترجم، والـ **decision tree** في الـ machine learning، والـ **call tree** بتاعة دالة recursive كلهم trees. إنك تشوف الـ tree في المشكلة هو نص الحل.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسى الحالة الفاضية.** من غير `if t == nothing: return` الـ recursion بتعدّي الحافة وتفشل.
+- **تلخبط الـ depth والـ height.** الـ depth بتتعدّ من الـ root لتحت، والـ height بتتعدّ لأعمق leaf.
+- **تستخدم in-order على tree مش search tree.** هتدّيك ترتيب، بس مش مترتب.
+- **تحسب الـ leaf ارتفاعها 1 في مكان و0 في مكان.** اختار اتفاق (هنا الـ tree الفاضية 0) والتزم بيه.
+
+</Note>
+
+<Note kind="life" title="الـ trees حواليك">
+
+- شجرة العيلة، وفهرس الكتاب، وإزاي بطولة بتضيق من 16 فريق لـ 1.
+- الفولدرات في تليفونك، والصناديق المتداخلة في صفحة الويب.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "كل node ما عدا الـ root ليها كام parent؟", o: ["ولا واحد", "واحد بالظبط", "اتنين", "أي عدد"], a: 1, why: "node ليها parentين، أو لفّة، بتخلّيها graph مش tree." },
+  { q: "أنهي ترتيب بيزور قيم الـ binary search tree مترتبة؟", o: ["Pre-order", "Post-order", "In-order", "Level-order"], a: 2, why: "left وبعدين node وبعدين right بتدّي من الأصغر للأكبر." },
+  { q: "لازم تجمع حجم فولدر من أحجام اللي جواه. أنهي مشي مناسب؟", o: ["Pre-order", "Post-order", "In-order", "ولا واحد"], a: 1, why: "محتاج مجموع الأولاد قبل ما تخلّص الـ parent." },
+  { q: "binary tree ارتفاعها 4. أكتر كام node ممكن تشيل؟", o: ["4", "8", "15", "16"], a: 2, why: "1 + 2 + 4 + 8 = 15 يعني 2⁴ − 1." }]} />
+
+<Exercise title="كام leaf">
+
+اكتب دالة `leaves(t)` تعدّ الـ leaves في tree. استخدم الـ tree بتاعة الدرس (6 nodes). الإجابة 3 (D وE وF).
+<Fragment slot="solution">
+
+```text
+function node(value, left, right):
+  return {value: value, left: left, right: right}
+tree = node("A", node("B", node("D", nothing, nothing), node("E", nothing, nothing)), node("C", nothing, node("F", nothing, nothing)))
+function leaves(t):
+  if t == nothing:
+    return 0
+  if t.left == nothing and t.right == nothing:
+    return 1
+  return leaves(t.left) + leaves(t.right)
+print(leaves(tree))
+```
+
+الـ leaf هي node ملهاش أولاد، وهي كمان الـ base case اللي بترجّع 1. وكل node تانية بتدّي الشغل للـ subtreeين وبتجمع إجاباتهم. كل node بتتزار مرة، فبتكلّف `O(n)`.
+
+</Fragment>
+</Exercise>
