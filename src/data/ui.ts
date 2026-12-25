@@ -43,7 +43,7 @@ const en = {
     missing: 'What Sahl does not have', missingText: 'Files, the network, input from the keyboard, imports, async and await, finally, private fields, type declarations, and shortcuts such as total += 5. Where a lesson needs one of these, it shows a real language instead and says which one.',
     gram: 'The complete grammar', gramText: 'This is the formal description, the way language designers write it. Curly braces { } mean “any number of times”, square brackets [ ] mean “optional”, and | means “or”. Everything in quotation marks is typed exactly like that. You do not need it to follow the lessons, but after the last one you will be able to read all of it.',
   },
-  notFound: 'This page is not in the box', notFoundText: 'The page you asked for does not exist.', footer: 'Free to use. Learn it, then go build something.',
+  notFound: 'This page is not in the box', notFoundText: 'The page you asked for does not exist.', footer: 'Free to use. Learn it, then go build something.', support: 'Star Nour on GitHub', visitors: 'Visitors',
 };
 const ar: typeof en = {
   name: 'نور', dir: 'rtl', other: 'English', otherLang: 'en',
@@ -89,7 +89,7 @@ const ar: typeof en = {
     missing: 'إيه اللي مش في Sahl', missingText: 'الملفات، والشبكة، والقراية من الكيبورد، والـ import، والـ async و await، والـ finally، والـ private fields، وكتابة الـ types، والاختصارات زي total += 5. ولما درس يحتاج حاجة منهم، بيورّيها بلغة حقيقية ويقولك أنهي واحدة.',
     gram: 'الـ Grammar كاملة', gramText: 'ده الوصف الرسمي، زي ما مصممين اللغات بيكتبوه. الأقواس { } يعني «أي عدد مرات»، والأقواس [ ] يعني «اختياري»، والعلامة | يعني «أو». وأي حاجة بين علامات تنصيص بتتكتب كده بالظبط. مش محتاجها عشان تمشي في الدروس، بس بعد آخر درس هتعرف تقراها كلها.',
   },
-  notFound: 'الصفحة دي مش في الصندوق', notFoundText: 'الصفحة اللي بتدور عليها مش موجودة.', footer: 'مجاني للكل. اتعلّم، وبعدها قوم ابني حاجة.',
+  notFound: 'الصفحة دي مش في الصندوق', notFoundText: 'الصفحة اللي بتدور عليها مش موجودة.', footer: 'مجاني للكل. اتعلّم، وبعدها قوم ابني حاجة.', support: 'ادّي نجمة لنور على GitHub', visitors: 'الزوّار',
 };
 export const ui = { en, ar };
 export const t = (l: Lang) => ui[l];

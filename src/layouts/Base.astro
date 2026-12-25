@@ -51,7 +51,13 @@ const links = [['map', ''], ['index', 'lessons/'], ['paths', 'paths/'], ['arena'
     </div>
   </header>
   <main id="main"><slot /></main>
-  <footer><div class="wrap"><p>{u.footer}</p></div></footer>
+  <footer><div class="wrap">
+        <p>{u.footer}</p>
+        <p class="foot-row">
+          <a class="btn support" href="https://github.com/PandaX185/project-noor" target="_blank" rel="noopener"><span aria-hidden="true">★</span> {u.support}</a>
+          <span class="visitor-badge"><img src="https://visitor-badge.laobi.icu/badge?page_id=PandaX185.project-noor" alt="{u.visitors}" loading="lazy" width="66" height="20" /></span>
+        </p>
+      </div></footer>
   <script>
     import { paint } from '../sims/progress';
     import { alive } from '../sims/nour';
