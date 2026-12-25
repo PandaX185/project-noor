@@ -1,0 +1,134 @@
+---
+summary: "How do you know that it works? Learn to write small programs that check your program, to choose cases that find mistakes, and to change old code without fear."
+mission: "Yesterday someone “improved” the discount. (It was me.) Today every customer with a bill of exactly 100 complains. I never tried that number. Let us hire an inspector who checks everything in one second, every single time."
+minutes: 34
+needs: ["functions", "errors"]
+takeaways:
+  - "A test calls your code with a known input and compares the result with what you expect."
+  - "Mistakes gather at the borders: zero, empty, exactly the limit, one more, one less."
+  - "Tests protect you when you change something later."
+  - "A test shows that there is a mistake. It can never prove that there is none."
+refs:
+  - { title: "pytest: Get started", url: "https://docs.pytest.org/en/stable/getting-started.html", note: "The first test in a popular Python tool takes five minutes." }
+  - { title: "Martin Fowler: Test pyramid", url: "https://martinfowler.com/bliki/TestPyramid.html", note: "Why many small tests and few large ones." }
+---
+
+## Trying it out is not enough
+
+Everybody tests: you start the program, click around a bit, and it seems right. The trouble is the *next* change. Do you click through everything again? And the hundredth time?
+
+A **test** is that clicking, written down as a program. It costs a few minutes once and then runs forever, in a fraction of a second.
+
+<Sim name="code" opts={{"programs": [{"name": "The first inspector", "src": "function check(name, got, wanted):\n  if got == wanted:\n    print(\"ok   \", name)\n  else:\n    print(\"FAIL \", name, \"got\", got, \"wanted\", wanted)\nfunction discount(total):\n  if total > 100:\n    return total * 0.9\n  return total\ncheck(\"small bill\", discount(50), 50)\ncheck(\"large bill\", discount(200), 180)\ncheck(\"exactly 100\", discount(100), 90)"}]}} caption="Two are fine. The third finds the mistake that the customers found today." />
+
+All testing tools come down to this: **call, compare, report**. Real ones, such as pytest, Jest or JUnit, add comfort, but there is no more magic in them than in the function `check`.
+
+## Arrange, act, assert
+
+A readable test has three parts:
+
+1. **Arrange**: prepare what you need. An order with two teas.
+2. **Act**: do the *one* thing you are testing. Calculate the total.
+3. **Assert**: compare. It must be 20.
+
+Its name should say what is promised: `exactly_100_gets_discount` tells you what is broken before you have read a single line.
+
+## Where do mistakes hide?
+
+You cannot try every number. So think in **groups**. For a discount from 100 there are two: below, and from 100 upwards. One case from the middle of each is enough. And then come the **borders**, because that is where `>` and `>=` differ:
+
+- the limit itself, one below and one above
+- nothing: 0, an empty list, an empty text
+- one single item
+- something very large, or negative
+- something that should be refused
+
+<Sim name="code" opts={{"programs": [{"name": "A table of cases", "src": "function is_open(hour):\n  return hour >= 8 and hour < 22\nbad = 0\nfor t in [[7, false], [8, true], [15, true], [21, true], [22, false], [23, false]]:\n  if is_open(t[0]) != t[1]:\n    print(\"Wrong at\", t[0])\n    bad = bad + 1\nprint(\"Mistakes:\", bad)"}]}} caption="Six cases in one list. A new case is one more pair of brackets." />
+
+A refusal can be tested as well: here, an error is the correct answer.
+
+<Sim name="code" opts={{"programs": [{"name": "It must fail", "src": "function change(paid, price):\n  if paid < price:\n    throw \"not enough\"\n  return paid - price\nfunction fails(job):\n  try:\n    job()\n  catch e:\n    return true\n  return false\nprint(change(20, 15) == 5)\nprint(change(15, 15) == 0)\nprint(fails(() -> change(10, 15)))"}]}} caption="The third test is happy only if change refuses." />
+
+## Three sizes
+
+| | Checks | Speed | How many |
+|---|---|---|---|
+| **Unit test** | one function | milliseconds | very many |
+| **Integration test** | several parts together | slower | some |
+| **End-to-end test** | the whole thing, like a person | slow, fragile | a few |
+
+This is the **test pyramid**: broad at the bottom, narrow at the top. When a unit test fails, you know the function. When an end-to-end test fails, you only know that *something* is wrong.
+
+## What do you do about the outside world?
+
+A test that needs the real bank is slow, and it costs money. So pass in a stand-in, an object with the same methods that answers whatever you want. It is called a **fake** or **mock**, and thanks to polymorphism your code does not notice. The same goes for the clock and for random numbers: hand them in as parameters.
+
+If something is very hard to test, that is information too. Usually the function does too much at once.
+
+## The real benefit
+
+- **Courage.** With good tests you can tidy up old code (*refactoring*) and know within a second whether everything still works.
+- **No mistake twice.** When you find a bug, first write a test that shows it. Then repair it. The test stays, and the bug can never return unnoticed. This is a **regression test**.
+- **Continuous integration.** A server runs all the tests on every change. What fails is not let in.
+
+Some people write the test *before* the code (*test-driven development*): red, green, tidy up. Try it. Even if you do not stay with it, it teaches you to ask first, “what is it actually supposed to do?”
+
+## The exact rules
+
+<Rules of="testing" />
+
+## Going deeper: which examples should I choose?
+
+You cannot try every number. You do not have to. Divide the inputs into groups that the program **treats in the same way**. If one number from a group works, its neighbours most probably work too. These groups are called **equivalence classes**. For the discount there are three:
+
+| Group | One from the middle | The edges |
+|---|---|---|
+| under 100: no discount | 50 | 0 and 99 |
+| 100 to 199: 10% | 150 | **100** and 199 |
+| 200 and more: 20% | 500 | **200** |
+
+One from the middle of each group, plus every edge: eight tests, and you have covered nearly every mistake people really make here. Do not forget the group of **inputs that should not exist**: −5, empty text, `nothing`. What should happen then? If nobody can answer that, the test has just found a hole in the plan.
+
+### Several conditions at once
+
+If members and rainy days also matter, write a small **decision table**. With two yes-or-no questions there are four rows. Each row is one test, and you see at a glance whether one is missing.
+
+### Let the computer make up examples
+
+So far you wrote down the expected result for each input. There is a stronger idea. State a **rule that must hold for every input**, and let the machine try hundreds. Here it tries every bill from 95 to 205, where the edges are:
+
+<Sim name="code" opts={{"programs": [{"name": "Two rules, 111 bills", "src": "function discount(bill):\n  if bill >= 200:\n    return bill * 0.8\n  if bill >= 100:\n    return bill * 0.9\n  return bill\n\nfor bill in range(95, 206):\n  after = discount(bill)\n  before = discount(bill - 1)\n  if after > bill:\n    print(\"more expensive at\", bill)\n  if after < before:\n    print(\"cheaper than the bill before:\", bill)"}]}} caption="Rule one: a discount never makes it more expensive. Rule two: whoever buys more never pays less." />
+
+Rule one holds. Rule two fails at 100 and 200! Someone who buys for 99 pays 99, and someone who buys for 100 pays 90. The program does exactly what the owner ordered. The *rule itself* has a crack, and customers will find it before you do.
+
+This is **property-based testing**. Good candidates for such rules:
+
+- **There and back:** pack and unpack, and you must get the original.
+- **Do it twice:** sorting a sorted list changes nothing.
+- **Compare with a simple version:** the fast function must agree with the slow one that everybody understands.
+- **Something stays the same:** after sorting, there are as many items as before.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Copying the calculation into the test.** If both use the same wrong formula, they agree happily. Work out the expected number yourself.
+- **Never seeing it fail.** A test that is always green may be testing nothing. Break the code once on purpose.
+- **Chasing 100 percent.** Coverage tells you which lines were *run*, not whether anyone checked the result.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "A discount applies from 100. Which three values are most useful?", o: ["1, 2, 3", "99, 100, 101", "50, 60, 70", "500, 600, 700"], a: 1, why: "The mistake between > and >= shows only at the border." },
+  { q: "All tests pass. What do you know?", o: ["The program has no mistakes", "These cases work", "The code is fast", "Nothing"], a: 1, why: "Tests can show mistakes, not their absence." },
+  { q: "You find a bug. What comes first?", o: ["Repair it", "Write a test that shows it", "Delete the function", "Tell nobody"], a: 1, why: "Then you can see that the repair works, and that it stays that way." }]} />
+
+<Exercise title="test the opening hours">
+
+The kiosk is open from 8 until 22, and at 22 it is already closed. Which hours do you test? Write down the cases with the expected answers.
+
+<Fragment slot="solution">
+
+7 → closed, 8 → open, 21 → open, 22 → closed, and one in the middle, such as 15 → open. Those five find every mix-up of `>`, `>=`, `<` and `<=`. A thorough inspector also asks what should happen for 25 or −1.
+
+</Fragment>
+</Exercise>

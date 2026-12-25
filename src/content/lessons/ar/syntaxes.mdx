@@ -1,0 +1,205 @@
+---
+summary: "نفس البرنامج الصغير بـ Sahl و Python و JavaScript و Java و C. اعرف إيه اللي بيفرق، وإيه اللي عمره ما بيفرق، وتقرا لغة عمرك ما شفتها إزاي."
+mission: "منيو الكشك بقى متعلق على الشباك بـ 5 لغات. الشاي هو هو، الكلام بس اللي بيختلف. زبون سألني: كل لغة ليها غلاية لوحدها؟ لأ طبعًا! ولغات البرمجة كده برضه. تعالى قارنهم معايا."
+minutes: 24
+needs: ["language"]
+takeaways:
+  - "الأفكار واحدة تقريبًا في كل حتة: خزّن، قرر، كرر، سمّي شغلانة."
+  - "اللغات بتختلف أساسًا في علامة الـ block، والسطر محتاج semicolon ولا لأ، ولازم تكتب الأنواع ولا لأ."
+  - "الـ `=` بتخزّن والـ `==` بتقارن، في الخمس لغات."
+  - "عشان تقرا لغة متعرفهاش، دوّر الأول على الـ comments، والعرض، والـ blocks، والـ variables، والـ functions."
+refs:
+  - { title: "Learn X in Y minutes", url: "https://learnxinyminutes.com", note: "صفحة لكل لغة، كود وعليه تعليقات. ممتاز بعد ما تعرف الأفكار. بالإنجليزي." }
+  - { title: "Rosetta Code", url: "https://rosettacode.org/wiki/Rosetta_Code", note: "نفس المسائل محلولة بمئات اللغات جنب بعض. بالإنجليزي." }
+  - { title: "MDN: JavaScript basics", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Your_first_website/Adding_interactivity", note: "بداية هادية في لغة المتصفح. بالإنجليزي." }
+---
+
+## طبق واحد بـ 5 لغات
+
+ده برنامج صغير للكشك. بيحسب الزبون هيدفع كام، وبينزّل 10 لو الحساب 100 أو أكتر. الأول بـ Sahl:
+
+<Sim name="code" opts={{"programs": [{"name": "هيدفع كام؟", "src": "function to_pay(price, amount):\n  total = price * amount\n  if total >= 100:\n    total = total - 10\n  return total\n\nfor amount in [1, 5, 12]:\n  print(amount, to_pay(10, amount))"}]}} caption="امشي فيه سطر سطر لحد ما تعرف بيعمل إيه بالظبط. وكده عرفت الأربعة اللي جايين كمان." />
+
+**Python**، للبيانات والعلوم والأتمتة وسيرفرات الويب:
+
+```text
+def to_pay(price, amount):
+    total = price * amount
+    if total >= 100:
+        total = total - 10
+    return total
+
+for amount in [1, 5, 12]:
+    print(amount, to_pay(10, amount))
+```
+
+**JavaScript**، لغة كل صفحة ويب:
+
+```text
+function toPay(price, amount) {
+  let total = price * amount;
+  if (total >= 100) {
+    total = total - 10;
+  }
+  return total;
+}
+
+for (const amount of [1, 5, 12]) {
+  console.log(amount, toPay(10, amount));
+}
+```
+
+**Java**، منتشرة في البنوك والشركات الكبيرة وتطبيقات Android:
+
+```text
+public class Kiosk {
+  static int toPay(int price, int amount) {
+    int total = price * amount;
+    if (total >= 100) {
+      total = total - 10;
+    }
+    return total;
+  }
+
+  public static void main(String[] args) {
+    for (int amount : new int[] {1, 5, 12}) {
+      System.out.println(amount + " " + toPay(10, amount));
+    }
+  }
+}
+```
+
+**C**، لأنظمة التشغيل والأجهزة، وبيتعمل بيها لغات تانية:
+
+```text
+#include <stdio.h>
+
+int to_pay(int price, int amount) {
+  int total = price * amount;
+  if (total >= 100) {
+    total = total - 10;
+  }
+  return total;
+}
+
+int main(void) {
+  int amounts[] = {1, 5, 12};
+  for (int i = 0; i < 3; i++) {
+    printf("%d %d\n", amounts[i], to_pay(10, amounts[i]));
+  }
+  return 0;
+}
+```
+
+الخمسة بيطبعوا نفس التلات سطور. غطّي العناوين بإيدك وبص على `total = price * amount` بس. بالعافية هتعرف دي أنهي لغة.
+
+## إيه اللي بيفرق بجد؟
+
+### 1. الـ block بيتعلّم إزاي
+
+لازم حاجة تقول أنهي سطور تبع الـ `if`. لغتين، Sahl و Python، بيستخدموا **نقطتين ومسافات**. والتلاتة التانيين بيستخدموا **أقواس** `{ }`. هناك المسافات للعين بس، والكمبيوتر يرضى بالبرنامج كله في سطر واحد. اعمل المسافات برضه، فيه بني آدمين هيقروه.
+
+### 2. الأمر بيخلص فين
+
+في Sahl و Python الأمر بيخلص بآخر السطر. في C و Java بيخلص بـ **semicolon** `;`، فالأمر ممكن يتفرد على كذا سطر. و JavaScript بتحط الناقص بنفسها، وتقريبًا دايمًا صح، وعشان «تقريبًا» دي ناس كتير بتكتبها برضه.
+
+### 3. الأنواع: مكتوبة ولا لأ؟
+
+الـ Java والـ C عايزين يعرفوا نوع كل variable من الأول: `int total` يعني «الـ total رقم صحيح، على طول». ده اسمه **static typing**. وقصاد ده الـ compiler بيلاقي الغلطات قبل ما تبدأ. في Sahl و Python و JavaScript الاسم يشيل أي حاجة، وده **dynamic typing**. أسرع في الكتابة، والغلط بيبان متأخر. وفيه كلام أكتر في درس الأنواع.
+
+### 4. بيبدأ منين؟
+
+في Sahl و Python و JavaScript بيبدأ من أول سطر وخلاص. في Java و C البداية دايمًا function اسمها **`main`**. وأي حاجة تانية مش هتشتغل غير لو حد ناداها.
+
+### 5. عادات صغيرة
+
+| | Sahl | Python | JavaScript | Java | C |
+|---|---|---|---|---|---|
+| Comment | `#` | `#` | `//` | `//` | `//` أو `/* */` |
+| اعرض حاجة | `print(x)` | `print(x)` | `console.log(x)` | `System.out.println(x)` | `printf("%d", x)` |
+| variable جديد | `x = 5` | `x = 5` | `let x = 5;` | `int x = 5;` | `int x = 5;` |
+| و، أو، مش | `and or not` | `and or not` | `&& \|\| !` | `&& \|\| !` | `&& \|\| !` |
+| صح | `true` | `True` | `true` | `true` | `true` أو `1` |
+| الأسامي الطويلة | `to_pay` | `to_pay` | `toPay` | `toPay` | `to_pay` |
+
+## وإيه اللي عمره ما بيفرق؟
+
+- الأوامر بتمشي **من فوق لتحت**، إلا لو قرار أو loop أو نداء غيّر ده.
+- في `x = 5` القيمة بتروح **من اليمين للشمال**.
+- **الـ `=` بتخزّن والـ `==` بتقارن.** و JavaScript عندها كمان `===`، بتقارن النوع برضه، وهي دي اللي تستخدمها هناك.
+- الـ `*` قبل الـ `+`، والأقواس قبل الكل.
+- الـ function ليها اسم، وبتاخد قيم بين قوسين، وبترجّع واحدة بـ `return`.
+
+عشان كده المبرمجين بيعرفوا يغيّروا اللغة. اللي بياخد وقت إنك تتعلم تفكر بخطوات صغيرة. ودي بتاخدها معاك.
+
+## 5 أسئلة لأي لغة غريبة
+
+في يوم هتفتح ملف بلغة عمرك ما شفتها. متتخضّش. دوّر على 5 حاجات بالترتيب ده:
+
+1. **الـ comment شكله إيه؟** ساعات بيقولك بالكلام العادي إيه اللي بيحصل.
+2. **بيعرض حاجة إزاي؟** امشي من العرض لورا وشوف القيمة جاية منين.
+3. **الـ blocks متعلّمة بإيه؟** كده شفت الهيكل العضمي.
+4. **الـ variable بيتعمل إزاي؟** دوّر على `=`.
+5. **الـ function بتبدأ بإيه؟** دوّر على `def` أو `function` أو `fn` أو `func`، أو نوع وبعده اسم وقوسين.
+
+جرّب. دي لغة Go، ولسه محدش جاب سيرتها:
+
+```text
+// count the cups sold before noon
+cups := 0
+for hour := 8; hour < 12; hour++ {
+    if !rain {
+        cups = cups + 2
+    }
+}
+fmt.Println(cups)
+```
+
+عرفت تقراها، صح؟ الـ `:=` بتعمل variable جديد، والباقي كله قابلته النهارده. ودي هي بـ Sahl:
+
+<Sim name="code" opts={{"programs": [{"name": "Go بعد الترجمة", "src": "rain = false\ncups = 0\nfor hour in range(8, 12):\n  if not rain:\n    cups = cups + 2\nprint(cups)"}]}} caption="قارنها باللي فوق سطر سطر." />
+
+<Note kind="trap" title="غلطات بتحصل كتير">
+
+- **تكتب `=` في شرط.** Sahl و Python هيرفضوا. في C و JavaScript السطر `if (x = 5)` مسموح: *بيخزّن* 5 وبيتحسب صح.
+- **تاخد عادات لغة معاك للي بعدها.** semicolon منسي في C، وواحد زيادة في Python.
+- **تتعلم 5 لغات مع بعض.** اتعلم واحدة لحد ما تزهق منها. والتانية هتاخد أسابيع.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "مين بيعلّم الـ block بالمسافات؟", o: ["C و Java", "Sahl و Python", "JavaScript و C", "الخمسة"], a: 1, why: "والتلاتة التانيين بالأقواس { }." },
+  { q: "`int total = 5;` بتقول إيه في Java؟", o: ["هل total بتساوي 5؟", "اعمل variable للأرقام الصحيحة اسمه total وخزّن فيه 5", "اطبع 5", "حوّل النص “5” لرقم"], a: 1, why: "النوع قدام، والقيمة داخلة من اليمين." },
+  { q: "برنامج C بيبدأ منين؟", o: ["من أول سطر في الملف", "من function اسمها main", "من آخر function", "أي حتة"], a: 1, why: "وأي حاجة تانية لازم تتنادى من هناك." },
+  { q: "`if (x = 5)` بتعمل إيه في C؟", o: ["بتقارن x بـ 5", "بتخزّن 5 في x والشرط بيتحسب صح", "syntax error", "ولا حاجة"], a: 1, why: "المقارنة بتتكتب ==." }]} />
+
+<Exercise title="ترجمها بنفسك">
+
+فيه حتة JavaScript مرمية على الكاونتر. قول في جملة بتعمل إيه، وبعدها اكتبها بـ Sahl.
+
+```text
+let sum = 0;
+for (const price of [10, 5, 15]) {
+  if (price > 5) {
+    sum = sum + price;
+  }
+}
+console.log(sum);
+```
+<Fragment slot="solution">
+
+بتجمع كل الأسعار اللي فوق 5، يعني هتعرض 25.
+
+```text
+sum = 0
+for price in [10, 5, 15]:
+  if price > 5:
+    sum = sum + price
+print(sum)
+```
+
+الـ `let`، والأقواس حوالين الشرط، والـ `{ }`، والـ semicolons كلهم راحوا. وجه مكانهم نقطتين ومسافات. أما الفكرة فمتغيّرتش خالص.
+
+</Fragment>
+</Exercise>

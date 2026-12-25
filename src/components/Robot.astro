@@ -1,0 +1,5 @@
+---
+import { robot } from '../data/robot';
+const { story, mood, label } = Astro.props as { story?: string; mood?: string; label?: string };
+---
+<Fragment set:html={robot(story, mood, label)} />

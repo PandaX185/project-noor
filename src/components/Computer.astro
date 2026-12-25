@@ -1,0 +1,41 @@
+---
+import { getCollection } from 'astro:content';
+import { districts, type Lang } from '../data/curriculum';
+import { parts } from '../data/build';
+import { href } from '../data/ui';
+const { lang, only } = Astro.props as { lang: Lang; only?: string };
+const lessons = districts[0].lessons;
+const written = new Set((await getCollection('lessons')).map((e) => e.id));
+// Each wire lights up when the parts at both ends are installed.
+const wires: [string, string, string][] = [
+  ['why-binary', 'numbers', 'M140 470V450'], ['numbers', 'boot', 'M240 417H270'], ['why-binary', 'boot', 'M240 502H320V492'], ['io-interrupts', 'text-and-media', 'M205 292V254'],
+  ['text-and-media', 'cpu-cycle', 'M370 100H430'], ['io-interrupts', 'pipelining', 'M370 328H400V272H430'], ['transistors', 'logic-gates', 'M526 417H544'], ['logic-gates', 'adders', 'M640 417H674V191H640'], ['cpu-cycle', 'caches', 'M478 140V158'],
+  ['cpu-cycle', 'adders', 'M592 140V158'], ['caches', 'pipelining', 'M478 224V242'], ['caches', 'memory-circuits', 'M526 175H535V150H686V120H716'], ['assembly', 'memory-circuits', 'M787 384V284'], ['storage', 'assembly', 'M787 470V450'], ['boot', 'transistors', 'M370 432H430'], ['boot', 'storage', 'M345 490V515H716'],
+];
+const draw: Record<string, string> = {
+  'why-binary': Array.from({ length: 8 }, (_, i) => `<rect class="d" x="${54 + i * 22}" y="484" width="16" height="36" rx="3"/><rect class="g" x="${57 + i * 22}" y="${[1, 4, 6].includes(i) ? 487 : 503}" width="10" height="14" rx="2"/>`).join(''),
+  numbers: '<text class="seg" x="140" y="430">-42.5</text>',
+  'text-and-media': '<rect class="d" x="56" y="56" width="298" height="182" rx="4"/><text class="hello" x="205" y="140">Hello</text><text class="hello ar" x="205" y="196">أهلًا يا نور</text><rect class="caret" x="262" y="112" width="3" height="32"/>',
+  transistors: [0, 1, 2].map((i) => `<path class="l" d="M${450 + i * 28} 442v-18a9 9 0 0 1 18 0v18M${459 + i * 28} 415v-17"/>`).join(''),
+  'logic-gates': '<path class="l" d="M556 402h12v30h-12M568 408h10a10 10 0 0 1 0 20h-10zM588 418h8M596 408q14 0 20 10-6 10-20 10 6-10 0-20zM616 418h12"/>',
+  adders: '<text class="big" x="592" y="202">+</text>',
+  'memory-circuits': Array.from({ length: 32 }, (_, i) => `<rect class="${[1, 6, 8, 13, 15, 18, 23, 28].includes(i) ? 'g' : 'd'}" x="${730 + (i % 4) * 30}" y="${76 + Math.floor(i / 4) * 24.5}" width="24" height="18" rx="2"/>`).join(''),
+  'cpu-cycle': '<circle class="l spin" cx="466" cy="100" r="21" stroke-dasharray="26 7"/><path class="l" d="M504 84h118M504 100h84M504 116h102"/>',
+  assembly: '<path class="l" d="M732 402h52M732 417h84M732 432h38"/><path class="l" d="M836 400v34"/>',
+  caches: [0, 1, 2].map((i) => `<rect class="${i === 1 ? 'g' : 'd'}" x="444" y="${170 + i * 16}" width="68" height="11" rx="2"/>`).join(''),
+  pipelining: [0, 1, 2, 3, 4].map((i) => `<path class="${i % 2 ? 'g' : 'd'}" d="M${444 + i * 37} 258h24l9 14-9 14h-24l9-14z"/>`).join(''),
+  storage: '<circle class="l spin" cx="748" cy="502" r="21" stroke-dasharray="100 32"/><circle class="g" cx="748" cy="502" r="5"/><path class="l" d="M786 488h56M786 502h56M786 516h34"/>',
+  'io-interrupts': Array.from({ length: 30 }, (_, i) => `<rect class="${i === 13 ? 'g' : 'd'}" x="${54 + (i % 10) * 30.5}" y="${302 + Math.floor(i / 10) * 18}" width="26" height="14" rx="2"/>`).join(''),
+  boot: '<path class="l power" d="M305 424a27 27 0 1 0 30 0M320 412v30"/>',
+};
+---
+<svg class:list={['pc', { mini: only }]} viewBox="14 14 870 546" role={only ? 'img' : 'group'} aria-label={only ? parts[only]?.name[lang] : districts[0].title[lang]}>
+  <rect class="case" x="410" y="36" width="470" height="516" rx="12" /><path class="case2" d="M426 330h438" />
+  {wires.map(([a, b, d]) => <path class="trace" data-pair={`${a} ${b}`} d={d} />)}
+  {lessons.map((l) => {
+    const p = parts[l.slug], [x, y, w, hh] = p.at!, body = `<rect class="frame" x="${x}" y="${y}" width="${w}" height="${hh}" rx="7"/>${draw[l.slug]}`;
+    return only || !written.has(`${lang}/${l.slug}`)
+      ? <g class:list={['part', { here: only === l.slug }]} data-slug={l.slug} set:html={body} />
+      : <a class="part" data-slug={l.slug} data-t={p.name[lang]} href={href(`${lang}/machine/${l.slug}/`)} aria-label={`${p.name[lang]}: ${l.title[lang]}`} set:html={body} />;
+  })}
+</svg>

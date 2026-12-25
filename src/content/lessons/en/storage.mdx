@@ -1,0 +1,155 @@
+---
+summary: "Registers, caches and RAM all forget when the power fails. Learn how disks and flash remember, and why saving a file is stranger than it looks."
+mission: "Someone pulled the plug to move the table. I kept my lamp on, but when the power came back the PC had forgotten everything: the program, the numbers, even the name we gave it. Let us build a memory that survives without electricity."
+minutes: 35
+needs: ["caches"]
+takeaways:
+  - "RAM is volatile. Storage keeps its data without power, and pays for it with speed."
+  - "Hard disks are slow at scattered access because an arm and a platter have to move."
+  - "Flash writes pages but erases whole blocks, so an SSD never overwrites in place."
+  - "“Saved” is not always “on the disk”, and one copy is never a backup."
+refs:
+  - { title: "OSTEP: Hard Disk Drives", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/file-disks.pdf", note: "A free, friendly textbook chapter with the arithmetic of seeking and rotating." }
+  - { title: "OSTEP: Flash-based SSDs", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/file-ssd.pdf", note: "The companion chapter on pages, blocks and wear." }
+---
+
+## Memory and storage are different jobs
+
+People say “my laptop has 512 GB of memory” when they mean storage. The difference matters:
+
+| | Memory (RAM) | Storage (SSD, disk) |
+|---|---|---|
+| Without power | everything is lost | everything is kept |
+| Unit of access | 64-byte line | block, usually 4 KB |
+| Typical delay | about 80 ns | about 80 µs on SSD, 8 ms on disk |
+| CPU instructions | use it directly | cannot. Data must be copied to RAM first |
+
+The last row is easy to miss. A program on your disk is not running. To run it, its instructions must first be **loaded** into memory, because that is the only place the program counter can point.
+
+## The hard disk: a library that spins
+
+A hard disk stores bits as tiny magnetized regions on spinning platters. An arm carries a head to the right ring, called a **track**. Then it waits for the right part of the ring, the **sector**, to come round. So every random access costs:
+
+1. **Seek**: moving the arm, perhaps 4 to 10 ms.
+2. **Rotation**: waiting for the platter. At 7,200 turns a minute, one turn takes 8.3 ms, so on average half of that, 4.2 ms.
+3. **Transfer**: reading the data, which is almost free by comparison.
+
+<Sim name="disk" caption="Compare eight neighbouring blocks with eight scattered ones. The timing is a simplified model: seek time grows with distance, plus half a rotation." />
+
+About 100 scattered reads per second is all a disk can do, while in a straight line it can deliver 200 MB per second or more. **On a hard disk, the order in which you ask matters more than how much you ask for.** Databases and file systems were designed around this fact for forty years.
+
+## The SSD: nothing moves
+
+A solid-state drive keeps bits in **flash** cells. Each is a transistor with an extra, insulated layer that can trap electrons. Trapped charge changes the voltage at which the transistor turns on, and that can be measured later. The insulation is good enough to hold the charge for years without power.
+
+There is no arm and no waiting, so scattered reads are hundreds of times faster than on a disk. But flash has one odd rule:
+
+- You can **read** and **write** one *page*, often 4 to 16 KB.
+- You can only **erase** a whole *block*, which is hundreds of pages or more.
+- A page must be erased before it can be written again.
+
+It is like a notebook written in ink, where you cannot rub out a line. You can only tear out an entire chapter.
+
+<Sim name="ssd" caption="Save a few pages, then edit them several times. Watch old versions pile up as stale pages (✕), then clean up a block. This toy has 4 pages per block." />
+
+So when you edit a file, the drive writes the new version somewhere else, updates a map, and marks the old page as stale. The firmware that does this is the **flash translation layer**. In the background, **garbage collection** gathers live pages from half-stale blocks and erases those blocks for reuse.
+
+### Cells wear out
+
+Each erase damages the insulation slightly. A cell survives perhaps a thousand to several thousand cycles, depending on type. If one block took every write, it would die early while its neighbours stayed new. **Wear levelling** spreads the writes across the whole drive. In normal use, an SSD usually lasts longer than the computer around it.
+
+<Note title="Why a full SSD slows down">
+Garbage collection needs empty space to work in. When the drive is nearly full, it has to move more live data for each block it frees. Leaving some space free keeps it quick. The operating system also helps by sending a **TRIM** command, which tells the drive which pages belong to deleted files.
+</Note>
+
+## “Saved” is a complicated word
+
+When a program writes to a file, the data usually goes to a **buffer in RAM**, and the operating system says “done” at once. It is written to the drive seconds later. This makes everything feel fast, but if the power fails in between, the data is lost even though the program was told it had been saved.
+
+Programs that care, such as databases, call `fsync`. It means: *do not return until this is truly on the device*. It is slow, and it is the price of a real promise. We will return to it in the Databases stage.
+
+The same buffering is why you should eject a USB stick before pulling it out.
+
+## Drives fail
+
+Every drive fails eventually. Two different protections are often confused:
+
+- **Redundancy** (RAID, for example) keeps working copies on several drives, so that a failure does not stop the system.
+- **Backup** keeps older copies **somewhere else**.
+
+RAID will not help if you delete a file by mistake, because it deletes it from every drive, instantly and faithfully. A useful rule is **3-2-1**: three copies, on two kinds of media, with one in another place.
+
+And deleting is not erasing. Usually only the entry in the index is removed, and the data stays until something overwrites it. On SSDs even overwriting is not reliable, because the new data goes elsewhere. The dependable protection for private data is to **encrypt the drive from the start**.
+
+## Going deeper: you changed one letter. What did the drive do?
+
+You fix a single letter in a document and save it. One byte has changed. Let us follow it on an SSD with pages of 16 KB and blocks of 256 pages.
+
+1. The operating system deals with files in units of 4 KB, so it sends **4 KB**.
+2. The drive cannot change part of a page. It reads the old page, replaces the 4 KB, and writes a new page of **16 KB** in an empty place.
+3. It updates its map: “page 7 now lives over there”. The old page is marked as stale.
+4. Some day, the block with the stale page must be emptied. Suppose 156 of its 256 pages are still in use. The drive must first **copy those 156 pages** elsewhere, and only then erase the block to win back 100.
+
+So one byte became 16 KB at once, and a share of the copying later. This is called **write amplification**:
+
+```text
+write amplification  =  what the drive really wrote  /  what you asked it to write
+```
+
+In step 4, the drive wrote 156 pages of its own to make room for 100 of yours: (156 + 100) / 100 = **2.56**. If only 26 pages had still been in use, it would have been (26 + 230) / 230, about **1.1**. An emptier drive finds blocks with fewer live pages, so it copies less, runs faster and lives longer. Now you see why that note recommends leaving some space free.
+
+### What programmers do about it
+
+- **Collect small writes and send them together.** A hundred changes of 40 bytes cost far less as one write of 4 KB than as a hundred separate ones. That is the purpose of the buffer in RAM.
+- **Add at the end instead of changing in the middle.** A log that only grows is the friendliest thing you can give to a drive. Many databases are designed around this one idea, and you will build a small one in the records office.
+- **Never rely on “half”.** The power can fail between step 2 and step 3. Good software writes the new version completely, makes sure that it has arrived, and only then switches over. The old version stays valid until that moment.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Believing SSDs make order irrelevant.** Reading in sequence is still several times faster than small scattered reads.
+- **Writing one tiny piece at a time.** Changing 10 bytes may cost a whole page write. Gather small writes together.
+- **Calling a synced folder a backup.** If a file is damaged or deleted, the damage syncs too.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "Why is random reading so slow on a hard disk?", o: ["Magnetic bits are hard to read", "The arm must move and the platter must turn for each request", "The cable is slow", "The data is compressed"], a: 1, why: "Mechanical movement takes milliseconds, and the actual transfer takes almost nothing." },
+  { q: "You change one word in a document on an SSD. What happens inside?", o: ["The cells are overwritten in place", "The entire drive is rewritten", "The new version goes to a different page and the old one becomes stale", "The block is erased and rewritten immediately"], a: 2, why: "Flash cannot overwrite. Erasing a whole block each time would be slow and would wear it out." },
+  { q: "A thief takes your only laptop. What saves your data?", o: ["RAID", "A second folder on the same drive", "A backup kept elsewhere", "An SSD instead of a disk"], a: 2, why: "Redundancy inside the machine leaves with the machine." }
+]} />
+
+<Exercise title="how long would it take?">
+
+You must read 10,000 blocks of 4 KB from a hard disk. Compare the time if they are scattered (12 ms each) and if they are contiguous (one 12 ms seek, then 200 MB per second).
+
+<Fragment slot="solution">
+
+Scattered: 10,000 × 12 ms = 120 seconds.
+
+Contiguous: the total is about 40 MB, which takes 40 / 200 = 0.2 seconds, plus 0.012 for the seek: about 0.21 seconds.
+
+The same data, more than **500 times** faster. This is what “defragmenting” used to be about.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="save safely">
+
+A program saves a document by opening the file, erasing it and writing the new contents. The power fails halfway. What is lost, and how would you design it better?
+
+<Fragment slot="solution">
+
+Both versions are lost: the old one was erased, and the new one is incomplete.
+
+A safer way:
+
+1. Write the new contents to a **temporary file**.
+2. Call `fsync` so it is truly on the drive.
+3. **Rename** it over the old file. File systems are generally designed to make a rename all-or-nothing.
+
+At every moment there is one complete version. Good editors do exactly this.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,149 @@
+---
+summary: "Your fingers cannot flip a switch three billion times a second. Meet the part that can, and see what happens inside it."
+mission: "Your finger has done all the work so far, and it must be tired. A computer flips billions of switches each second. I have two hands and you have ten fingers, so we are slightly short. We need a switch that another switch can press."
+minutes: 33
+needs: ["why-binary"]
+takeaways:
+  - "A transistor is a switch opened and closed by voltage, so one switch can control another."
+  - "In an nMOS transistor, voltage on the gate pulls electrons together into a conducting channel."
+  - "CMOS pairs opposite transistors so one of them always blocks the path from power to ground."
+  - "Chips use most of their power when switching, which is why clock speeds stopped climbing."
+refs:
+  - { title: "SparkFun: Transistors", url: "https://learn.sparkfun.com/tutorials/transistors/all", note: "Practical introduction, with real circuits you can build on a table. It focuses on the BJT, an older relative of the MOSFET here." }
+  - { title: "Falstad circuit simulator", url: "https://falstad.com/circuit/", note: "Build circuits in the browser and watch the current move. Look for the MOSFET and CMOS examples." }
+  - { title: "Visual 6502", url: "http://visual6502.org", note: "A real 1970s processor, simulated transistor by transistor." }
+---
+
+## The switch that needs no finger
+
+To compute, switches must react to other switches. The result of one step has to flip the switches of the next, and a finger is far too slow for that. We need a switch with this property: **electricity in one wire decides whether electricity can pass through another.**
+
+The first computers used relays, where a magnet pulls a metal contact shut. They worked, they clacked loudly, and they managed perhaps a few dozen switches each second. Vacuum tubes were much faster, but hot and fragile. In 1947 a team at Bell Labs demonstrated the **transistor**: solid, with no moving parts. Today a fingernail-sized chip holds tens of billions of them.
+
+## A tap for electricity
+
+Picture a garden tap. Water waits on one side. Turning the handle lets it through. A transistor has three matching parts:
+
+| Tap | Transistor | Role |
+|---|---|---|
+| Water supply | **Source** | where the moving charge comes from |
+| Handle | **Gate** | decides open or closed |
+| Hose | **Drain** | where the charge goes |
+
+The analogy fails in one important way. A tap needs a hand to turn it. The gate needs only a **voltage**, which another transistor can supply. That is what lets billions of them control each other.
+
+## What happens inside
+
+Silicon is a **semiconductor**. On its own it conducts poorly. But mix in a tiny number of other atoms and you can tune it:
+
+- **n-type** has spare electrons, free to move.
+- **p-type** has missing electrons, called holes.
+
+An nMOS transistor is a piece of p-type silicon with two n-type islands, the source and the drain. Above the space between them sits the gate, separated by a very thin **insulator**. No current flows from the gate into the silicon. It acts only through its electric field.
+
+With the gate at 0 volts, the islands are isolated and the switch is **off**. Raise the gate’s voltage, and its field pushes holes away and pulls electrons up towards the surface. Past a certain point, the **threshold**, there are enough electrons to form a bridge between the islands. That bridge is the **channel**, and the switch is **on**.
+
+<Sim name="transistor" caption="Raise the gate voltage slowly. Watch the electrons gather under the insulator, and find the point where they form a channel." />
+
+This is why the part is called a **MOSFET**: metal–oxide–semiconductor *field-effect* transistor. The first three words describe the original layers, and the last two describe the trick.
+
+## Two opposite switches make a clean answer
+
+There is a mirror-image version, **pMOS**, which turns on when its gate is **low**. Put one of each together and you get the most important pair in computing: **CMOS**.
+
+- The pMOS on top connects the output to power. That gives a 1.
+- The nMOS at the bottom connects the output to ground. That gives a 0.
+- Both gates share the same input, so exactly one of them is on.
+
+<Sim name="inverter" caption="Flip the input. Only one path is ever connected, so the output is always firmly 1 or firmly 0, and it is the opposite of the input." />
+
+You have just built your first piece of logic. A circuit that outputs the opposite of its input is called a **NOT** gate, or an inverter.
+
+### Why the pair matters
+
+Could we use one transistor and a resistor instead? Early chips did. But whenever the output was 0, current ran constantly from power to ground, wasting energy as heat. In CMOS, once the output settles, one transistor is always blocking the way. Apart from a small leak, **a CMOS gate that is not changing uses almost no power.**
+
+## Heat, and why your CPU is not 50 GHz
+
+Each time an output changes, a tiny amount of charge is moved. The power this takes follows a simple rule:
+
+```text
+power  ∝  switched capacitance × voltage² × frequency
+```
+
+For decades, engineers shrank transistors and lowered the voltage with each generation, so chips became faster without becoming hotter. Around the mid-2000s that stopped working, because at very low voltages transistors no longer switch off properly and they leak. Raising the frequency now meant more heat than a cooler could remove.
+
+That is why speeds settled at a few gigahertz, and why extra transistors now go into **more cores** instead. We return to this in the lesson on pipelines.
+
+## Going deeper: the formula that shaped every processor
+
+The heat of a chip comes mostly from filling and emptying tiny electrical buckets, the capacitances of the wires and gates. The power this takes has a short formula:
+
+```text
+P  =  C  ×  V²  ×  f
+```
+
+- **C** is how much there is to fill. More switching transistors, more C.
+- **V** is the supply voltage.
+- **f** is the clock frequency, the number of times this happens each second.
+
+The voltage counts **twice**, and that is worth understanding. A higher voltage puts more charge into each bucket, and it also pushes every bit of that charge harder. More, times harder, gives V × V.
+
+### Put numbers in
+
+Imagine a chip in which 30 nanofarads are switched on every tick, at 3 GHz:
+
+| Voltage | Calculation | Power |
+|---|---|---|
+| 1.2 V | 30 nF × 1.44 × 3 GHz | about 130 W |
+| 1.0 V | 30 nF × 1.00 × 3 GHz | 90 W |
+
+The voltage dropped by 17%, and the power dropped by **31%**. That is why designers have fought for every tenth of a volt.
+
+### Why clocks stopped getting faster
+
+For thirty years there was a wonderful deal. Each new generation had smaller transistors, which needed less voltage, so the clock could go up while the heat stayed the same. Around 2005 the deal ended. Below roughly one volt, a transistor that is “off” no longer closes properly, and current **leaks** through it all the time. The voltage could not fall much further.
+
+From then on, a faster clock meant more heat, almost without discount. Since then clocks have grown only slowly. Designers still received more transistors each year and spent them differently: on **more cores**, larger caches, and special circuits for video and neural networks. Your phone also lives by this formula. When it has little to do, it lowers both the voltage and the frequency, and the battery lasts the day.
+
+<Note title="What does “3 nm” mean?">
+Not much, literally. It once described the length of the gate. Today it is a product name for a manufacturing generation. The real features on a “3 nm” chip are larger, though still astonishing: a silicon atom is about 0.2 nm across, so some layers are only a few atoms thick.
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking current flows from the gate through the channel.** The gate is insulated. It only pushes and pulls.
+- **Believing a transistor is digital by nature.** It can also be partly on, which is how amplifiers work. We *choose* to use only the two ends.
+- **Thinking a computer is always using full power.** What matters is how many transistors are switching right now.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "What turns an nMOS transistor on?", o: ["Current flowing from the gate to the drain", "A high enough voltage on the gate", "Heating the silicon", "Connecting source and drain with a wire"], a: 1, why: "The voltage creates a field that gathers electrons into a channel. The insulator stops current from entering through the gate." },
+  { q: "In a CMOS inverter the input is 1. Which transistor is on?", o: ["Only the pMOS", "Only the nMOS", "Both", "Neither"], a: 1, why: "nMOS turns on with a high gate. It connects the output to ground, so the output is 0." },
+  { q: "If you halve the voltage and keep everything else the same, switching power becomes:", o: ["half", "a quarter", "the same", "double"], a: 1, why: "Voltage is squared in the formula, so ½ × ½ = ¼. This is why lowering voltage was so valuable." }
+]} />
+
+<Exercise title="build it on paper">
+
+Two nMOS transistors are placed one after the other between the output and ground. When does the output get connected to ground?
+
+<Fragment slot="solution">
+
+The path is complete only if **both** transistors are on, so both inputs must be 1. Add two pMOS transistors side by side at the top to pull the output high in every other case, and you have a gate whose output is 0 only when both inputs are 1. That is a **NAND** gate, the star of the next lesson.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="laptop on battery">
+
+A laptop lowers its processor from 3 GHz at 1.2 V to 1.5 GHz at 0.9 V. By roughly what factor does switching power fall?
+
+<Fragment slot="solution">
+
+Frequency gives a factor of 0.5. Voltage gives (0.9 / 1.2)² = 0.75² ≈ 0.56. Together, 0.5 × 0.56 ≈ 0.28. Switching power falls to **about 28%**, for half the speed. That is a very good trade when nothing urgent is running.
+
+</Fragment>
+</Exercise>

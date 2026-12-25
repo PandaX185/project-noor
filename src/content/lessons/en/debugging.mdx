@@ -1,0 +1,126 @@
+---
+summary: "Every programmer makes mistakes, every day. What makes the difference is how you look for them. Learn to work like a detective, with clues instead of guesses."
+mission: "The accounts are short by 60, and I do not know since when. My first idea was to change a few lines and hope. Please stop me. Let us take a notebook, write down the facts, and narrow it down until only one line is left."
+minutes: 32
+needs: ["testing"]
+takeaways:
+  - "First make the mistake happen reliably. What you cannot repeat, you cannot fix with certainty."
+  - "Read the error message, from the first word to the last."
+  - "Halve the search area with each question."
+  - "Change one thing at a time, and be able to explain why it was the cause."
+refs:
+  - { title: "MIT Missing Semester: Debugging and profiling", url: "https://missing.csail.mit.edu/2020/debugging-profiling/", note: "A practical lecture on logs, debuggers and finding slow code." }
+  - { title: "Chrome DevTools: Debug JavaScript", url: "https://developer.chrome.com/docs/devtools/javascript", note: "Breakpoints and stepping, in a tool that you already have." }
+---
+
+## A detective, not a gambler
+
+The program is not lying and it is not moody. It does exactly what is written there. A **bug** is a place where what you *believe* differs from what is *true*. So you are not really looking for the line. You are looking for **your wrong assumption**.
+
+People who guess change something, try it, change something else, and after an hour nobody knows what the original was. Detectives do this:
+
+1. **Reproduce.** Find the smallest input that makes it happen every time.
+2. **Describe.** What did you expect? What came instead? “It does not work” is not a description.
+3. **Narrow down.** Where is everything still right, and where is it already wrong?
+4. **Suspect.** One sentence: “I think that … because …”.
+5. **Check** that one suspicion with an observation.
+6. **Repair, then try again**, including the case from step 1. Leave a test behind.
+
+## Read the message
+
+<Sim name="code" opts={{"programs": [{"name": "A crash", "src": "function average(list):\n  sum = 0\n  for x in list:\n    sum = sum + x\n  return sum / length(list)\nprint(average([10, 20, 30]))\nprint(average([]))"}]}} caption="It works for one list and not for the other. What is different?" />
+
+The error message is the best friend you have, and most beginners close it in fright. It answers three questions: **what** happened (division by zero), **where** (the line), and **how did we get there** (the stack trace, the list of waiting calls). In a long trace, look for the first line that comes from *your own* file.
+
+But note: the line where it *crashes* is often not the line that is *wrong*. The list was already empty before anyone divided by its length. Follow the bad value back to where it came from.
+
+<Sim name="code" opts={{"programs": [{"name": "Repaired", "src": "function average(list):\n  if length(list) == 0:\n    return nothing\n  sum = 0\n  for x in list:\n    sum = sum + x\n  return sum / length(list)\nprint(average([10, 20, 30]))\nprint(average([]))"}]}} caption="The question “what is the average of nothing?” now has an answer." />
+
+## Make the invisible visible
+
+<Sim name="code" opts={{"programs": [{"name": "No crash, wrong number", "src": "function total(orders):\n  sum = 0\n  for o in orders:\n    sum = o.price * o.amount\n  return sum\nprint(total([{price: 10, amount: 3}, {price: 15, amount: 2}, {price: 12, amount: 1}]))"}]}} caption="It should be 72, and it says 12. No message will help you here." />
+
+You have two tools.
+
+**Printing.** Put in a `print` before and after the suspicious line. Label the values, otherwise you will soon be looking at “12 30 12” and wondering what they mean.
+
+<Sim name="code" opts={{"programs": [{"name": "With clues", "src": "function total(orders):\n  sum = 0\n  for o in orders:\n    print(\"before\", sum, \"item\", o.price, o.amount)\n    sum = o.price * o.amount\n    print(\"after\", sum)\n  return sum\nprint(total([{price: 10, amount: 3}, {price: 15, amount: 2}]))"}]}} caption="“before 30, after 30”? It should have grown to 60. The old sum is thrown away." />
+
+**A debugger.** It stops the program at a line you choose (a **breakpoint**), shows all variables and goes on step by step. You have been using one all along: the box above with “Next line” is a small debugger. There is a real one in every browser and every code editor. *Step over* runs the line, *step into* enters the function that is called there, and *step out* finishes the current function.
+
+## Cut it in half
+
+A program of 1,000 lines, and the result is wrong at the end. Look at the middle: is the value still right there? If yes, the bug is in the second half. If no, it is in the first. **Ten questions are enough for 1,000 lines**, because each one removes half.
+
+It also works in time. “Last week it was fine” means that one of 200 changes is to blame. `git bisect` does the halving for you, and finds it in about 8 tries.
+
+## When you are stuck
+
+- **Explain it aloud**, line by line, to a colleague or a rubber duck. You will often stop in the middle of a sentence: “…and here the list is… oh.” That is **rubber duck debugging**, and it really is called that.
+- **Question the obvious.** Is this even the file that is running? Was it saved?
+- **Take a break.** Astonishingly many bugs are solved on the way to the kettle.
+
+Some bugs vanish when you look for them. They are usually about time (a race condition), about memory, or about something random. For those, write logs with times and compare a good run with a bad one.
+
+## Going deeper: a complete case, from complaint to repair
+
+The complaint: *“The till says 52. We counted 112.”* It is short by 60. Here is the notebook, page by page.
+
+<Sim name="code" opts={{"programs": [{"name": "The scene of the crime", "src": "sales = []\nsales.add({price: 20, amount: 2})\nsales.add({price: 20, amount: \"3\"})\nsales.add({price: 12, amount: 1})\ntotal = 0\nfor s in sales:\n  if type(s.amount) == \"number\":\n    total = total + s.price * s.amount\nprint(\"till says\", total)"}]}} caption="Three sales, one wrong total. Read it first, but do not repair anything yet." />
+
+**1. Reproduce.** The three sales above give 52 every time. Good. A bug that comes when called is half solved.
+
+**2. Describe.** Expected: 40 + 60 + 12 = 112. Received: 52. The difference is exactly 60. Now look: *which item is worth exactly 60?* The second sale. This little calculation has already ruled out two thirds of the data. **Always look at the size of the error. It often carries a name tag.**
+
+**3. Narrow down.** Three things could have happened to sale 2:
+
+| Suspicion | How to check it | Result |
+|---|---|---|
+| it is not in the list | `print(length(sales))` | 3, so it is there |
+| it is calculated wrongly | print inside the `if` | nothing appears for sale 2 |
+| it is **skipped** | print *before* the `if` | it appears there. Got it |
+
+**4. Look at the value, and at its type.** `print(s.amount)` shows 3. That looks fine! `print(type(s.amount))` shows `text`. The amount is `"3"` and not `3`. The screen shows both in the same way, and that is why nobody saw it.
+
+**5. Ask “why?” until it hurts.**
+
+- Why was the sale skipped? Because the amount was text.
+- Why was it text? Because it came from the input field, and nobody converted it.
+- Why did nobody notice? Because the `if` threw it away **without a word**.
+
+There are two repairs. The amount must be converted where it comes in: `number(amount)`. And the silent `if` must go, or must report an error. If you repair only the first, the next strange value will disappear just as quietly.
+
+**6. Leave a guard.** A test with the amount `"3"`. If somebody undoes the repair in a year, you will hear about it in one second.
+
+Notice how little of this was programming. Most of it was subtraction, a table, and the discipline not to touch anything before step 5.
+
+<Note kind="life" title="Why “bug”?">
+
+In 1947, the team of the Harvard Mark II found a real moth in a relay. They taped it into the logbook and wrote next to it, “First actual case of bug being found”. The word itself is older. Engineers had already used it for faults in the 19th century.
+
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Changing five things at once.** It works now, and nobody knows why.
+- **Treating the symptom.** `if total == 12: total = 72` is not a repair.
+- **“It cannot be that.”** It can. Check it, it takes ten seconds.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What comes first?", o: ["Change the suspicious line", "Make the mistake repeatable", "Rewrite everything", "Ask someone"], a: 1, why: "Without that, you cannot know whether your repair worked." },
+  { q: "1,000 lines, and you always check the middle. About how many checks?", o: ["500", "100", "10", "2"], a: 2, why: "2 to the power of 10 is 1,024." },
+  { q: "The program crashes on line 40. Is the bug on line 40?", o: ["Always", "Often it started earlier", "Never", "Only in Python"], a: 1, why: "The bad value is used there. Ask where it came from." }]} />
+
+<Exercise title="the missing sixty">
+
+Orders: 3 teas at 10, 2 juices at 15, 1 mint at 12. The till says 12 and should say 72. Which line is wrong, what is the wrong assumption, and what would the test be?
+
+<Fragment slot="solution">
+
+The line is `sum = o.price * o.amount`. The assumption was that `=` adds. It replaces, so only the last order is left. Correct: `sum = sum + o.price * o.amount`. And the test needs at least **two** orders, because with a single one the mistake cannot be seen.
+
+</Fragment>
+</Exercise>

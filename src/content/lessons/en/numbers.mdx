@@ -1,0 +1,174 @@
+---
+summary: "Eight switches can count to 255. Now make them hold minus five, and three and a half, and learn where both tricks break."
+mission: "I wired a thermometer to our switches, and the display says 251 degrees. I am standing here with frost on my antenna! The switches are right and the display is wrong. Help me build one that understands numbers below zero, and halves too."
+minutes: 35
+needs: ["why-binary"]
+takeaways:
+  - "Two’s complement gives the top bit a negative weight, so the same adding circuit works for positive and negative numbers."
+  - "Fixed-size numbers wrap around when they overflow. The hardware does not stop to complain."
+  - "Floating point stores a sign, an exponent and a fraction, trading exactness for range."
+  - "0.1 has no exact binary form, so compare floats with a tolerance and never use them for money."
+refs:
+  - { title: "0.30000000000000004.com", url: "https://0.30000000000000004.com", note: "The same small surprise, shown in dozens of programming languages." }
+  - { title: "The Floating-Point Guide", url: "https://floating-point-gui.de", note: "Practical answers on rounding, comparing and choosing number types." }
+  - { title: "What Every Computer Scientist Should Know About Floating-Point Arithmetic", url: "https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html", note: "The classic paper. Demanding, and complete." }
+---
+
+## The problem with a minus sign
+
+A switch can say 0 or 1. It cannot say “minus”. The obvious fix is to give up one bit to mean the sign: 0 for plus, 1 for minus. People tried it, and it has two irritating flaws. There are two zeros, +0 and −0. Worse, ordinary addition stops working, so the machine needs extra circuits to handle signs.
+
+Engineers wanted something better: a way of writing negative numbers in which **addition just works**, with no special cases.
+
+## Two’s complement: one place is a debt
+
+The trick is tiny. Keep all the place values from the last lesson, but make the **leftmost one negative**. With eight bits the places become:
+
+```text
+-128   64   32   16   8   4   2   1
+```
+
+Think of the top bit as a debt of 128. If you switch it on, you start deep in the red, and the other bits pay some of it back. For −5, borrow 128 and pay back 123:
+
+```text
+1  1  1  1  1  0  1  1   =  -128 + 64 + 32 + 16 + 8 + 2 + 1  =  -5
+```
+
+That is the wrong display from the start of this lesson. Read as an ordinary number, `11111011` is 251. Read as two’s complement, it is −5. Same switches, different agreement.
+
+<Sim name="bits" opts={{"signed": true, "start": 251}} caption="Here the leftmost switch is worth −128. Build −1, then add 1 and watch every bit fall to 0." />
+
+### Why addition just works
+
+Add 1 to `11111111`, which is −1. Every column gives 1 + 1 = 10, so each writes 0 and carries. The final carry falls off the edge, because there is no ninth bit. What remains is `00000000`. So −1 + 1 = 0, computed by a circuit that knows nothing about signs.
+
+### The quick way to negate
+
+**Flip every bit, then add 1.** For 5: `00000101` flips to `11111010`, and adding 1 gives `11111011`, which is −5. It works because a number plus its flipped copy is always all ones, which is −1. One more step brings you to zero.
+
+This also gives subtraction for free. To compute 7 − 5, the machine computes 7 + (−5).
+
+## Overflow: when the wheel goes round
+
+Eight signed bits cover −128 to 127. What is 127 + 1? There is no 128 in this system. The bits become `10000000`, and that means −128.
+
+It helps to picture the numbers on a **wheel** rather than a line. Adding moves clockwise, subtracting moves back, and at one place on the wheel the largest number sits right beside the smallest.
+
+<Sim name="wheel" caption="A 4-bit wheel, so the range is −8 to 7. Cross the red line by adding 1 to 7." />
+
+The processor does not stop. It sets a small warning flag and carries on, and most languages never look at the flag. The bug is quiet, and it has done real damage:
+
+- In 1996 the first Ariane 5 rocket was lost about 40 seconds after launch, after a value too large for 16 bits was forced into 16 bits.
+- Many systems count seconds since 1970 in a signed 32-bit number. That counter runs out on **19 January 2038**.
+
+The cure is to choose a size with room to spare, and to check before you calculate.
+
+## Fractions: let the point move
+
+For whole numbers the last place is worth 1. Nothing stops us from continuing to the right: ½, ¼, ⅛ and so on. In binary, `101.1` is 4 + 1 + ½ = 5.5.
+
+Where should the point go? If it stays fixed, you must choose between huge numbers and fine detail. Scientists solved this long ago by writing 6.02 × 10²³: a few important digits, plus a note saying where the point belongs. **Floating point** is the same idea in base two.
+
+A 32-bit float has three parts:
+
+| Part | Bits | Job |
+|---|---|---|
+| Sign | 1 | 0 is positive, 1 is negative |
+| Exponent | 8 | Which power of two to multiply by |
+| Fraction | 23 | The digits that matter |
+
+For −6.5: in binary that is −110.1. Slide the point to sit after the first 1 and you get −1.101 × 2². The sign is 1, the exponent is 2, and the fraction is 101. The leading 1 is not stored, because it is always there. The exponent is stored with 127 added, so that small and large powers are both positive patterns.
+
+<Sim name="float" caption="Try 0.5, then 0.1. One of them fits exactly and the other does not. Then type numbers of your own." />
+
+## Why 0.1 + 0.2 is not 0.3
+
+One third in decimal is 0.3333… and never ends. In the same way, one tenth in binary is `0.000110011001100…` and never ends. The computer has 23 places, so it cuts and rounds. What you stored is very close to 0.1, but it is not 0.1.
+
+Most languages use 64-bit floats by default, with 52 fraction bits. The error is far smaller but still there, so the sum comes out as:
+
+```text
+0.1 + 0.2  =  0.30000000000000004
+```
+
+Nothing is broken. You asked for a number that this system cannot write down, and it gave you the nearest one it could.
+
+Precision also **thins out as numbers grow**. A 32-bit float has about 7 good decimal digits wherever the point is. Above 16,777,216 it cannot even represent every whole number: try 16777217 above.
+
+<Note title="So how do banks do it?">
+They do not store pounds as floats. They store whole piastres as integers, or use a decimal type built for the purpose. Rule of thumb: if you *count* it, use integers. If you *measure* it, floats are fine.
+</Note>
+
+### Special values
+
+Some patterns are reserved. Dividing 1.0 by 0 gives **infinity**. An operation with no sensible answer, such as 0/0, gives **NaN**, “not a number”. NaN is the only value that is not equal to itself, and once it enters a calculation it usually spreads to everything after it.
+
+## Going deeper: one float, bit by bit
+
+Let us write **5.5** exactly as it sits in memory, as a 32-bit float. There are five small steps.
+
+1. **Write it in binary.** 5 is `101`, and a half is `.1`. Together: `101.1`.
+2. **Move the point behind the first 1.** `101.1` becomes `1.011`. The point moved two places, so the value is 1.011 × 2².
+3. **Sign:** positive, so `0`.
+4. **Exponent:** 2. Add 127 and store 129, which is `10000001`. The added 127 lets small exponents such as −3 be stored without a minus sign.
+5. **Fraction:** the digits after the point, `011`, then zeros until there are 23. The 1 in front is not stored, because it is always there.
+
+```text
+0  10000001  01100000000000000000000
++     129       .011
+```
+
+Now read it back, to be sure. 129 − 127 = 2, and 1.011 in binary is 1 + ¼ + ⅛ = 1.375. Then 1.375 × 4 = **5.5**. It fits exactly, because a half is a power of two.
+
+### The gaps between floats
+
+The fraction always has 23 places, whatever the exponent. So between 1 and 2 there are 2²³ steps, about 8 million, and between 1,000,000 and 2,000,000 there are about as many. **The numbers lie close together near zero and far apart far away.**
+
+| Near this value | The next float is this far away |
+|---|---|
+| 1 | about 0.0000001 |
+| 1,000 | about 0.00006 |
+| 1,000,000 | 0.0625 |
+| 16,777,216 | 2 |
+
+Now the trap at the end of this lesson makes sense. At 16,777,216 the next neighbour is 2 away. If you add 1, the result lies between two floats, it is rounded back, and nothing changes. A program that counts events in a 32-bit float simply stops counting there.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Comparing floats with equals.** Ask whether the difference is small enough, not whether it is zero.
+- **Assuming the range is symmetric.** Eight signed bits have a −128 but no +128, so negating the smallest number overflows.
+- **Adding a tiny number to a huge one.** If the gap between neighbouring floats is bigger than what you add, nothing changes at all.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "In 8-bit two’s complement, what is 11111110?", o: ["254", "−1", "−2", "−126"], a: 2, why: "−128 + 64 + 32 + 16 + 8 + 4 + 2 = −2. It is also one step before −1, which is all ones." },
+  { q: "An 8-bit signed counter holds 127 and you add 1. What does it hold?", o: ["128", "0", "−127", "−128"], a: 3, why: "The bits become 10000000, where only the −128 place is on." },
+  { q: "Which value can a float store exactly?", o: ["0.1", "0.2", "0.75", "0.3"], a: 2, why: "0.75 is ½ + ¼, a sum of powers of two. The other three repeat forever in binary." }
+]} />
+
+<Exercise title="write minus twenty">
+
+Write −20 in 8-bit two’s complement, then check it by adding the place values.
+
+<Fragment slot="solution">
+
+20 is `00010100`. Flip every bit: `11101011`. Add 1: `11101100`. Check: −128 + 64 + 32 + 8 + 4 = −20.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="the shop total">
+
+A shop adds 0.10 to a float ten times and tests whether the total equals 1.00. The test fails. Explain why, and suggest two fixes.
+
+<Fragment slot="solution">
+
+Each 0.10 is stored slightly wrong, and every addition rounds again, so the total lands just beside 1.00.
+
+**For money**, store whole piastres: add 10 ten times and compare with 100, which is exact. **For measurements**, test that the distance from 1.00 is below a small tolerance, such as 0.000001.
+
+</Fragment>
+</Exercise>

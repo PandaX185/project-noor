@@ -1,0 +1,205 @@
+---
+summary: "The same small program in Sahl, Python, JavaScript, Java and C. Learn what differs, what never does, and how to read a language you have never seen."
+mission: "The kiosk’s menu now hangs in our window in five languages. The tea is the same everywhere, only the words differ. A customer asked me whether each language needs a different kettle. No! Programming languages are like that too. Come and compare them with me."
+minutes: 24
+needs: ["language"]
+takeaways:
+  - "The ideas are the same almost everywhere: store, decide, repeat, name a piece of work."
+  - "Languages mainly differ in how they mark blocks, whether a line needs a semicolon, and whether you must write down types."
+  - "`=` stores and `==` compares, in all five languages."
+  - "To read an unknown language, look for its comments, output, blocks, variables and functions first."
+refs:
+  - { title: "Learn X in Y minutes", url: "https://learnxinyminutes.com", note: "One page per language, code with comments. Ideal once you know the ideas." }
+  - { title: "Rosetta Code", url: "https://rosettacode.org/wiki/Rosetta_Code", note: "The same tasks solved in hundreds of languages, side by side." }
+  - { title: "MDN: JavaScript basics", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Your_first_website/Adding_interactivity", note: "A gentle start in the language of the browser." }
+---
+
+## One dish, five languages
+
+Here is a small program for the kiosk. It works out what a customer has to pay, with 10 off for 100 or more. First in Sahl:
+
+<Sim name="code" opts={{"programs": [{"name": "What is to be paid?", "src": "function to_pay(price, amount):\n  total = price * amount\n  if total >= 100:\n    total = total - 10\n  return total\n\nfor amount in [1, 5, 12]:\n  print(amount, to_pay(10, amount))"}]}} caption="Go through it line by line until you know exactly what it does. Now you already know the next four." />
+
+**Python**, used for data, science, automation and web servers:
+
+```text
+def to_pay(price, amount):
+    total = price * amount
+    if total >= 100:
+        total = total - 10
+    return total
+
+for amount in [1, 5, 12]:
+    print(amount, to_pay(10, amount))
+```
+
+**JavaScript**, the language of every web page:
+
+```text
+function toPay(price, amount) {
+  let total = price * amount;
+  if (total >= 100) {
+    total = total - 10;
+  }
+  return total;
+}
+
+for (const amount of [1, 5, 12]) {
+  console.log(amount, toPay(10, amount));
+}
+```
+
+**Java**, common in banks, large companies and Android apps:
+
+```text
+public class Kiosk {
+  static int toPay(int price, int amount) {
+    int total = price * amount;
+    if (total >= 100) {
+      total = total - 10;
+    }
+    return total;
+  }
+
+  public static void main(String[] args) {
+    for (int amount : new int[] {1, 5, 12}) {
+      System.out.println(amount + " " + toPay(10, amount));
+    }
+  }
+}
+```
+
+**C**, used for operating systems, devices and other languages:
+
+```text
+#include <stdio.h>
+
+int to_pay(int price, int amount) {
+  int total = price * amount;
+  if (total >= 100) {
+    total = total - 10;
+  }
+  return total;
+}
+
+int main(void) {
+  int amounts[] = {1, 5, 12};
+  for (int i = 0; i < 3; i++) {
+    printf("%d %d\n", amounts[i], to_pay(10, amounts[i]));
+  }
+  return 0;
+}
+```
+
+All five print the same three lines. Cover the headings with your hand and look only at `total = price * amount`. You would hardly be able to say which language it is.
+
+## What really differs
+
+### 1. How a block is marked
+
+Something must show which lines belong to the `if`. Sahl and Python use a **colon and indentation**. The other three use **braces** `{ }`. There the spaces are only for the eye, and the computer would accept everything in a single line. Please indent anyway. People read it too.
+
+### 2. The end of an order
+
+In Sahl and Python an order ends with the line. In C and Java it ends with a **semicolon** `;`, so one order may stretch over several lines. JavaScript adds missing semicolons itself, nearly always correctly, and so many people write them anyway.
+
+### 3. Types: written down or not?
+
+Java and C want to know the type of each variable in advance: `int total` means “total is a whole number, always”. This is **static typing**. In exchange, the compiler finds mistakes before the start. In Sahl, Python and JavaScript a name may hold anything, which is **dynamic typing**. It is quicker to write, and mistakes show up later. There is more on this in the lesson about types.
+
+### 4. Where does it start?
+
+Sahl, Python and JavaScript simply begin with the first line. In Java and C the start is always a function called **`main`**. Everything else only runs if somebody calls it.
+
+### 5. Small habits
+
+| | Sahl | Python | JavaScript | Java | C |
+|---|---|---|---|---|---|
+| Comment | `#` | `#` | `//` | `//` | `//` or `/* */` |
+| Show something | `print(x)` | `print(x)` | `console.log(x)` | `System.out.println(x)` | `printf("%d", x)` |
+| New variable | `x = 5` | `x = 5` | `let x = 5;` | `int x = 5;` | `int x = 5;` |
+| And, or, not | `and or not` | `and or not` | `&& \|\| !` | `&& \|\| !` | `&& \|\| !` |
+| True | `true` | `True` | `true` | `true` | `true` or `1` |
+| Longer names | `to_pay` | `to_pay` | `toPay` | `toPay` | `to_pay` |
+
+## What never differs
+
+- Orders run **from top to bottom**, unless a decision, a loop or a call changes that.
+- In `x = 5`, the value moves from **right to left**.
+- **`=` stores, `==` compares.** JavaScript adds `===`, which also compares the type, and that is the one to use there.
+- `*` comes before `+`, and brackets come first of all.
+- A function has a name, takes values in brackets, and gives one back with `return`.
+
+That is why programmers can change languages. What takes time to learn is thinking in small steps. You take that with you.
+
+## Five questions for an unknown language
+
+One day you will open a file in a language you have never seen. Do not panic. Look for five things, in this order:
+
+1. **What does a comment look like?** It often tells you in plain words what is going on.
+2. **How is something shown?** Follow the output backwards to where the value comes from.
+3. **How are blocks marked?** Now you can see the skeleton.
+4. **How is a variable made?** Look for `=`.
+5. **How does a function begin?** Look for `def`, `function`, `fn`, `func`, or a type followed by a name and brackets.
+
+Try it. This is Go, which has not been mentioned so far:
+
+```text
+// count the cups sold before noon
+cups := 0
+for hour := 8; hour < 12; hour++ {
+    if !rain {
+        cups = cups + 2
+    }
+}
+fmt.Println(cups)
+```
+
+You can read it, can’t you? `:=` makes a new variable, and everything else you have met today. Here is the same in Sahl:
+
+<Sim name="code" opts={{"programs": [{"name": "Go, translated", "src": "rain = false\ncups = 0\nfor hour in range(8, 12):\n  if not rain:\n    cups = cups + 2\nprint(cups)"}]}} caption="Compare it with the text above, line by line." />
+
+<Note kind="trap" title="Common mistakes">
+
+- **Writing `=` in a condition.** Sahl and Python refuse. In C and JavaScript, `if (x = 5)` is allowed: it *stores* 5 and counts as true.
+- **Carrying the habits of one language into the next.** A forgotten semicolon in C, a superfluous one in Python.
+- **Learning five languages at the same time.** Learn one until it is boring. The second takes weeks.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which languages use indentation to mark a block?", o: ["C and Java", "Sahl and Python", "JavaScript and C", "All five"], a: 1, why: "The other three use braces." },
+  { q: "What does `int total = 5;` say in Java?", o: ["total equals 5, true or false?", "Make a variable for whole numbers called total, and store 5", "Print 5", "Turn the text “5” into a number"], a: 1, why: "The type stands in front, the value moves in from the right." },
+  { q: "Where does a C program start?", o: ["In the first line of the file", "In the function main", "In the last function", "Anywhere"], a: 1, why: "Everything else must be called from there." },
+  { q: "What does `if (x = 5)` do in C?", o: ["It compares x with 5", "It stores 5 in x, and the condition counts as true", "It is a syntax error", "Nothing"], a: 1, why: "Comparing is written ==." }]} />
+
+<Exercise title="translate it yourself">
+
+A piece of JavaScript is lying on the counter. Say in one sentence what it does, and then write it in Sahl.
+
+```text
+let sum = 0;
+for (const price of [10, 5, 15]) {
+  if (price > 5) {
+    sum = sum + price;
+  }
+}
+console.log(sum);
+```
+<Fragment slot="solution">
+
+It adds up all prices above 5, so it shows 25.
+
+```text
+sum = 0
+for price in [10, 5, 15]:
+  if price > 5:
+    sum = sum + price
+print(sum)
+```
+
+`let`, the brackets round the condition, the braces and the semicolons are gone. A colon and the indentation have taken their place. The idea has not changed at all.
+
+</Fragment>
+</Exercise>

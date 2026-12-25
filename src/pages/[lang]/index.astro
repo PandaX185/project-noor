@@ -1,0 +1,50 @@
+---
+import Base from '../../layouts/Base.astro';
+import Robot from '../../components/Robot.astro';
+import Bench from '../../components/Bench.astro';
+import { t, href } from '../../data/ui';
+import type { Lang } from '../../data/curriculum';
+export const getStaticPaths = () => [{ params: { lang: 'en' } }, { params: { lang: 'ar' } }];
+const lang = Astro.params.lang as Lang;
+const u = t(lang);
+const first = href(`${lang}/machine/why-binary/`);
+---
+<Base lang={lang} title={u.name} path="" current="map">
+  <div class="wrap">
+    <section class="hero">
+      <div class="herohead"><Robot story="machine" mood="happy" label={u.name} /><h1>{u.heroTitle}</h1></div>
+      <div><p>{u.heroText}</p><div class="actions"><a class="btn primary" id="go" href={first} data-resume={u.resume} data-build={u.nextPart} data-root={href(`${lang}/`)}>{u.start}</a></div></div>
+    </section>
+    <Bench lang={lang} />
+    <section class="how"><h2>{u.howTitle}</h2><ol>{u.how.map(([h, p]) => <li><h3>{h}</h3><p>{p}</p></li>)}</ol></section>
+    <section class="progress">
+      <div><h2>{u.progressTitle}</h2><p id="pmsg" aria-live="polite" data-ok={u.imported} data-bad={u.importBad}>{u.progressText}</p></div>
+      <div class="actions"><button class="btn" id="exp" type="button">{u.export}</button><button class="btn" id="imp" type="button">{u.import}</button><input type="file" id="file" accept="application/json" hidden aria-label={u.import} /></div>
+    </section>
+  </div>
+</Base>
+<script>
+  import { done, save } from '../../sims/progress';
+  const go = document.getElementById('go') as HTMLAnchorElement;
+  const last = localStorage.getItem('nour:last');
+  if (last && /^[a-z]+\/[a-z0-9-]+$/.test(last)) { go.href = `${go.dataset.root}${last}/`; go.textContent = go.dataset.resume!; }
+  // A finished lesson is not where to continue: go to the next part that is still missing.
+  const d = done();
+  if (!last || d.includes(last.split('/')[1])) { const n = d.length ? [...document.querySelectorAll<HTMLElement>('#bench [data-for]')].find((x) => !d.includes(x.dataset.for!)) : undefined; if (n) { go.href = n.getAttribute('href')!; go.textContent = `${go.dataset.build} ${n.querySelector('b')!.textContent}`; } }
+  const file = document.getElementById('file') as HTMLInputElement;
+  const msg = document.getElementById('pmsg')!;
+  document.getElementById('exp')!.addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ nour: 1, done: done() })], { type: 'application/json' }));
+    a.download = 'nour-progress.json'; a.click(); URL.revokeObjectURL(a.href);
+  });
+  document.getElementById('imp')!.addEventListener('click', () => file.click());
+  file.addEventListener('change', async () => {
+    try {
+      const v = JSON.parse(await file.files![0].text());
+      if (v.nour !== 1 || !Array.isArray(v.done) || !v.done.every((x: unknown) => typeof x === 'string')) throw 0;
+      save([...done(), ...v.done]); msg.textContent = msg.dataset.ok!;
+    } catch { msg.textContent = msg.dataset.bad!; }
+    file.value = '';
+  });
+</script>

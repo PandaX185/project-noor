@@ -1,0 +1,146 @@
+---
+summary: "قول عايز إيه بدل ما تشرح تتعمل إزاي. اتعلم تبعت functions لـ functions، وتستخدم map و filter و reduce، وتشتغل من غير ما تغيّر بياناتك."
+mission: "وقت القفل صاحب الكشك عايز تقرير: الفواتير الكبيرة بس، ناقص الخصم، ومجموعين. نسختي loop من 30 سطر فيها 5 variables مبيقعدوش في مكانهم. تعالى نبنيها خط إنتاج، بـ 3 محطات واضحة."
+minutes: 35
+needs: ["scope", "collections"]
+takeaways:
+  - "الـ function قيمة هي كمان. تتخزّن وتتبعت وترجع."
+  - "الـ `map` بتغيّر كل عنصر، والـ `filter` بتسيب شوية، والـ `reduce` بتطلّع قيمة واحدة من الكل."
+  - "الـ pure functions اللي مبتغيّرش حاجة سهل تختبرها وتركّبها."
+  - "استخدم خط الإنتاج لما يبقى أوضح. والـ loop العادية مش عيب."
+refs:
+  - { title: "Python: Functional programming HOWTO", url: "https://docs.python.org/3/howto/functional.html", note: "الأفكار دي في Python، من الـ pure functions للـ iterators. بالإنجليزي." }
+  - { title: "MDN: Array.prototype.map", url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map", note: "الـ map في JavaScript بأمثلة، ومنها توصل لـ filter و reduce." }
+---
+
+## خط إنتاج
+
+في مصنع عصير، البرتقان بيعدّي على محطات. واحدة بتشيل البايظ. واحدة بتعصر. وواحدة بتصب كله في تنك واحد. كل محطة عارفة شغلها بس، ومفيش واحدة بترجع تغيّر البرتقان وهو على الشجرة.
+
+وتقدر تشتغل على البيانات بنفس الطريقة.
+
+## Functions كقيم
+
+الرقم بيتخزّن في variable ويتبعت لـ function. والـ function كمان:
+
+<Sim name="code" opts={{"programs": [{"name": "function كـ parameter", "src": "function twice(f, x):\n  return f(f(x))\nfunction add_tip(x):\n  return x + 5\nprint(twice(add_tip, 10))\nprint(twice(x -> x * 2, 10))"}]}} caption="الـ twice متعرفش f بتعمل إيه. هي بتعملها مرتين وخلاص." />
+
+خد بالك إن `add_tip` مكتوبة **من غير قوسين**. احنا بنسلّم المكنة نفسها، مش بندوس على زرارها. والـ function اللي بتاخد أو بترجّع functions اسمها **higher-order function**.
+
+وللشغل الصغير فيه شكل مختصر من غير اسم، الـ **lambda**: `x -> x * 2`. اقراها «خد x ورجّع x في 2».
+
+## Map: غيّر كل واحد
+
+```text
+prices = [10, 15, 40]
+taxed = []
+for p in prices:
+  taxed.add(p * 1.5)
+print(taxed)
+print(map(prices, p -> p * 1.5))
+print(prices)
+```
+
+الـ loop بتقول *إزاي*: اعمل list فاضية، خد واحد، احسب، ضيف. والـ `map` بتقول *إيه*: كل سعر، في 1.5. الناتج واحد، والقايمة الأصلية **زي ما هي**.
+
+<Sim name="code" opts={{"programs": [{"name": "loop و map", "src": "prices = [10, 15, 40]\ntaxed = []\nfor p in prices:\n  taxed.add(p * 1.5)\nprint(taxed)\nprint(map(prices, p -> p * 1.5))\nprint(prices)"}]}} caption="دخل 3، طلع 3." />
+
+## Filter: سيب شوية
+
+<Sim name="code" opts={{"programs": [{"name": "المبيعات الكبيرة بس", "src": "sales = [12, 45, 8, 60, 5]\nbig = filter(sales, s -> s >= 10)\nprint(big)\nprint(map(big, s -> s - 2))"}]}} caption="الـ function بترد true أو false على كل واحد. واللي عليه true بس بيعدّي." />
+
+الـ `filter` مبتغيّرش العناصر أبدًا. هي بتقرر مين يعدّي، زي اللي واقف على باب الفرح. والناتج ممكن يبقى نفس العدد، أو أقل، أو مفيش.
+
+## Reduce: واحد من كتير
+
+<Sim name="code" opts={{"programs": [{"name": "المجموع والأكبر", "src": "sales = [12, 45, 8]\ntotal = reduce(sales, (sum, s) -> sum + s, 0)\nprint(total)\nfunction larger(a, b):\n  if a > b:\n    return a\n  return b\nprint(reduce(sales, larger, 0))"}]}} caption="القيمة اللي معانا بتدخل كل خطوة مع العنصر الجديد." />
+
+الـ `reduce` محتاجة 3 حاجات: القايمة، و function بـ parameters اتنين (اللي معانا **لحد دلوقتي**، والعنصر **الجديد**)، وقيمة بداية. دي وصفة الجمع بتاعة درس الـ loops متلخّصة في كلمة. وفي لغات كتير اسمها `fold`.
+
+## الخط كله
+
+<Sim name="code" opts={{"programs": [{"name": "الشاي جاب كام؟", "src": "sales = [{item: \"tea\", sum: 40}, {item: \"juice\", sum: 90}, {item: \"tea\", sum: 20}]\ntea = filter(sales, s -> s.item == \"tea\")\nsums = map(tea, s -> s.sum)\nprint(reduce(sums, (a, b) -> a + b, 0))"}]}} caption="3 محطات: الشاي بس، المبالغ بس، اجمعهم." />
+
+اقراها بصوت عالي: «من المبيعات، سيب الشاي، خد المبالغ، اجمعهم». الكود تقريبًا هو الجملة نفسها. وهي دي الحلاوة.
+
+## من غير ما نغيّر حاجة
+
+ولا واحدة من التلاتة بتغيّر اللي داخلها. كلهم بيرجّعوا حاجة **جديدة**. وده غالي ليه؟
+
+- **مفيش مفاجآت بتحصل بعيد.** غلطة سكر منى مستحيلة هنا.
+- **نفس الداخل يدّي نفس الخارج.** سطر واحد يكفّي للاختبار.
+- **الشغل يتقسّم.** لو مفيش عنصر معتمد على التاني، 10 معالجات كل واحد ياخد عُشر. وأنظمة البيانات الضخمة شغالة كده بالظبط.
+
+طب وتمن كل الـ lists الجديدة دي؟ موجود. ومع أغلب البرامج مش فارق، ولغات كتير بتتفاداه بإنها تعدّي العناصر واحد واحد.
+
+## Loop ولا خط إنتاج؟
+
+خط الإنتاج بينوّر لما بتحوّل البيانات خطوة خطوة. والـ loop أحسن لما عايز تقف بدري، أو كل خطوة معتمدة على اللي قبلها بشكل معقد، أو الـ reduce بقت فزّورة. **اللي زميلك المرهق يفهمه أسرع هو الصح.** أغلب اللغات فيها الاتنين، والبرامج الكويسة بتخلط.
+
+## القواعد بالظبط
+
+<Rules of="functional" />
+
+## أعمق شوية: عِدّة واحدة ورا الاتنين التانيين
+
+الـ `map` والـ `filter` والـ `reduce` شكلهم 3 اختراعات. الحقيقة إن التالتة تقدر تبني الاتنين التانيين:
+
+<Sim name="code" opts={{"programs": [{"name": "كله من reduce", "src": "function myMap(list, f):\n  step = (done, x) -> done + [f(x)]\n  return reduce(list, step, [])\n\nfunction myFilter(list, ok):\n  function step(done, x):\n    if ok(x):\n      return done + [x]\n    return done\n  return reduce(list, step, [])\n\nbills = [40, 120, 200]\nbig = myFilter(bills, b -> b >= 100)\nprint(myMap(big, b -> b * 0.9))"}]}} caption="done هي النتيجة لحد دلوقتي، وبتبدأ list فاضية." />
+
+الـ `reduce` بتشيل قيمة وتمشي بيها على الخط، وكل عنصر يغيّر فيها. في الجمع القيمة دي رقم. هنا هي **list**، وكل عنصر بيقرر يزوّد إيه: الـ `map` بتزوّد العنصر بعد ما اتغير، والـ `filter` بتزوّد العنصر أو ولا حاجة. متكتبهاش كده كل يوم. بس لو شفتها مرة هتفهم `reduce` بجد: *loop الـ variable الوحيد فيها هو النتيجة.*
+
+### ترتيب المحطات بيكلف كام؟
+
+السطرين دول بيطلّعوا نفس النتيجة، والتاني أحسن:
+
+```text
+filter(map(bills, addTax), isLarge)      # calculate all, then throw most away
+map(filter(bills, isLarge), addTax)      # throw away first, calculate the rest
+```
+
+**نقّي الأول، واشتغل بعدين.** بس خد بالك: ده مسموح بس لو الفرز مش محتاج نتيجة الشغل. لو `isLarge` المفروض تبص على السعر *بالضريبة*، يبقى دول برنامجين مختلفين. والـ databases بتعملك التبديلة دي آلاف المرات في اليوم، وبتتأكد من الشرط ده بالظبط.
+
+### متعملش حاجة غير لما حد يطلب
+
+الـ `map` على 10 مليون عنصر بتبني list من 10 مليون، حتى لو عايز أول 3 نتايج بس. عشان كده لغات كتير فيها نسخة **lazy**، يعني كسولة. مبتبنيش حاجة، بتفتكر المطلوب وبس. لما حد يطلب أول قيمة، عنصر *واحد* بيمشي على الخط كله، وبعده اللي بعده:
+
+```text
+eager:   all through station 1, then all through station 2
+lazy:    item 1 through all stations, then item 2 through all stations
+```
+
+فالخط يقدر يقف بعد 3 نتايج، ومش محتاج ذاكرة غير لعنصر واحد. وبيشتغل حتى مع بيانات ملهاش آخر، زي قراءات sensor. الكسل هنا شطارة. Python بتسمّيها *generators*، و Java *streams*، و Rust *iterators*. والتمن إن الشغل بيحصل في لحظة مش متوقعة، و error في محطة 1 مش هيبان غير لما حد ياخد النتيجة.
+
+<Note kind="trap" title="غلطات بتتكرر">
+
+- **تناديها بدل ما تبعتها.** `map(prices, double())` بتنادي double فورًا ومن غير قيمة. اكتب `map(prices, double)`.
+- **نسيان الناتج.** `filter(sales, …)` لوحدها مبتغيّرش حاجة. خزّن اللي راجع.
+- **Side effects جوّه map.** لو الـ function اللي جوّه بتطبع أو بتحفظ، اللي بيقرا هيتخم. استخدم loop للحاجات دي.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "list فيها 5 عدّت على map. هيطلع كام؟", o: ["من 0 لـ 5", "5", "1", "10"], a: 1, why: "ناتج لكل عنصر." },
+  { q: "الـ filter بتعمل إيه في العناصر؟", o: ["بتغيّرها", "بتسيبها أو تشيلها من غير تغيير", "بترتّبها", "بتجمعها"], a: 1, why: "الـ function بتاعتها بتقول true أو false بس." },
+  { q: "قيمة البداية للجمع في reduce؟", o: ["1", "0", "أول عنصر مرتين", "nothing"], a: 1, why: "الجمع على 0 مبيغيّرش حاجة. ولو ضرب كانت هتبقى 1." }]} />
+
+<Exercise title="تقرير آخر اليوم">
+
+من الفواتير سيب اللي 50 أو أكتر، وشيل 10 في المية، واجمع الباقي. وقول كمان كانوا كام فاتورة.
+
+<Fragment slot="solution">
+
+```text
+bills = [120, 35, 80, 300, 15]
+large = filter(bills, b -> b >= 50)
+after = map(large, b -> b - b / 10)
+total = reduce(after, (sum, b) -> sum + b, 0)
+print("Bills:", length(large))
+print("Total:", total)
+```
+
+3 فواتير، ومجموعهم 450: 108 و 72 و 270. كل خطوة ليها اسم، فلو الرقم شكله غلط تقدر تبص على أي واحدة فيهم.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,174 @@
+---
+summary: "Put the adder, the registers and the clock together and give them a list of orders. Watch a small processor run, one step at a time."
+mission: "Look around us: an adder, a memory and a ticking clock. All that beautiful work, and together they do nothing, because nobody tells them what comes next. I tried shouting. Let us build the part that reads a list of orders and carries them out."
+minutes: 37
+needs: ["adders", "memory-circuits"]
+takeaways:
+  - "A CPU repeats one loop forever: fetch an instruction, decode it, execute it."
+  - "The program counter holds the address of the next instruction. A jump simply changes it."
+  - "Instructions and data live in the same memory. Only how they are used tells them apart."
+  - "Loops and decisions are both just conditional changes to the program counter."
+refs:
+  - { title: "Ben Eater: Build an 8-bit computer", url: "https://eater.net/8bit", note: "The control unit videos show how decoding becomes wires." }
+  - { title: "Visual 6502", url: "http://visual6502.org", note: "The chip from the Apple II, simulated so you can watch every wire while it runs." }
+  - { title: "Nand to Tetris", url: "https://www.nand2tetris.org", note: "Chapters 4 and 5 have you design a complete CPU." }
+---
+
+## A very obedient cook
+
+Imagine a cook who follows a recipe perfectly and understands nothing. They keep a finger on the current line. They read the line, work out what it asks, do it, and move the finger down. When a line says “go back to line 3”, the finger goes back.
+
+The recipe is the **program**. The finger is the **program counter**. The small counter beside the stove, with room for a few things, is the **registers**. The pantry down the hall is **memory**. That is a CPU, almost without simplification.
+
+## The parts
+
+You have already built most of them:
+
+| Part | What it does | From lesson |
+|---|---|---|
+| **Registers** | hold the few values being worked on now | Circuits that remember |
+| **ALU** | adds, subtracts, compares | Teaching gates to add |
+| **Program counter (PC)** | holds the address of the next instruction | the counter exercise |
+| **Instruction register (IR)** | holds the instruction being performed | a plain register |
+| **Control unit** | turns the instruction into signals for everyone else | gates and more gates |
+| **Clock** | tells them all when to move | Circuits that remember |
+
+<Sim name="flow" opts={{"h": 330, "w": 128, "nodes": [["pc", 80, 50, "PC"], ["mem", 400, 50, "Memory"], ["ir", 400, 170, "IR"], ["cu", 240, 170, "Control unit"], ["reg", 80, 285, "Registers"], ["alu", 400, 285, "ALU"]], "links": ["pc>mem", "mem>ir", "ir>cu", "cu>reg", "cu>alu", "reg>alu"], "steps": [{"on": ["pc", "mem"], "go": "pc>mem", "t": "Fetch, part 1. The PC sends its address to memory: “give me what is stored here”."}, {"on": ["mem", "ir"], "go": "mem>ir", "t": "Fetch, part 2. The word at that address travels to the instruction register. The PC moves on by one."}, {"on": ["ir", "cu"], "go": "ir>cu", "t": "Decode. The control unit reads the bits: which operation, which registers?"}, {"on": ["cu", "reg"], "go": "cu>reg", "t": "It switches on the right wires, so the chosen registers offer their values."}, {"on": ["reg", "alu"], "go": "reg>alu", "t": "Execute. The values flow into the ALU, which has been told to add."}, {"on": ["alu", "reg"], "go": "alu>reg", "t": "The result is written back into a register at the next clock edge. Then everything begins again."}]}} caption="One ADD instruction crossing the processor. Press Play, or step through it." />
+
+## One loop, forever
+
+From power-on to power-off, a processor does one thing:
+
+1. **Fetch** the word at the address in the PC, and move the PC forward.
+2. **Decode** it: work out the operation and the operands.
+3. **Execute** it: calculate, touch memory or change the PC.
+
+Then again. A processor at 3 GHz goes round billions of times each second. All that you have ever seen a computer do is this loop.
+
+## Watch one run
+
+Below is a small teaching processor with four registers, R0 to R3, and 32 words of memory. The first program adds two numbers from memory, which is your first program for this machine:
+
+```text
+LOAD  R0, [20]     ; copy memory cell 20 into R0
+LOAD  R1, [21]     ; copy memory cell 21 into R1
+ADD   R0, R1       ; R0 = R0 + R1
+STORE R0, [22]     ; copy R0 into memory cell 22
+OUT   R0           ; send R0 to the output
+HALT               ; stop
+```
+
+<Sim name="cpu" opts={{"programs": [{"name": "Add two numbers", "src": "LOAD R0, [20]\nLOAD R1, [21]\nADD R0, R1\nSTORE R0, [22]\nOUT R0\nHALT\n[20] = 6\n[21] = 7"}, {"name": "Count down", "src": "SET R0, 5\nSET R1, 1\nloop: OUT R0\nSUB R0, R1\nJNZ R0, loop\nHALT"}]}} caption="Highlighted memory shows where the PC points and which cell was just used. Step through the first program slowly, then run the countdown." />
+
+Three things are worth noticing.
+
+**The ALU never touches memory.** Values are loaded into registers, combined there, and stored back. Memory is far away and slow, so work happens close by.
+
+**The PC moves during fetch**, before the instruction is executed. By the time an instruction runs, the PC already points at the next one.
+
+**The instructions sit in the same memory as the numbers.** Look at cells 0 to 5, and then at 20 to 22. They are all just words.
+
+## Where decisions come from
+
+Now run the countdown. The important line is `JNZ R0, loop`: *jump if not zero*. If R0 is not 0, put the address of `loop` into the PC. Otherwise do nothing, and the next instruction follows as usual.
+
+That is the entire secret. **A loop is a jump backwards. An `if` is a jump forwards over the part you want to skip.** Whatever a programming language offers, at this level it becomes a conditional change to one register.
+
+It is also where a computer gets its power. Without conditional jumps, a program of six lines could do only six things. With them, six lines can do a million things, and decide when to stop.
+
+## Programs are data
+
+Storing instructions in the same memory as data is called the **stored-program** idea, or von Neumann architecture, after a report from 1945. Before it, changing the program of a machine like ENIAC meant days of moving cables.
+
+Once programs are data, they can be copied, downloaded and written by other programs. App stores and compilers exist because of this idea.
+
+It also has a dark side. If an attacker can place bytes in memory and trick the PC into pointing at them, the CPU will obediently run them. It cannot tell the difference. Modern systems reduce the risk by marking memory regions as “data only, never execute”.
+
+## Going deeper: one instruction, wire by wire
+
+“The control unit tells everyone what to do.” What does that look like? There are no words in there, only wires that are 0 or 1. Let us follow `ADD R0, R1`, with 6 in R0 and 7 in R1.
+
+**Tick 1, fetch.** Three wires go to 1:
+
+- *PC to address*: the program counter is connected to the address wires of the memory.
+- *memory read*: the memory answers with the content of that cell.
+- *IR write*: at the end of the tick, the instruction register keeps what arrived.
+
+In the same tick a small adder computes PC + 1, so the PC already points at the next instruction.
+
+**Tick 2, decode.** The first four bits of the instruction, `0100`, enter a decoder like the one in the memory. Exactly one of its outputs goes to 1: the wire that means “this is an ADD”. The next bits, `00` and `01`, go straight to the registers and choose R0 and R1.
+
+**Tick 3, execute.** The “ADD” wire, through a few gates, sets:
+
+| Control wire | Value | Effect |
+|---|---|---|
+| ALU subtract | 0 | the adder adds |
+| result from ALU | 1 | the result comes from the adder and not from memory |
+| register write | 1 | R0 keeps 13 at the end of the tick |
+| memory write | 0 | the memory is left alone |
+
+For `SUB` only the first line changes. For `STORE` the last two swap roles. For `JNZ`, the wire *PC write* is connected to the question “is this register not zero?”. **Every instruction is just a different row of zeros and ones on the same wires.**
+
+### So where is the intelligence?
+
+Nowhere, and that is the point. The control unit is a truth table: the opcode and the step number go in, the control wires come out. You could write it down on two pages and build it from NAND gates. Everything clever that a computer does comes from the *order* of the instructions, and a person wrote that order.
+
+There are two ways to build the table. It can be fixed gates, which is fast. Or it can be a tiny memory with one row of control bits per step, called **microcode**, which is easier to correct. Some chips can even load a corrected microcode at start-up, and that is how certain processor faults are repaired after the chip was sold.
+
+<Note title="How does decoding really work?">
+The instruction’s first bits are the **opcode**. They feed a set of gates whose outputs are control wires: “ALU, subtract”, “register 2, prepare to be written”, “memory, read”. Remember the single *subtract* wire in the adder. Decoding is producing a few dozen wires like that from the pattern of the instruction.
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking the CPU knows what the program is for.** It sees one instruction at a time.
+- **Confusing an address with its content.** `[20]` means “what is stored at 20”, not the number 20.
+- **Thinking one instruction always takes one tick.** Some take many, and a trip to main memory can cost hundreds.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "What does the program counter hold?", o: ["The number of instructions executed", "The address of the next instruction", "The result of the last calculation", "The number of programs running"], a: 1, why: "The name is misleading. It is a pointer, not a count." },
+  { q: "How does a CPU perform a loop?", o: ["It has a special loop circuit", "It copies the instructions many times", "A jump puts an earlier address into the PC", "The clock runs backwards"], a: 2, why: "Changing the PC changes what is fetched next, so earlier instructions run again." },
+  { q: "The PC is made to point at a cell holding the number 6. What happens?", o: ["The CPU notices it is data and skips it", "The CPU stops with an error every time", "The CPU treats the bits as an instruction", "The number is printed"], a: 2, why: "Memory has no labels. Whatever is fetched is decoded. If the pattern is not a valid instruction, a real CPU reports a fault." }
+]} />
+
+<Exercise title="predict the output">
+
+Without running it, say what this program prints.
+
+```text
+SET R0, 1
+SET R1, 3
+loop: ADD R0, R0
+SUB R1, R2
+JNZ R1, loop
+OUT R0
+HALT
+```
+
+R2 starts at 0. Then fix the program so that it prints 8.
+
+<Fragment slot="solution">
+
+It never prints. R2 is 0, so `SUB R1, R2` takes away nothing, R1 stays 3 and the jump is always taken. R0 doubles until it overflows to 0. This is an **infinite loop**, caused by one forgotten value.
+
+Add `SET R2, 1` at the start. Now the loop runs three times, and R0 becomes 2, 4, 8.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="count the trips">
+
+In the “add two numbers” program, how many times is memory accessed in total? Remember that instructions come from memory too.
+
+<Fragment slot="solution">
+
+Six instructions means six fetches. Two LOADs and one STORE add three accesses for data. The total is **nine**.
+
+More than half of the traffic is only for finding out what to do next. That is one reason processors keep instructions in a fast cache.
+
+</Fragment>
+</Exercise>

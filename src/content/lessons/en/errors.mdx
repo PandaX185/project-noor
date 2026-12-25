@@ -1,0 +1,145 @@
+---
+summary: "Things go wrong: empty input, missing files, a lost connection. Learn to see it coming, to report it clearly, and to catch it in the right place."
+mission: "A customer asked for coffee. We do not sell coffee, and I switched off completely in the middle of the queue. Very embarrassing. Help me put up a safety net, so that one strange order never closes the shop."
+minutes: 35
+needs: ["functions", "collections"]
+takeaways:
+  - "An error that nobody catches ends the program."
+  - "`throw` reports a problem, and `try` and `catch` deal with it."
+  - "An error travels up through the waiting calls until somebody catches it."
+  - "Catch only what you can do something about. Never swallow an error in silence."
+refs:
+  - { title: "Python tutorial: Errors and exceptions", url: "https://docs.python.org/3/tutorial/errors.html", note: "try, except, finally and raising your own errors." }
+  - { title: "Rust Book: Error handling", url: "https://doc.rust-lang.org/book/ch09-00-error-handling.html", note: "A different approach, where errors are ordinary return values." }
+---
+
+## Three kinds of wrong
+
+1. **It does not start.** You forgot a bracket. The computer cannot read the program: a **syntax error**. It is annoying and harmless, because you find it at once.
+2. **It stops halfway.** The program asks for a price that does not exist: a **runtime error**.
+3. **It runs and gives a wrong answer.** This is a **logic error**, and it is the worst, because nobody warns you. The lessons on testing and debugging deal with it.
+
+This lesson is about the second kind.
+
+<Sim name="code" opts={{"programs": [{"name": "Without a net", "src": "prices = {tea: 10}\nprint(\"Open\")\nprint(prices[\"coffee\"])\nprint(\"Closed\")"}]}} caption="The word “Closed” never appears. Everything after the error is lost." />
+
+## Try and catch
+
+A trapeze artist trains for years so as not to fall. There is still a net.
+
+<Sim name="code" opts={{"programs": [{"name": "With a net", "src": "prices = {tea: 10}\nprint(\"Open\")\ntry:\n  print(prices[\"coffee\"])\ncatch e:\n  print(\"Sorry, we do not have that\")\nprint(\"Closed\")"}]}} caption="The error jumps straight to catch, and then the program goes on." />
+
+- In **`try`** you put the lines that may fail.
+- If one of them does, the rest of the `try` is **skipped**, and `catch` runs.
+- If none does, `catch` is skipped.
+- `e` holds the description of what happened.
+
+## Reporting a problem
+
+You can raise an error yourself, using `throw` (in Python, `raise`):
+
+<Sim name="code" opts={{"programs": [{"name": "Not enough money", "src": "function pay(balance, price):\n  if price > balance:\n    throw \"Not enough money\"\n  return balance - price\ntry:\n  print(pay(20, 15))\n  print(pay(20, 50))\n  print(\"This line is skipped\")\ncatch e:\n  print(\"Problem:\", e)"}]}} caption="The function cannot give a sensible answer, so it refuses." />
+
+Why not simply return −1? Because nobody would notice. The caller would add −1 to the total and carry on. An exception cannot be overlooked. **A loud failure is better than a quiet wrong answer.**
+
+## How far it travels
+
+Now the interesting part. The function that finds the problem often does not know what to do about it. `read_price` knows that the input is empty. But should we ask again? Give up? Use zero? Only the till can decide.
+
+<Sim name="code" opts={{"programs": [{"name": "Up through the calls", "src": "function read_price(input):\n  if input == \"\":\n    throw \"The price is empty\"\n  return number(input)\nfunction bill(input):\n  return read_price(input) * 2\nfunction till(input):\n  try:\n    print(\"Pay\", bill(input))\n  catch e:\n    print(\"Please type the price again\")\ntill(\"15\")\ntill(\"\")"}]}} caption="The error passes through bill, which knows nothing about it, and reaches till." />
+
+The error leaves one frame after another, like a complaint travelling upwards in a company, until someone feels responsible. If it reaches the main program and no one has caught it, the program ends and prints the **stack trace**: the list of calls it passed through. Read it. It tells you the line and the way there.
+
+Many languages also have **`finally`**: lines that run in every case, whether or not there was an error. It is the right place to close a file or a connection.
+
+## When it is not exceptional
+
+“Not found” is often an entirely normal answer. Then an exception is too heavy:
+
+<Sim name="code" opts={{"programs": [{"name": "A normal no", "src": "function find_price(prices, item):\n  if item in prices:\n    return prices[item]\n  return nothing\nprice = find_price({tea: 10}, \"mint\")\nif price == nothing:\n  print(\"Not on the menu\")\nelse:\n  print(price)"}]}} caption="The function returns nothing, and the caller checks for it." />
+
+Some languages, such as Go and Rust, treat all expected failures like this: the function returns either a result or an error, and you have to look at it. As a rule of thumb, **expected → return value, unexpected → exception.**
+
+## Good manners
+
+- **Check input at the door.** What comes from people, files or the network can be anything. Check it once, right at the entrance.
+- **Two messages.** The person at the till needs “Please type the price again”. The developer needs the details, in a log file.
+- **Say what to do.** “Error 1044” helps nobody.
+
+## The exact rules
+
+<Rules of="errors" />
+
+## Going deeper: leaving the kitchen tidy
+
+An error does not only stop a line. It jumps out of the middle of your work, and everything after that line is skipped. What if there was something important? A file still open, a drawer still unlocked, money already taken?
+
+<Sim name="code" opts={{"programs": [{"name": "The drawer always closes", "src": "log = []\nfunction serve(item):\n  log.add(\"open drawer\")\n  try:\n    if item != \"tea\":\n      throw \"no \" + item\n    log.add(\"sold \" + item)\n  catch problem:\n    log.add(\"problem: \" + problem)\n  log.add(\"close drawer\")\n\nserve(\"tea\")\nserve(\"coffee\")\nfor line in log:\n  print(line)"}]}} caption="For tea everything goes well. For coffee there is a problem. Look at the last line of each." />
+
+`"close drawer"` stands **after** the whole try/catch, so it is reached both ways. That works as long as the problem is caught here. If you want to pass the error on to the caller *and* still tidy up, most languages have a special block:
+
+```text
+Python                          Java
+f = open("bill.txt")            try (var f = open("bill.txt")) {
+try:                                write(f);
+    write(f)                    }   // closed here, whatever happens
+finally:
+    f.close()   # always
+```
+
+The Java form ties the closing to the end of the block, so that nobody can forget it. Python has the same with `with`, and C++ and Rust do it automatically for everything. **When you open something, decide in the same minute who closes it.** (Sahl has no `finally`. It is one of the few things we left out.)
+
+### Error, or simply “nothing there”?
+
+A customer is looking for a product that does not exist. Is that an error? It depends on the question you asked:
+
+| Situation | Answer with | Because |
+|---|---|---|
+| “Is there coffee?” | `nothing` or `false` | “no” is an ordinary answer |
+| “Sell the coffee!” | an error | the order cannot be carried out |
+| “Add up this list”, and the list is `nothing` | an error | the caller has a bug and should hear about it |
+
+The danger of `nothing` is that it is **silent**. If the caller forgets to check, it wanders through the program and causes trouble far from its source. An error is loud and gives the exact place. So a good rule is: *when a normal answer is possible, answer. When a promise is broken, shout.*
+
+Some newer languages, such as Rust, put “may be missing” into the type. The program is not even translated until you have dealt with both cases.
+
+<Note kind="trap" title="Common mistakes">
+
+- **The empty catch.** You catch the error and do nothing. The program stays alive and is now quietly wrong. It is like taking the battery out of the smoke alarm.
+- **Catching everything.** A try around the whole program also hides your own typing mistakes. Keep it small.
+- **Half-finished work.** The money has been taken and the error came before the ticket was printed. Check everything first, and change things afterwards.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "An error occurs on the first of three lines in a try. What happens to the other two?", o: ["They run", "They are skipped", "They run after catch", "The program ends"], a: 1, why: "The program jumps straight to catch." },
+  { q: "Nobody catches an error. What happens?", o: ["It is ignored", "It passes through all the calls and ends the program", "It is tried again", "It returns nothing"], a: 1, why: "It travels upwards until the main program, and then everything stops." },
+  { q: "What is wrong with an empty catch?", o: ["It is slow", "It hides the problem", "It does not run", "It is a syntax error"], a: 1, why: "The program carries on with a wrong state and nobody knows." }]} />
+
+<Exercise title="selling safely">
+
+Write `sell(stock, item, amount)`. It refuses unknown items and amounts that are too large, with a clear message. The kiosk must survive both.
+
+<Fragment slot="solution">
+
+```text
+function sell(stock, item, amount):
+  if not (item in stock):
+    throw "We do not sell " + item
+  if amount > stock[item]:
+    throw "Only " + text(stock[item]) + " left"
+  stock[item] = stock[item] - amount
+  return stock[item]
+stock = {tea: 5}
+for amount in [2, 4]:
+  try:
+    print("Left:", sell(stock, "tea", amount))
+  catch e:
+    print("Sorry:", e)
+```
+
+First it sells 2, and 3 are left. Then 4 are requested and it refuses. Note that both checks come before the stock is changed.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,152 @@
+---
+summary: "طلب واحد، وكذا طريقة يتنفّذ بيها. اعرف إزاي objects مختلفة بترد على نفس النداء، والوراثة بتعمل إيه، وليه التركيب من أجزاء كتير بيبقى أحسن."
+mission: "كاش، وفيزا، ومحفظة موبايل، والأسبوع الجاي كوبونات. مع كل طريقة دفع جديدة بفتح كود الكاشير وأزوّد else if، وكل مرة حاجة قديمة تتكسر. ساعدني نبني مكنة أي طريقة دفع جديدة تتركّب فيها وخلاص."
+minutes: 35
+needs: ["objects"]
+takeaways:
+  - "الـ polymorphism يعني نفس النداء بيعمل الصح مع كل نوع object."
+  - "الـ interface وعد بأنهي methods موجودة، مش بشغالة إزاي."
+  - "الـ inheritance بتاخد كل حاجة من class أب وتغيّر شوية."
+  - "تركيب objects مع بعض أحسن من شجرة عيلة طويلة."
+refs:
+  - { title: "Python tutorial: Inheritance", url: "https://docs.python.org/3/tutorial/classes.html#inheritance", note: "الـ class بيبني على غيره إزاي، والـ method بتتلاقى إزاي. بالإنجليزي." }
+  - { title: "Refactoring Guru: Strategy", url: "https://refactoring.guru/design-patterns/strategy", note: "مثال الدفع بتاع الدرس ده، كـ design pattern مشهور." }
+---
+
+## نفس الفيشة
+
+البريزة اللي في الحيطة متعرفش انت هتركّب إيه. أباجورة، تلاجة، شاحن: كل واحد بيعمل حاجته بنفس الكهربا. والشقة اتشطّبت قبل ما موبايلك يتخترع أصلًا، وشغالة معاه، لأن الناحيتين ملتزمين بشكل الفيشة.
+
+```text
+class Cash:
+  function pay(amount):
+    return "Put " + text(amount) + " in the drawer"
+class Card:
+  function pay(amount):
+    return "Ask the bank for " + text(amount)
+class Wallet:
+  function pay(amount):
+    return "Send a code for " + text(amount)
+for method in [Cash(), Card(), Wallet()]:
+  print(method.pay(25))
+```
+
+الـ loop بتقول `method.pay(25)` ومش عارفة ولا فارق معاها النوع إيه. وكل object بيرد بطريقته. ده الـ **polymorphism**، كلمة يوناني معناها «أشكال كتير».
+
+<Sim name="code" opts={{"programs": [{"name": "3 طرق دفع", "src": "class Cash:\n  function pay(amount):\n    return \"Put \" + text(amount) + \" in the drawer\"\nclass Card:\n  function pay(amount):\n    return \"Ask the bank for \" + text(amount)\nclass Wallet:\n  function pay(amount):\n    return \"Send a code for \" + text(amount)\nfor method in [Cash(), Card(), Wallet()]:\n  print(method.pay(25))"}]}} caption="نفس السطر، و 3 methods مختلفة. والـ object هو اللي بيحدد مين يشتغل." />
+
+## جه بدل إيه
+
+<Sim name="code" opts={{"programs": [{"name": "الطريقة القديمة", "src": "function pay(kind, amount):\n  if kind == \"cash\":\n    return \"Put it in the drawer\"\n  else if kind == \"card\":\n    return \"Ask the bank\"\n  else if kind == \"wallet\":\n    return \"Send a code\"\n  throw \"Unknown: \" + kind\nprint(pay(\"card\", 25))\nprint(pay(\"voucher\", 25))"}]}} caption="كل نوع جديد يعني فرع زيادة، هنا وفي كل مكان تاني بيسأل عن النوع." />
+
+سلسلة واحدة من دي مش مشكلة. المشكلة لما نفس السلسلة تبقى في 5 أماكن: الدفع، والمرتجع، والطباعة، والتقارير. مع الـ objects طريقة الدفع الجديدة **class جديد واحد**، والكاشير محدش قرّبله. والكود القديم اللي متفتحش متكسرش.
+
+## الوعد
+
+الـ object محتاج يعرف يعمل إيه عشان الكاشير يقبله؟ يبقى عنده `pay` بتاخد مبلغ. الوعد ده اسمه **interface**.
+
+- في Java و C# و Go الوعد مكتوب، والـ compiler بيراجعه.
+- في Python وهنا كفاية إن الـ method تبقى موجودة وقت النداء. «لو بيمشي زي البطة وبيكاكي زيها، يبقى بطة». ده اسمه **duck typing**.
+
+والوعد مش بالاسم بس. لو `pay` عند واحد مستنية جنيهات وعند التاني قروش، الاتنين راكبين في البريزة، وواحد فيهم هيولّع في الشقة.
+
+## الـ Inheritance
+
+ساعات الـ class الجديد بيبقى تقريبًا القديم:
+
+<Sim name="code" opts={{"programs": [{"name": "عرض", "src": "class Product:\n  function new(name, price):\n    this.name = name\n    this.price = price\n  function cost():\n    return this.price\n  function label():\n    return this.name + \": \" + text(this.cost())\nclass Offer extends Product:\n  function cost():\n    return this.price / 2\nprint(Product(\"Tea\", 10).label())\nprint(Offer(\"Juice\", 16).label())"}], "heap": true}} caption="الـ Offer خد كل حاجة من Product وبدّل cost." />
+
+الـ `Offer` **extends** الـ `Product`: عنده نفس الـ fields والـ methods، و **override** لواحدة منهم. بص كويس على `label`. هي مكتوبة في `Product`، بس لما بتنادي `this.cost()` بتشتغل بتاعة `Offer`. التدوير دايمًا بيبدأ من class الـ object نفسه، وبعدها يطلع للأب.
+
+ولو الابن عايز يزوّد على كلام أبوه مش يلغيه، بيستخدم `super`:
+
+<Sim name="code" opts={{"programs": [{"name": "Super", "src": "class Product:\n  function new(name):\n    this.name = name\n  function label():\n    return this.name\nclass Imported extends Product:\n  function new(name, country):\n    super.new(name)\n    this.country = country\n  function label():\n    return super.label() + \" from \" + this.country\nprint(Imported(\"Coffee\", \"Yemen\").label())"}], "heap": true}} caption="الابن سايب الأب يعمل حتته، وبعدها يزوّد بتاعته." />
+
+## شجرة العيلة بتشعبط
+
+الوراثة مغرية، وبنبالغ فيها كتير. تبدأ بـ `Product` وبعدها `ImportedProduct` وبعدها `DiscountedProduct`. طب والصنف اللي مستورد *وعليه* خصم؟ هيورث من مين فيهم؟
+
+اسأل سؤال **is-a**: العرض *هو* صنف؟ آه. الطلب *هو* list؟ لأ، الطلب **عنده** list. وحتى لو الإجابة آه، جزء تقدر تبدّله غالبًا أحسن:
+
+<Sim name="code" opts={{"programs": [{"name": "جزء بيتبدّل", "src": "class Order:\n  function new(items, discount):\n    this.sum = items\n    this.discount = discount\n  function total():\n    return this.discount.apply(this.sum)\nclass NoDiscount:\n  function apply(sum):\n    return sum\nclass Percent:\n  function new(p):\n    this.p = p\n  function apply(sum):\n    return sum - sum * this.p / 100\nprint(Order(200, NoDiscount()).total())\nprint(Order(200, Percent(10)).total())"}], "heap": true}} caption="الـ Order مبيورثش من الخصم. هو ماسك واحد." />
+
+نوع خصم جديد مبيغيّرش حاجة في `Order`، وممكن كمان نبدّله والبرنامج شغال. والمثل بيقول: **التركيب قبل الوراثة.**
+
+## القواعد بالظبط
+
+<Rules of="polymorphism" />
+
+## أعمق شوية: الـ method الصح بتتلاقي إزاي؟
+
+الكاشير بيقول `method.pay(50)`. وهو ميعرفش `method` دي إيه. مين بيقرر أنهي `pay` تشتغل؟
+
+كل object شايل سهم للـ class بتاعه، والـ class ماسك **جدول بالـ methods**. المكالمة بتحصل في 3 خطوات والبرنامج شغال:
+
+1. امشي مع سهم الـ object للـ class بتاعه.
+2. دوّر على `pay` في الجدول. مش موجودة؟ روح للـ parent class، وبعدها parent الـ parent.
+3. شغّل أول واحدة لقيتها، والـ object هو الـ `this`.
+
+ده اسمه **dynamic dispatch**. سلسلة الـ `else if` قاعدة تسأل «انت مين؟ انت مين؟». الجدول مبيسألش، بيمشي مع سهم وخلاص، فتكلفته واحدة مع 3 طرق دفع أو 300. و C++ و Java بينسخوا الحاجات الموروثة في جدول كل class وقت الترجمة، فحتى خطوة 2 بتبقى مشوار واحد. وممكن تقابل اسمه **vtable**.
+
+وخطوة 2 بتفسّر الـ overriding كمان. جدول الـ class نفسه بيتسأل الأول، فالـ `pay` بتاعته بتغطّي على الموروثة، زي ما الـ variable الجوّاني بيغطّي على البرّاني.
+
+### لما «ده نوع من ده» تطلع كدبة
+
+في الرياضة كل مربع مستطيل. يبقى نخلي `Square` يورث من `Rectangle`. هيحصل إيه يعني؟
+
+<Sim name="code" opts={{"programs": [{"name": "المربع مستطيل، مش كده؟", "src": "class Rectangle:\n  function new(w, h):\n    this.w = w\n    this.h = h\n  function setWidth(w):\n    this.w = w\n  function area():\n    return this.w * this.h\n\nclass Square extends Rectangle:\n  function setWidth(w):\n    this.w = w\n    this.h = w\n\nfunction widen(shape):\n  shape.setWidth(10)\n  return shape.area()\n\nprint(widen(Rectangle(4, 5)))\nprint(widen(Square(5, 5)))"}]}} caption="widen متوقعة إن العرض بس هو اللي يتغير." />
+
+الـ `widen` مكتوبة للمستطيلات: خلّي العرض 10، والطول فاضل 5، يبقى المساحة 50. المربع قال **100**، لأنه مضطر يغيّر الطول كمان. مفيش حاجة وقعت. النحو سليم، والأنواع راكبة، والنتيجة غلط.
+
+المربع حافظ على *أسامي الـ methods* وكسر *الوعد*. القاعدة دي اسمها **Liskov substitution principle**، على اسم عالمة الكمبيوتر Barbara Liskov: *أي مكان الأب بيشتغل فيه، الابن لازم يشتغل فيه، ومن غير مفاجآت.* فمتسألش «المربع مستطيل؟». اسأل: **«ينفع أستخدمه في كل حتة بستخدم فيها مستطيل؟»**
+
+هنا لأ. والحل النضيف إن الاتنين يقدّموا `area()`، ومحدش فيهم يورث من التاني.
+
+<Note kind="life" title="استخدمتها فين قبل كده">
+
+بتدوس «اطبع» وتختار طابعة أو «احفظ PDF». برنامج الكتابة بيعمل نفس النداء مع الكل. واللي كتب الـ driver بتاع الطابعة التزم بالوعد.
+
+</Note>
+
+<Note kind="trap" title="غلطات بتتكرر">
+
+- **تسأل عن النوع وبعدها تقرر.** `if type(x) == …` في كذا مكان معناها إن فيه method ناقصة.
+- **ابن بيخلف الوعد.** لو `pay` في class معيّن فجأة مبتعملش حاجة، كل اللي معتمد عليها بقى غلط.
+- **وراثة عشان سطرين.** function صغيرة كانت كفاية.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "السطر `method.pay(25)` محتاج يعرف إيه؟", o: ["الـ class بالظبط", "إن الـ object عنده method اسمها pay", "قايمة الأسعار", "الـ class الأب"], a: 1, why: "الـ object نفسه بيحدد أنهي كود يشتغل." },
+  { q: "الـ Offer عملت override لـ cost، والـ label موجودة في Product بس. label هتستخدم أنهي cost مع عرض؟", o: ["بتاعة Product", "بتاعة Offer", "الاتنين", "خطأ"], a: 1, why: "التدوير بيبدأ من الـ class الحقيقي بتاع الـ object." },
+  { q: "عربية وموتور: إيه الصح؟", o: ["العربية هي موتور", "العربية عندها موتور", "الموتور هو عربية", "ولا واحد"], a: 1, why: "ده composition: object ماسك object." }]} />
+
+<Exercise title="الشاي جاهز">
+
+الرسالة ممكن تروح لشاشة، أو لطابعة، أو للاتنين. اكتبها بحيث الكود اللي بيبعت ميعرفش الفرق.
+
+<Fragment slot="solution">
+
+```text
+class Screen:
+  function send(message):
+    print("[screen]", message)
+class Printer:
+  function send(message):
+    print("[paper]", message.upper())
+class Both:
+  function new(a, b):
+    this.a = a
+    this.b = b
+  function send(message):
+    this.a.send(message)
+    this.b.send(message)
+for out in [Screen(), Printer(), Both(Screen(), Printer())]:
+  out.send("Tea is ready")
+```
+
+الـ `Both` ملتزم بنفس الوعد، وبيمرّر الرسالة لاتنين. والـ loop بتعامله زي أي واحد تاني.
+
+</Fragment>
+</Exercise>

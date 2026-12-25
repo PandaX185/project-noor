@@ -1,0 +1,7 @@
+---
+import { t } from '../data/ui';
+import type { Lang } from '../data/curriculum';
+const { title } = Astro.props as { title: string };
+const u = t(Astro.params.lang as Lang);
+---
+<div class="ex"><h3>{u.exercise}: {title}</h3><slot /><details><summary>{u.solution}</summary><slot name="solution" /></details></div>

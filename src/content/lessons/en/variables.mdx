@@ -1,0 +1,168 @@
+---
+summary: "A variable is a name for a value that you want to keep. Learn to create one, change it, and read “total = total + 5” without surprise."
+mission: "One customer paid 10 and the next paid 5. Then the owner asked me how much is in the cash box, and I just stood there blinking. I did the sums and kept nothing. Help me make a cash box that remembers."
+minutes: 35
+needs: ["syntaxes", "memory-circuits"]
+takeaways:
+  - "A variable is a name attached to a value in memory."
+  - "`=` is an order: work out the right side, then store it under the name on the left."
+  - "A new value replaces the old one. Nothing else that used the old value changes by itself."
+  - "Good names save more time than clever code."
+refs:
+  - { title: "Python tutorial: Using Python as a calculator", url: "https://docs.python.org/3/tutorial/introduction.html#using-python-as-a-calculator", note: "Short and practical, with variables from the first minute." }
+  - { title: "MDN: Storing the information you need, variables", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Variables", note: "The same ideas in JavaScript, with exercises." }
+---
+
+## A label on a box
+
+In the last stage you stored numbers at addresses such as 20 and 21. It works, but “what was in 21 again?” is a question nobody enjoys. A **variable** gives that place a name. The name is for you. The machine still uses the address.
+
+```text
+total = 0
+```
+
+Read it from right to left: **take 0, and store it under the name `total`.** If the name is new, it is created. If it exists, its old value is replaced.
+
+## `=` is not “equals”
+
+At school, `total = total + 5` is nonsense, because nothing equals itself plus five. In a program it is perfectly normal, because `=` is not a claim. It is an order with two steps:
+
+1. Work out the **right** side, using the value as it is now.
+2. Put the result under the name on the **left**.
+
+```text
+total = 0
+total = total + 10
+total = total + 5
+print(total)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The cash box", "src": "total = 0\ntotal = total + 10\ntotal = total + 5\nprint(total)"}]}} caption="Watch the box called total. Every line reads the old number and writes a new one." />
+
+This pattern is so common that most languages have a short form: `total += 5`. To ask *whether* two things are equal, languages use a different sign, `==`. You will need it in the lesson on conditions.
+
+## Changing one does not change the other
+
+```text
+price = 10
+bill = price * 3
+price = 12
+print(bill)
+```
+
+What does it show, 30 or 36? It shows **30**. On line 2, the computer read the price, which was 10, multiplied, and stored the *number* 30. It did not store the formula. When the price changes later, `bill` knows nothing about it.
+
+If you have used a spreadsheet, this is the big difference. A cell with a formula updates itself. A variable does not. If you want a new bill, calculate it again.
+
+<Sim name="code" opts={{"programs": [{"name": "An old bill", "src": "price = 10\nbill = price * 3\nprice = 12\nprint(bill)"}]}} caption="The value of bill is fixed at the moment line 2 runs." />
+
+## Swapping two values
+
+You want `a` and `b` to trade places. The obvious attempt fails:
+
+<Sim name="code" opts={{"programs": [{"name": "Broken swap", "src": "a = \"tea\"\nb = \"mint\"\na = b\nb = a\nprint(a, b)"}, {"name": "With a spare", "src": "a = \"tea\"\nb = \"mint\"\nspare = a\na = b\nb = spare\nprint(a, b)"}]}} caption="In the first version “tea” is gone after line 3. The second keeps a copy first." />
+
+Imagine two full cups, one with tea and one with mint. You cannot swap the drinks without a third, empty cup. Many languages offer a shortcut that does this for you, but underneath there is always a spare place.
+
+## Naming things
+
+The computer does not care whether you write `x7` or `teas_sold`. The people who read it do. Compare:
+
+```text
+x = a + b * c - d
+in_box = start + tea_price * teas_sold - change_given
+```
+
+They are the same calculation. Only one of them can be checked by reading.
+
+- Use whole words, and say what the value *is*: `tea_price`, not `tp`.
+- Add the unit if there could be doubt: `delay_seconds`.
+- For yes-or-no values, ask a question: `is_open`, `has_change`.
+- Names cannot contain spaces or start with a digit. Capital letters matter in most languages, so `Total` and `total` are two variables.
+
+## Constants
+
+Some values should never change while the program runs, such as a tax rate. By convention they are written in capitals: `TAX = 0.14`. Many languages also have a word that enforces it (`const`, `final`). It is worth using, because every variable that cannot change is one thing less to worry about.
+
+## The exact rules
+
+<Rules of="variables" />
+
+## Going deeper: the two halves of `=`
+
+One line causes more confusion than any other: `total = total + 5`. In mathematics it is nonsense. In a program it is two actions, always in the same order:
+
+1. **Right side first.** Look up `total` and find 10. Add 5. Now there is a loose value, 15, with no name.
+2. **Then the left side.** Take the name `total` and attach it to 15. The 10 is lost.
+
+During step 1 the name on the left does not matter at all. That is why the same name may stand on both sides.
+
+Inside the PC you have already done exactly this, one wire at a time:
+
+```text
+LOAD  R0, [20]      ; right side: fetch the old value
+SET   R1, 5
+ADD   R0, R1        ; right side: calculate
+STORE R0, [20]      ; left side: put it back
+```
+
+Cell 20 is what we now call `total`. **A variable is a name for a place in memory, and the translator keeps the list of which name belongs to which place.**
+
+### Trace it on paper
+
+When you do not understand a program, draw one column per variable and one row per line. Professionals do it too:
+
+<Sim name="code" opts={{"programs": [{"name": "A table on paper", "src": "total = 10\ntip = total\ntotal = total + 5\nprint(total, tip)"}]}} caption="Fill in the table yourself first, then check." />
+
+| After line | total | tip |
+|---|---|---|
+| 1 | 10 | – |
+| 2 | 10 | 10 |
+| 3 | **15** | 10 |
+
+`tip` stays at 10. Line 2 did not tie the two names together. It worked out the right side, got the value 10, and stored that. What happens to `total` afterwards is none of its business.
+
+### Three questions for every variable
+
+When you read someone else’s code, ask of each name: **Where does it get its first value? Which lines change it? Who reads it?** If you can answer all three, you understand the variable. If a name is changed in twelve places, you have just found the most dangerous part of the program.
+
+<Note kind="life" title="Variables around you">
+
+- The score in a game, the volume of your phone, the number of items in a basket.
+- “Kilometres left” in a car: calculated again and again, stored under one name.
+
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using a name before giving it a value.** There is no box yet, so the program stops.
+- **Writing it backwards.** `10 = price` is an error. The name goes on the left.
+- **Reusing one variable for two meanings.** `x` is the price, then the quantity, and then nobody knows.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "After `x = 4`, `y = x`, `x = 9`, what is y?", o: ["9", "4", "13", "Nothing"], a: 1, why: "y received the number 4. It is not connected to x." },
+  { q: "What does `count = count + 1` do if count is 6?", o: ["It is an error", "It asks whether they are equal", "Makes count 7", "Makes a second count"], a: 2, why: "The right side is worked out first (7), then stored under the same name." },
+  { q: "Which name tells the reader most?", o: ["d", "data2", "delay_seconds", "theThing"], a: 2, why: "It says what it is, and in which unit." }]} />
+
+<Exercise title="close the till">
+
+The box starts the day with 100. Seven teas were sold at 10 each, and 15 was paid out for sugar. Use well-named variables and show how much is in the box.
+
+<Fragment slot="solution">
+
+```text
+start = 100
+tea_price = 10
+teas_sold = 7
+change_given = 15
+in_box = start + tea_price * teas_sold - change_given
+print("In the box:", in_box)
+```
+
+100 + 70 − 15 = 155. Tomorrow, when the price changes, you will edit exactly one line.
+
+</Fragment>
+</Exercise>

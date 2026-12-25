@@ -1,0 +1,39 @@
+---
+import Base from '../../layouts/Base.astro';
+import { t, href } from '../../data/ui';
+import type { Lang } from '../../data/curriculum';
+export const getStaticPaths = () => [{ params: { lang: 'en' } }, { params: { lang: 'ar' } }];
+const lang = Astro.params.lang as Lang;
+const u = t(lang);
+---
+<Base lang={lang} title={u.searchTitle} path="search/" current="search">
+  <div class="wrap" id="s" data-js={href('pagefind/pagefind.js')} data-none={u.searchNone} data-dev={u.searchDev} data-results={u.results}>
+    <header class="pagehead"><h1>{u.searchTitle}</h1></header>
+    <input id="q" type="search" aria-label={u.searchTitle} placeholder={u.searchPlaceholder} autocomplete="off" />
+    <p id="n" class="sum" aria-live="polite"></p><div id="r"></div>
+  </div>
+</Base>
+<script>
+  const s = document.getElementById('s')!, q = document.getElementById('q') as HTMLInputElement;
+  const n = document.getElementById('n')!, r = document.getElementById('r')!;
+  let pf: any, turn = 0;
+  async function run() {
+    const mine = ++turn, term = q.value.trim();
+    if (!term) { n.textContent = ''; r.replaceChildren(); return; }
+    try { pf ??= await import(/* @vite-ignore */ s.dataset.js!); } catch { n.textContent = s.dataset.dev!; return; }
+    const found = await pf.debouncedSearch(term, {}, 150);
+    if (!found || mine !== turn) return;
+    const items = await Promise.all(found.results.slice(0, 20).map((x: any) => x.data()));
+    if (mine !== turn) return;
+    n.textContent = found.results.length ? `${found.results.length} ${s.dataset.results}` : s.dataset.none!;
+    r.replaceChildren(...items.map((d: any) => {
+      const e = document.createElement('div'); e.className = 'result';
+      const a = document.createElement('a'); a.href = d.url; a.textContent = d.meta.title;
+      const p = document.createElement('p'); p.innerHTML = d.excerpt; // escaped by Pagefind; only <mark> remains
+      e.append(a, p); return e;
+    }));
+    history.replaceState(null, '', `?q=${encodeURIComponent(term)}`);
+  }
+  q.addEventListener('input', run);
+  q.value = new URLSearchParams(location.search).get('q') ?? ''; q.focus(); run();
+</script>

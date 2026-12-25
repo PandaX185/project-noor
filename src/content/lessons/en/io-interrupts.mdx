@@ -1,0 +1,165 @@
+---
+summary: "A processor alone in a box is useless. See how keys, networks and screens get its attention without making it wait."
+mission: "You pressed a key up there. I felt the desk shake! But down here nothing happened, because the processor is deep in its sums and only ever looks at the next instruction. Let us fit a keyboard, and a bell that can interrupt it politely."
+minutes: 33
+needs: ["cpu-cycle"]
+takeaways:
+  - "To the CPU, a device usually looks like a few special memory addresses."
+  - "Polling asks again and again. An interrupt lets the device speak first."
+  - "On an interrupt, the CPU saves its place, runs a handler and returns as if nothing happened."
+  - "DMA moves large amounts of data without the CPU copying every byte."
+refs:
+  - { title: "OSTEP: I/O Devices", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/file-devices.pdf", note: "A short, clear chapter on polling, interrupts, DMA and drivers." }
+  - { title: "OSDev Wiki: Interrupts", url: "https://wiki.osdev.org/Interrupts", note: "What it takes to handle interrupts on a real PC. For the brave." }
+---
+
+## How does a CPU talk to a keyboard?
+
+The CPU knows how to do three things: calculate, load and store. It has no “read the keyboard” instruction. So how do devices fit in?
+
+The usual answer is delightfully simple: **pretend the device is memory**. Certain addresses are not connected to RAM but to the device’s own registers. This is **memory-mapped I/O**. A simple device offers:
+
+- a **status** register: “I have something for you”, “I am busy”
+- a **data** register: the byte itself
+- a **command** register: “start”, “stop”
+
+Loading from the data address gets the last key pressed. Storing to a screen’s address lights a pixel. No new instructions are needed.
+
+## Are we there yet?
+
+The simplest way to wait for a key is to keep asking:
+
+```text
+wait: LOAD R0, [status]
+      JZ   R0, wait
+      LOAD R1, [data]
+```
+
+This is **polling**, like a child in the back seat asking “are we there yet?”. For a person typing five keys a second, a 3 GHz processor would ask hundreds of millions of times between two presses, and do nothing else.
+
+You could ask less often, but then you respond late. Polling makes you choose between wasting time and being slow.
+
+## Let the device ring the bell
+
+You do not open the front door every minute to check for visitors. You have a **bell**. In a computer the bell is an **interrupt**: an electrical signal from the device that says “I need attention”.
+
+After each instruction, the CPU checks whether an interrupt is waiting. If there is none, it carries on. If there is one:
+
+1. It **saves its place**: the program counter and key state.
+2. It looks up the address of the right **handler** in a table prepared by the operating system.
+3. It runs the handler, which reads the key and stores it somewhere.
+4. It **restores** its place and continues. The interrupted program never knows.
+
+<Sim name="interrupt" caption="Press Play and then press a key a few times in each mode. Compare the share of time spent on useful work." />
+
+The magic lies in the last step. If everything is restored exactly, the program cannot tell that it was paused. This is the foundation for the operating system: **if you can interrupt a program and resume it later, you can run many programs on one processor.**
+
+<Note title="The most important interrupt has no visitor">
+A hardware **timer** interrupts the CPU at regular intervals, often hundreds of times a second. Each time, the operating system gets control and may decide that another program should run. Without it, one program with an endless loop could freeze the whole machine. The operating systems stage begins here.
+</Note>
+
+## Three kinds of interruption
+
+| Kind | Cause | Example |
+|---|---|---|
+| **Interrupt** | a device, at any moment | key pressed, packet arrived |
+| **Exception** | the current instruction went wrong | dividing by zero, forbidden address |
+| **System call** | the program asks on purpose | “please open this file” |
+
+All three use the same mechanism: stop, save, jump to a prepared handler. When you see “segmentation fault”, an exception was raised and the operating system’s handler decided to end your program.
+
+## Moving a mountain of data
+
+Interrupts solve *when*. There is still *how much*. If the CPU copied a 4 MB photo from the SSD itself, 8 bytes at a time, that would be over 500,000 loads and as many stores.
+
+**DMA**, direct memory access, hands over the job. The CPU says: “copy this much from there to this place in RAM, and ring when you are done.” Then it returns to its own work.
+
+<Sim name="flow" opts={{"h": 300, "w": 130, "nodes": [["cpu", 85, 55, "CPU"], ["dev", 395, 55, "SSD"], ["ram", 240, 240, "RAM"]], "links": ["cpu>dev", "dev>ram", "cpu>ram"], "steps": [{"on": ["cpu", "dev"], "go": "cpu>dev", "t": "The CPU writes a short order into the SSD’s registers: which blocks, how many, and where in RAM they should go."}, {"on": ["cpu"], "t": "The CPU goes back to other work. It does not wait."}, {"on": ["dev", "ram"], "go": "dev>ram", "t": "The SSD copies the data straight into RAM. Not a single byte passes through the CPU’s registers."}, {"on": ["dev", "cpu"], "go": "dev>cpu", "t": "One interrupt: “finished”. The CPU was disturbed once, for the whole transfer."}, {"on": ["cpu", "ram"], "go": "ram>cpu", "t": "Now the CPU can use the data from RAM like any other."}]}} caption="Reading a file with DMA." />
+
+Disks, network cards, graphics cards and sound cards all work like this.
+
+## The whole trip of one key
+
+Press **A** on a USB keyboard:
+
+1. The keyboard’s own small chip notices a closed switch and gives it a number. It waits a few milliseconds first, because metal contacts bounce.
+2. The computer’s USB controller regularly asks the keyboard for news, and collects it. USB devices do not interrupt on their own, so there is polling here, but dedicated hardware does it.
+3. The controller puts the report in memory by DMA and interrupts the CPU.
+4. The **driver**, the piece of the operating system that knows this kind of device, turns the number into “key A pressed”.
+5. The operating system passes the event to the window in focus.
+6. The application adds an A to its text and draws it, and the screen shows it at its next refresh.
+
+All of that usually takes a few tens of milliseconds, and most of it is waiting for the next scan or screen refresh.
+
+## Going deeper: one interrupt in slow motion
+
+You press K while the processor is in the middle of a long sum. Here is every step, and who does it:
+
+| # | Who | What happens |
+|---|---|---|
+| 1 | keyboard controller | puts the key code in its own register and raises the interrupt wire |
+| 2 | processor | finishes the current instruction. It never stops halfway |
+| 3 | processor | switches to the kernel and saves the PC and the flags in memory |
+| 4 | processor | takes the number of the interrupt, looks in the table and jumps to the handler |
+| 5 | handler | saves the registers it is about to use |
+| 6 | handler | reads the key code from the controller, puts it in a buffer in RAM and tells the controller “I have it” |
+| 7 | handler | restores the registers |
+| 8 | processor | performs one special instruction, *return from interrupt*, which brings back the PC and the flags together |
+
+The hardware does the part that must not be interrupted, which is steps 2 to 4 and 8. Software does the rest. If the handler forgets step 7, the sum goes on with a wrong number in a register, as you saw in the guided part. Such a bug strikes once a week, in a different place each time, and is terrible to find.
+
+### Why handlers must be short
+
+While a handler runs, other interrupts usually wait. So handlers do only what cannot wait: rescue the data and leave a note. The slow work, such as deciding which window receives the K, happens later, when the processor is free. Linux calls these the *top half* and the *bottom half*.
+
+### When the bell rings too often
+
+A fast network card can receive **a million packets a second**. Say one interrupt costs 2 microseconds, with all its saving and restoring:
+
+```text
+1,000,000  ×  2 µs  =  2 seconds of work, every second
+```
+
+That is impossible. The processor would do nothing but answer the bell, and still fall behind. So the driver changes its behaviour. After the first interrupt it switches the bell **off** and asks: “what else do you have?”, until nothing is left. Then it switches the bell on again. That is polling, the method we laughed at in the beginning. **With rare events interrupts win, and with a flood polling wins.** Good systems switch between the two.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking polling is always bad.** When data arrives nonstop, as on a very fast network card, constant interrupts cost more than asking. Good drivers switch between the two.
+- **Doing a lot of work inside a handler.** Other interrupts may have to wait. Do the minimum, and finish later.
+- **Confusing the driver with the device.** The driver is software that knows how to speak to the hardware.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "What is the main advantage of interrupts over polling for a keyboard?", o: ["The keyboard becomes faster", "The CPU does useful work until something actually happens", "They need no operating system", "Keys are never lost"], a: 1, why: "Key presses are rare on the processor’s time scale, so constant checking is almost entirely waste." },
+  { q: "Why must the CPU save its state before running a handler?", o: ["To save power", "So the interrupted program can continue as if nothing happened", "Because the handler runs on another core", "To keep a history for debugging"], a: 1, why: "The handler uses the same registers. Without saving, it would destroy the program’s values." },
+  { q: "With DMA, when is the CPU involved in a large transfer?", o: ["For every byte", "At the start and at the end", "Never", "Only if there is an error"], a: 1, why: "It gives the order and is told when the work is finished." }
+]} />
+
+<Exercise title="when interrupts are too many">
+
+A network card receives 1,000,000 packets per second and interrupts for each one. Handling an interrupt costs 2 microseconds. What is the problem, and how would you fix it?
+
+<Fragment slot="solution">
+
+1,000,000 × 2 µs = 2 seconds of work for each second of real time. One core cannot keep up. It would do nothing but answer the bell, a situation called a **receive livelock** or interrupt storm.
+
+Solutions: collect many packets for each interrupt (*interrupt coalescing*), or, after the first interrupt, turn interrupts off and **poll** until the queue is empty. Linux network drivers do both.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="interrupt or poll?">
+
+Choose a method for each and explain: (a) a smoke sensor that triggers about once a year, (b) a sensor read exactly 1,000 times per second by a program with no other job.
+
+<Fragment slot="solution">
+
+**(a)** Interrupt. Checking all year for one event is wasteful, and a battery-powered device can sleep until the signal comes.
+
+**(b)** Polling on a fixed schedule is reasonable. The timing is known in advance and there is no other work to disturb. In practice, a timer interrupt would set the rhythm, so the processor can sleep between readings.
+
+</Fragment>
+</Exercise>

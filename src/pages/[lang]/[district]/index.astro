@@ -1,0 +1,17 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Robot from '../../../components/Robot.astro';
+import LessonList from '../../../components/LessonList.astro';
+import { t } from '../../../data/ui';
+import { districts, type Lang } from '../../../data/curriculum';
+export const getStaticPaths = () => ['en', 'ar'].flatMap((lang) => districts.map((d) => ({ params: { lang, district: d.id }, props: { d } })));
+const lang = Astro.params.lang as Lang;
+const { d } = Astro.props;
+const u = t(lang);
+---
+<Base lang={lang} title={d.title[lang]} description={d.about[lang]} path={`${d.id}/`} district={d.id}>
+  <div class="wrap">
+    <header class="pagehead withbot"><div><p class="crumb">{u.district} {d.n}: {d.place[lang]}</p><h1>{d.title[lang]}</h1><p>{d.about[lang]}</p><p class="crumb">{u.builds}: {d.builds[lang]}</p></div><Robot story={d.id} mood="happy" label={u.name} /></header>
+    <LessonList lang={lang} district={d} />
+  </div>
+</Base>

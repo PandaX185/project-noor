@@ -1,0 +1,154 @@
+---
+summary: "Computers spend much of their time waiting. Learn how a program can do something useful in the meantime, what async and await mean, and what goes wrong when two things happen at once."
+mission: "I took an order for tea and stared at the kettle for three minutes. Behind the first customer stood five more, all staring at me. Nothing is wrong with the kettle. Teach me to take the next order while the water heats up."
+minutes: 37
+needs: ["functions", "errors"]
+takeaways:
+  - "Waiting and working are different. While something is waiting, the processor is free."
+  - "Concurrency means juggling several tasks. Parallelism means several hands at once."
+  - "`await` pauses this one function, and lets the others go on."
+  - "When two tasks change the same thing, the order matters, and that causes race conditions."
+refs:
+  - { title: "MDN: Introducing asynchronous JavaScript", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Async_JS/Introducing", note: "Callbacks, promises and async/await, explained from the beginning." }
+  - { title: "Python: Coroutines and tasks", url: "https://docs.python.org/3/library/asyncio-task.html", note: "The same idea in Python, with gather for waiting on several things." }
+---
+
+## Watching the kettle
+
+You put the kettle on. Do you stand in front of it until it boils? Of course not. You set out the glasses, wash a plate, and return when it whistles.
+
+A program without this idea stands in front of the kettle. For the processor, waiting is enormously long. Reading something from the internet takes perhaps 50 milliseconds. In that time it could have carried out more than a hundred million instructions.
+
+<Sim name="waits" opts={{"jobs":[["tea",1,3],["coffee",1,4],["juice",2,0]]}} caption="Dark means hands busy, light means just waiting. Try all three plans." />
+
+- **One at a time**: 11 minutes. Most of that is staring.
+- **Start all, then wait**: 6 minutes, with **the same single worker**.
+- **Two workers**: also 6 minutes, but this needs a second person.
+
+## Two words that are often mixed up
+
+- **Concurrency**: several tasks are under way, and one worker switches between them. One cook, three pots.
+- **Parallelism**: several tasks are being carried out in the same instant. Three cooks. In a computer: several cores.
+
+If the time goes into *waiting* (network, drives, people), concurrency helps. If it goes into *calculating*, only more hands help. Juggling does not make anyone calculate faster.
+
+## How it is written
+
+Three generations, one idea.
+
+**Callbacks**: “call this function when you are done.”
+
+```js
+heatWater(() => { makeTea(); });
+```
+
+It is simple, until one follows another, and another, and the code wanders off to the right of the screen.
+
+**Promises**: the function immediately returns a ticket for a later result. It is either still open, fulfilled or failed.
+
+**async and await**: the same promises, written like ordinary code:
+
+```js
+async function serve() {
+  const water = await heatWater();   // pause here, let others work
+  return makeTea(water);
+}
+```
+
+`await` means: *“I cannot go on without this. Wake me when it is there.”* Only **this function** pauses. The program does not. And if waiting fails, the error arrives here, where `try` and `catch` can deal with it as usual.
+
+To start several things at once and then wait for all of them:
+
+```js
+const [tea, coffee] = await Promise.all([makeTea(), makeCoffee()]);
+```
+
+A frequent beginner’s mistake is to write `await` twice in a row where the two have nothing to do with each other. That brings back the queue at the kettle.
+
+## Who organises all this?
+
+An **event loop**. It is a simple list of things that are ready, and a loop that takes the first, runs it and comes back for the next. You can build one yourself:
+
+<Sim name="code" opts={{"programs": [{"name": "A tiny event loop", "src": "tasks = []\nfunction later(job):\n  tasks.add(job)\nfunction order(name):\n  print(\"Order:\", name)\n  later(() -> print(\"Ready:\", name))\norder(\"tea\")\norder(\"juice\")\nprint(\"Next customer\")\nwhile length(tasks) > 0:\n  job = tasks.pop(0)\n  job()"}], "heap": true}} caption="Both orders are taken first. The finished ones come later, from the list." />
+
+One thing follows from this. If a single job calculates for ten seconds, *nothing* else runs in that time. The page freezes. That is what happens whenever a website stops responding to clicks.
+
+## When two reach for the same thing
+
+<Sim name="code" opts={{"programs": [{"name": "The last juice", "src": "stock = 1\nmona_sees = stock\nkarim_sees = stock\nif mona_sees > 0:\n  stock = mona_sees - 1\n  print(\"Mona gets the last juice\")\nif karim_sees > 0:\n  stock = karim_sees - 1\n  print(\"Karim gets the last juice\")\nprint(\"Left:\", stock)"}]}} caption="Both looked before either of them took it. One juice, two happy customers." />
+
+Each step is right on its own. The mistake lies in the **order**: look, look, take, take. This is a **race condition**. It is nasty because it goes well 999 times, and because it disappears as soon as you look for it.
+
+The cure is to make “look and take” one single step that nobody can interrupt. With threads, you use a **lock**, like the key to a toilet in a café: whoever has it is alone inside. The operating systems stage has two lessons on this, including what happens when two people each hold the key the other needs.
+
+## The exact rules
+
+<Rules of="async" />
+
+## Going deeper: the event loop, turn by turn
+
+One worker, many tasks. Who decides what comes next? A very simple loop with a queue:
+
+```text
+repeat forever:
+  take the first task out of the queue
+  run it until it ends or reaches an await
+  when something that was awaited is ready, put its task back in the queue
+```
+
+Let us follow two orders. Tea takes 3 minutes to boil, juice 1 minute to squeeze in the machine:
+
+| Minute | Queue | What the worker does | Waiting |
+|---|---|---|---|
+| 0 | tea, juice | takes tea, switches on the kettle, reaches `await` | – |
+| 0 | juice | takes juice, starts the machine, reaches `await` | tea |
+| 0 | *empty* | nothing to do | tea, juice |
+| 1 | juice | the machine is ready, serves the juice | tea |
+| 3 | tea | the kettle whistles, serves the tea | – |
+
+Look at the word **until** in the loop. The worker is never torn away from a task. A task gives way only at an `await`. So if somebody writes a calculation of five seconds without one, everything stands still for five seconds: clicks, timers, all other customers. This is called **blocking the event loop**, and it is the reason why a web page sometimes freezes.
+
+### Losing a sale, step by step
+
+One worker, no true parallelism, and it can still go wrong. The stock is 10, and two sales each do this:
+
+```text
+n = await readStock()
+await writeStock(n - 1)
+```
+
+| Step | Sale A | Sale B | Stock |
+|---|---|---|---|
+| 1 | reads 10, waits | | 10 |
+| 2 | | reads 10, waits | 10 |
+| 3 | writes 9 | | 9 |
+| 4 | | writes 9 | **9** |
+
+Two items were sold, and one was counted. This is the **lost update**. Each line is correct. The gap *between* the lines is the problem, because the world went on while A was waiting.
+
+Cures, from simple to strong: have **one place** do the whole step without a pause in between (`decreaseStock(1)`). Or let the second sale wait until the first is completely finished, with a **lock**. Or write only if the value is still the one you read, and otherwise start again. You will meet all three again in the operating system and in the database, because it is the same problem everywhere.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting await.** Then you hold the ticket, not the tea. In JavaScript you see `[object Promise]`.
+- **Using it everywhere.** A sum of two numbers does not need to be async.
+- **Trusting the order.** What started first need not finish first.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "A program waits for three independent servers, two seconds each. How long with everything started together?", o: ["6 seconds", "About 2 seconds", "3 seconds", "0 seconds"], a: 1, why: "The waiting overlaps." },
+  { q: "What does await pause?", o: ["The whole computer", "Only this function", "All programs", "Nothing"], a: 1, why: "The event loop runs other things in the meantime." },
+  { q: "One cook, three pots at the same time. What is that?", o: ["Parallelism", "Concurrency", "A race condition", "A callback"], a: 1, why: "One worker switches between several tasks." }]} />
+
+<Exercise title="the breakfast plan">
+
+Eggs: 1 minute of work, 6 of waiting. Bread: 1 minute of work, 2 of waiting. Salad: 4 minutes of work. How long does it take one after another? And what is the best plan for one person?
+
+<Fragment slot="solution">
+
+One after another: 7 + 3 + 4 = 14 minutes. Better: start the eggs (minute 1) and the bread (minute 2), and then make the salad until minute 6. The bread was ready at 4, and the eggs are ready at 7. So it takes **7 minutes**, and only the last one is spent waiting.
+
+</Fragment>
+</Exercise>

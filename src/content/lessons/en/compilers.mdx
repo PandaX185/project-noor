@@ -1,0 +1,125 @@
+---
+summary: "The processor understands only numbers. Who translates your words? Follow a line of code through every stage, and see why programming languages feel so different."
+mission: "At the start of this story we met the translators from the outside. Now I want to open one. I have been inside a PC, so how bad can it be? Let us follow one line of Sahl from the first letter down to the electricity."
+minutes: 35
+needs: ["translators", "recursion", "assembly"]
+takeaways:
+  - "A compiler translates everything beforehand. An interpreter reads and acts while the program runs."
+  - "The steps are: characters, tokens, a tree, checks, and finally instructions."
+  - "The tree is where the order of calculation is settled."
+  - "Many languages mix both: bytecode first, and machine code for the busy parts."
+refs:
+  - { title: "Crafting Interpreters", url: "https://craftinginterpreters.com", note: "A free book in which you build two complete languages. Friendly and thorough." }
+  - { title: "Compiler Explorer", url: "https://godbolt.org", note: "Type code on the left and see the machine code on the right, line by line." }
+---
+
+## A gap to bridge
+
+Inside the PC, the processor learnt orders like `LOAD`, `ADD` and `JUMP`. In the kiosk, you have been writing `total = price * 3`. The processor has not learnt anything new in the meantime. So something must stand in between.
+
+You met the two candidates when the tourist came to the kiosk: the **interpreter**, who translates sentence by sentence, and the **compiler**, who translates the whole book first. Back then we looked at them from the outside. Inside, they are surprisingly alike. Both must first *understand* your text, and they go through the same first three steps to do it. Only then do their ways part.
+
+## Follow a line
+
+<Sim name="compile" opts={{"src":"2 + 3 * x"}} caption="Go through the four stages. Then type something of your own, such as (2 + 3) * x." />
+
+### 1. Into pieces
+
+The file is just a row of characters: `2`, space, `+`… The **lexer** groups them into **tokens**, as you group letters into words without thinking about it. Spaces and comments disappear here.
+
+<Sim name="code" opts={{"programs": [{"name": "A small lexer", "src": "function split(text):\n  tokens = []\n  digits = \"\"\n  for c in text:\n    if c in \"0123456789\":\n      digits = digits + c\n    else:\n      if digits != \"\":\n        tokens.add(digits)\n      digits = \"\"\n      if c != \" \":\n        tokens.add(c)\n  if digits != \"\":\n    tokens.add(digits)\n  return tokens\nprint(split(\"12 + 3*45\"))"}]}} caption="12 and 45 stay together. Every sign stands alone." />
+
+### 2. Into a tree
+
+A list of tokens does not say what belongs together. The **parser** applies the grammar and builds a **tree**. In `2 + 3 * 5`, the multiplication sits *deeper*, and so it is done first. That is what “precedence” really means. If the pieces do not fit the grammar, you get a **syntax error**.
+
+Walking over such a tree is a job for recursion:
+
+<Sim name="code" opts={{"programs": [{"name": "Calculating a tree", "src": "function calc(node):\n  if type(node) == \"number\":\n    return node\n  a = calc(node.left)\n  b = calc(node.right)\n  if node.op == \"+\":\n    return a + b\n  return a * b\ntree = {op: \"+\", left: 2, right: {op: \"*\", left: 3, right: 5}}\nprint(calc(tree))"}], "heap": true}} caption="Each node asks its two children first. This is already a tiny interpreter." />
+
+### 3. Checks
+
+Does this variable exist? Can you multiply text by a list? In languages with **static types**, such as Java, Rust or TypeScript, this is where most mistakes are found, before the program has ever run. Languages with **dynamic types**, such as Python, check it only when the line is executed.
+
+### 4. Into instructions
+
+<Sim name="code" opts={{"programs": [{"name": "Producing orders", "src": "function emit(node, code):\n  if type(node) == \"number\":\n    code.add(\"PUSH \" + text(node))\n  else:\n    emit(node.left, code)\n    emit(node.right, code)\n    code.add(node.op)\n  return code\ntree = {op: \"MUL\", left: {op: \"ADD\", left: 2, right: 3}, right: 4}\nfor line in emit(tree, []):\n  print(line)"}]}} caption="First the left side, then the right side, then the operation. A tree becomes a flat list." />
+
+The result here is for a machine with a stack: put numbers on top, take two off, put the answer back. For a real processor, there is one more step, in which values are assigned to registers.
+
+### 5. Faster, please
+
+Before that comes the **optimizer**. It replaces `60 * 60` with `3600`, removes lines whose result nobody uses, and pulls calculations out of loops when they give the same answer every time. The program must do the same as before, only quicker.
+
+## Mixed forms
+
+Between the two extremes there is a whole landscape:
+
+| | How it runs | Examples |
+|---|---|---|
+| Compiled in advance | straight to machine code | C, Rust, Go |
+| Bytecode and a virtual machine | compiled to simple orders for an imaginary processor | Python, Java |
+| JIT, *just in time* | starts at once, and compiles the busy parts while running | JavaScript, Java |
+
+So the question “is Python interpreted?” has an honest answer: it is first compiled to bytecode, and that is then interpreted. **Compiled or interpreted describes the tool, not the language.**
+
+What does that mean for you? Machine code is fast, but made for one type of processor. Bytecode runs anywhere the virtual machine exists. And a JIT needs a little while to warm up.
+
+## Closing the circle
+
+You type `print(total)`. It becomes tokens, a tree, instructions. The instructions are numbers, and the numbers lie in memory. The control unit fetches them. Gates open and close, and transistors switch. There is nothing left between your sentence and the electricity that you have not seen.
+
+## Going deeper: grammar becomes code
+
+How does the parser know that `*` belongs deeper than `+`? Nobody tells it “multiply first”. It is hidden in the grammar. Here is the grammar for our small sums, in the same notation that is used for real languages:
+
+```text
+sum      =  product { "+" product }
+product  =  number  { "*" number }
+```
+
+Read it aloud: *a sum is a product, followed by any number of “plus another product”. A product is a number, followed by any number of “times another number”.* The braces mean “as often as you like, or not at all”.
+
+So a sum is made **of products**. It cannot start adding before the whole product is finished. That is precedence, in two lines.
+
+And now the nice part. You can write it down as a program, almost word for word. Each rule becomes a function, and each pair of braces becomes a `while`:
+
+<Sim name="code" opts={{"programs": [{"name": "A parser in two functions", "src": "tokens = [2, \"+\", 3, \"*\", 5]\npos = [0]\nfunction peek():\n  if pos[0] < length(tokens):\n    return tokens[pos[0]]\n  return \"end\"\nfunction next():\n  t = peek()\n  pos[0] = pos[0] + 1\n  return t\n\nfunction product():\n  value = next()\n  while peek() == \"*\":\n    next()\n    value = value * next()\n  return value\n\nfunction sum():\n  value = product()\n  while peek() == \"+\":\n    next()\n    value = value + product()\n  return value\n\nprint(sum())"}]}} caption="Step through it. sum calls product, and product takes 3 * 5 completely before sum gets to add." />
+
+This technique is called **recursive descent**, and it is not a toy. Several large, real-world compilers read their languages in this way, with one function per rule. Add a third rule, “a number or a sum in brackets”, and it can do brackets as well. Then the functions call each other in a circle, and that is where the *recursive* comes from.
+
+The complete grammar of Sahl stands on the [rule book page](../../language/). It has about twenty such rules, and you can now read all of them.
+
+### What the optimizer may do, and what it may not
+
+Look at one line on its way through: `seconds = hours * 60 * 60`.
+
+- `60 * 60` never changes, so it can become `3600` while translating. This is **constant folding**.
+- But in which order is it written? `hours * 60 * 60` means `(hours * 60) * 60`. The compiler may only regroup it if the result is **exactly** the same. For whole numbers it is. For fractions it is not always, because floats round at every step.
+
+That is the iron rule: **an optimization must not change what the program does, not even in the last digit.** So if you write `hours * (60 * 60)` or give it a name, `SECONDS_PER_HOUR = 3600`, you help both the machine and the reader.
+
+<Note kind="trap" title="Common mistakes">
+
+- **“Compiled languages are always faster.”** Usually, for pure calculation. A bad algorithm in C still loses against a good one in Python, as the next stage will show.
+- **“The compiler finds my mistakes.”** It finds those against the grammar and the types. That you added instead of subtracting is something only a test will tell you.
+- **Trying to outsmart the optimizer.** Write clearly. It knows more tricks than you do.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which stage finds a missing bracket?", o: ["Lexer", "Parser", "Optimizer", "Processor"], a: 1, why: "The pieces are fine, but they do not form a valid tree." },
+  { q: "In the tree for 2 + 3 * 5, where is the *?", o: ["At the top", "Below the +", "Beside the +", "Nowhere"], a: 1, why: "What is deeper is calculated first." },
+  { q: "What is bytecode?", o: ["Machine code for an Intel processor", "Simple orders for a virtual machine", "The source text", "A file format for pictures"], a: 1, why: "An imaginary processor carries it out, so it runs on any real one." }]} />
+
+<Exercise title="be the compiler">
+
+Write the instructions for `(4 - 1) * 2`, using `PUSH`, `ADD`, `SUB` and `MUL`. What is on the stack after each step?
+
+<Fragment slot="solution">
+
+`PUSH 4` → 4. `PUSH 1` → 4, 1. `SUB` → 3. `PUSH 2` → 3, 2. `MUL` → **6**. The brackets are gone. They did their work when the tree was built: the subtraction lies deeper, so it came first. You can check it in the simulation above.
+
+</Fragment>
+</Exercise>

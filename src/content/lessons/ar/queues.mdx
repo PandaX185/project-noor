@@ -1,0 +1,203 @@
+---
+summary: "الـ queue هي أعدل قاعدة: اللي جه الأول يتخدم الأول. هتشوف إزاي تبني واحدة سريعة، وإزاي سير بيلف على نفسه بيوفّر مكان، وليه الـ queue هي طريقة الكمبيوتر في المشي جوّه متاهة."
+mission: "الطرود بتتكوّم عند سير التحميل، والزبون اللي جه الأول زعلان. محتاج سير أول طرد يدخل هو أول طرد يخرج، والإضافة والأخذ فيه سريعين. ساعدني أبنيه."
+minutes: 34
+needs: ["stacks"]
+takeaways:
+  - "الـ queue بتمشي بقاعدة FIFO: أول داخل أول خارج. بتضيف من ورا (enqueue) وبتاخد من قدّام (dequeue)."
+  - "الـ list اللي بتشيل من الأول بتدفع O(n) تزحزح. الـ linked list اللي ليها tail أو الـ circular buffer بيخلّوا الطرفين O(1)."
+  - "الـ deque بتسمح بالإضافة والحذف من الطرفين، فبتشتغل كـ stack وكـ queue."
+  - "الـ queues بتنظّم الشغل بعدل. وكمان بتخلّيك تستكشف مستوى مستوى (breadth-first search)."
+refs:
+  - { title: "Python docs: collections.deque", url: "https://docs.python.org/3/library/collections.html#collections.deque", note: "الـ queue والـ deque السريعين القياسيين، بنفس العمليات اللي هنا." }
+  - { title: "Wikipedia: Circular buffer", url: "https://en.wikipedia.org/wiki/Circular_buffer", note: "queue حجمها ثابت بتعيد استخدام مكانها، ومعاها رسومات." }
+---
+
+## القاعدة
+
+في المخبز، أول واحد وصل هو أول واحد بيتخدم. ده **FIFO**: *first in, first out*. عكس الـ stack اللي آخر واحد دخل فيها هو أول واحد يخرج.
+
+الـ **queue** ليها حركتين أساسيتين:
+
+- **enqueue** بتضيف عنصر في **الآخر**،
+- **dequeue** بتاخد العنصر من **الأول**.
+
+جرّب سير التحميل. ضيف كام صندوق وبعدين خدهم. بيطلعوا بنفس ترتيب دخولهم.
+
+<Sim name="crates" opts={{"kind": "queue"}} caption="الصندوق اللي في الأول هو الأقدم. لاحظ إن الإضافة من طرف والأخذ من الطرف التاني." />
+
+بالـ list تقدر تكتبها، لكن فيه مصيدة مستخبية في السطر الجاي:
+
+```text
+queue = ["Ana", "Omar"]
+queue.add("Sara")
+print(queue.pop(0))
+print(queue)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تلاتة في طابور", "src": "queue = [\"Ana\", \"Omar\"]\nqueue.add(\"Sara\")\nprint(queue.pop(0))\nprint(queue)"}]}} caption="`pop(0)` بتاخد الأول. وAna كانت أول واحدة في الطابور، فهي أول واحدة بتمشي." />
+
+### التكلفة المستخبية
+
+اتعلمت في درس الـ arrays إن حذف أول عنصر في array بيخلّي كل الباقي يتزحزح مكان عشان يسد الفراغ. يعني `pop(0)` على list بتكلّف **O(n)**. طابور فيه مليون واحد هيحرّك مليون عنصر كل مرة حد بيتخدم. فيه طريقتين نضيفين تتجنبها، تحت.
+
+## طريقتين لبناء queue سريعة
+
+### 1. Linked list فيها tail
+
+الـ linked list بتضيف وبتشيل من الـ head في O(1). ولو كمان فاكر **آخر** node (الـ tail)، تقدر تضيف من ورا في O(1) برضه. الـ dequeue بتشيل الـ head، والـ enqueue بتوصّل بعد الـ tail. ومفيش عنصر بيتحرك.
+
+### 2. الـ circular buffer
+
+خد array حجمها ثابت، 4 خانات مثلًا، ورقمين: الأول فين (**head**) وعدد العناصر كام (**count**). الـ dequeue بتحرّك `head` خانة لقدّام بس. والـ enqueue بتكتب في `head + count`. ولما الـ index يعدّي آخر الـ array بيرجع **يلف** لخانة 0 بالـ `%`. السير دايرة من الخانات، والعناصر بتجري ورا بعض فيها.
+
+```text
+class Ring:
+  function new(size):
+    this.slots = []
+    for i in range(0, size):
+      this.slots.add(nothing)
+    this.head = 0
+    this.count = 0
+  function enqueue(item):
+    if this.count == length(this.slots):
+      throw "the belt is full"
+    at = (this.head + this.count) % length(this.slots)
+    this.slots[at] = item
+    this.count = this.count + 1
+  function dequeue():
+    if this.count == 0:
+      throw "the belt is empty"
+    item = this.slots[this.head]
+    this.head = (this.head + 1) % length(this.slots)
+    this.count = this.count - 1
+    return item
+belt = Ring(3)
+belt.enqueue("A")
+belt.enqueue("B")
+belt.enqueue("C")
+print(belt.dequeue())
+belt.enqueue("D")
+print(belt.dequeue())
+print(belt.dequeue())
+print(belt.dequeue())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "سير فيه 3 خانات", "src": "class Ring:\n  function new(size):\n    this.slots = []\n    for i in range(0, size):\n      this.slots.add(nothing)\n    this.head = 0\n    this.count = 0\n  function enqueue(item):\n    if this.count == length(this.slots):\n      throw \"the belt is full\"\n    at = (this.head + this.count) % length(this.slots)\n    this.slots[at] = item\n    this.count = this.count + 1\n  function dequeue():\n    if this.count == 0:\n      throw \"the belt is empty\"\n    item = this.slots[this.head]\n    this.head = (this.head + 1) % length(this.slots)\n    this.count = this.count - 1\n    return item\nbelt = Ring(3)\nbelt.enqueue(\"A\")\nbelt.enqueue(\"B\")\nbelt.enqueue(\"C\")\nprint(belt.dequeue())\nbelt.enqueue(\"D\")\nprint(belt.dequeue())\nprint(belt.dequeue())\nprint(belt.dequeue())"}]}} caption="بعد ما A يمشي، خانة 0 بتفضى تاني، فبيتكتب فيها D. السير فيه 3 خانات بس وشال 4 صناديق." />
+
+مفيش عنصر بيتحرك ومفيش ذاكرة بتتحجز بعد البداية. أنظمة التشغيل وكروت الشبكة وبرامج الصوت بتستخدم الـ circular buffers للسبب ده بالظبط.
+
+لو حد حاول يضيف على سير مليان، إنت اللي بتقرر: ترمي error، أو تستنى، أو ترمي الأقدم. وكل واحدة اختيار حقيقي في أنظمة حقيقية.
+
+## الـ queue ذات الطرفين
+
+الـ **deque** (انطقها "ديك") بتسمح بالإضافة والأخذ من **الطرفين**. تقدر تتصرف كـ stack (طرف واحد بس) أو كـ queue (ضيف من طرف وخد من الطرف التاني). جرّب السير وهو بمدخلين:
+
+<Sim name="crates" opts={{"kind": "deque", "start": ["pens", "tape", "soap"]}} caption="أربع زراير، أربع حركات، كل واحدة O(1) في الـ deque الكويسة. طابور فيه VIP بيدخلوا من قدّام هو deque." />
+
+## الـ queues مستخبية فين
+
+- **طابور الطباعة وقايمة التحميل**: بترتيب ما الناس طلبوا.
+- **الـ schedulers**: نظام التشغيل بيحتفظ بـ queue من البرامج المستنية المعالج (هتشوفها في قصة الـ OS).
+- **الـ message queues** بين الخدمات: خدمة بتحط شغل وخدمة تانية بتاخده لما تبقى جاهزة. والـ queue بتمتص الزحمة.
+- **ألعاب العدل**، زي دي: مرّر البطاطس 3 مرات ومين ماسكها يطلع.
+
+```text
+players = ["Ana", "Omar", "Sara", "Ali"]
+passes = 3
+while length(players) > 1:
+  for i in range(0, passes):
+    players.add(players.pop(0))
+  out = players.pop(0)
+  print(out, "is out")
+print(players[0], "wins")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "لعبة البطاطس الساخنة", "src": "players = [\"Ana\", \"Omar\", \"Sara\", \"Ali\"]\npasses = 3\nwhile length(players) > 1:\n  for i in range(0, passes):\n    players.add(players.pop(0))\n  out = players.pop(0)\n  print(out, \"is out\")\nprint(players[0], \"wins\")"}]}} caption="كل تمريرة بتاخد أول واحد وتحطه في الآخر (`pop(0)` وبعدها `add`). ده queue بتلف." />
+
+### Breadth-first: استكشاف في دواير
+
+دي استخدام مشهور. ابدأ من مكان، وبعدين زور كل الأماكن اللي بعيدة خطوة، وبعدين كل اللي بعيدة خطوتين، وهكذا. والـ queue بتعمل كده من غير مجهود: الأماكن اللي اتلاقت الأول بتتزار الأول. حط البداية في الـ queue. وكرر: خد المكان اللي قدّام وحط جيرانه في الآخر.
+
+```text
+tree = {A: ["B", "C"], B: ["D"], C: ["E", "F"], D: [], E: [], F: []}
+queue = ["A"]
+seen = ""
+while length(queue) > 0:
+  node = queue.pop(0)
+  seen = seen + node + " "
+  for child in tree[node]:
+    queue.add(child)
+print(seen)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مستوى مستوى", "src": "tree = {A: [\"B\", \"C\"], B: [\"D\"], C: [\"E\", \"F\"], D: [], E: [], F: []}\nqueue = [\"A\"]\nseen = \"\"\nwhile length(queue) > 0:\n  node = queue.pop(0)\n  seen = seen + node + \" \"\n  for child in tree[node]:\n    queue.add(child)\nprint(seen)"}]}} caption="A، وبعدين B وC (خطوة)، وبعدين D وE وF (خطوتين). الترتيب هو بالظبط “حسب المسافة”." />
+
+ده **breadth-first search**، وهتقابله تاني في دروس الـ graphs. استبدل الـ queue بـ stack وهتاخد **depth-first search**، اللي بتنزل أعمق ما تقدر قبل ما ترجع. الفرق الوحيد بين الخوارزميتين المشهورتين دول هو الـ container.
+
+## ندخل أعمق: الطرفين مع بعض، ولما السير يتملي
+
+### الـ deque شغّالة: الـ palindromes
+
+الكلمة **palindrome** لو بتتقرا زي بعض من الطرفين. والـ deque معمولة لده: خد واحد من الأول وواحد من الآخر وقارن.
+
+```text
+letters = ["r", "a", "c", "e", "c", "a", "r"]
+same = true
+while length(letters) > 1:
+  front = letters.pop(0)
+  back = letters.pop()
+  if front != back:
+    same = false
+print(same)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "\"racecar\"", "src": "letters = [\"r\", \"a\", \"c\", \"e\", \"c\", \"a\", \"r\"]\nsame = true\nwhile length(letters) > 1:\n  front = letters.pop(0)\n  back = letters.pop()\n  if front != back:\n    same = false\nprint(same)"}]}} caption="الأول والآخر بيتقارنوا أزواج وبنتحرك لجوّه. الحرف اللي في النص ملوش شريك، فبينهي اللوب." />
+
+### الـ queues المحدودة والـ back-pressure
+
+إيه لو المنتجين أسرع من المستهلكين؟ الـ queue غير المحدودة بتكبر لحد ما الذاكرة تخلص. الأنظمة الحريصة بتستخدم **bounded queue**. ولما تتملي، المنتج لازم يستنى أو يترفض. الضغط الراجع ده اسمه **back-pressure**، وهو السبب إن موقع مزدحم بيقولك "جرّب تاني بعدين" بدل ما ينهار.
+
+### الـ priority queues
+
+أحيانًا أول واحد يتخدم أول غلط. الإسعاف أهم من التاكسي. الـ **priority queue** دايمًا بتطلّع العنصر الأهم، مش الأقدم. مينفعش تبقى سير بسيط، والطريقة الذكية لبنائها هي الـ **heap**، وليه درس لوحده بعدين.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **استخدام `pop(0)` على list كبيرة.** شكلها O(1) وهي في السر بتكلّف O(n).
+- **لخبطة الطرفين.** enqueue من الآخر، dequeue من الأول. ارسمها مرة واحتفظ بالصورة.
+- **تنسى إن الـ buffer بيلف.** من غير `%` الـ index بيطلع بره الـ array.
+- **تسيب الـ queue تكبر من غير حد.** قرر إيه اللي يحصل لما تتملي.
+
+</Note>
+
+<Note kind="life" title="الـ queues حواليك">
+
+- طابور المخبز، والعربيات عند بوابة الرسوم، والأغاني اللي في الدور في تطبيق الموسيقى.
+- مطبخ مطعم: الأوردرات بتتطبخ بترتيب وصولها.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الزباين A وB وC دخلوا طابور وبعدين واحد اتخدم. مين؟", o: ["C", "B", "A", "ولا حد"], a: 2, why: "A دخل الأول فيتخدم الأول." },
+  { q: "ليه `pop(0)` على list طويلة بطيئة؟", o: ["بتمسح الليستة", "كل العناصر التانية لازم تتزحزح خانة", "بترتّب الليستة", "بتنسخ الليستة مرتين"], a: 1, why: "حذف أول خانة في array بيحرّك كل الباقي." },
+  { q: "الـ `%` بتعمل إيه في الـ circular buffer؟", o: ["بتضرب الـ index", "بترجّع الـ index لأول الـ array", "بتمسح أقدم عنصر", "بتعدّ العناصر"], a: 1, why: "`index % size` دايمًا بين 0 وsize − 1." },
+  { q: "أنهي structure بتسمح بالإضافة والحذف من الطرفين؟", o: ["Stack", "Queue", "Deque", "Array of arrays"], a: 2, why: "الـ deque ذات طرفين." }]} />
+
+<Exercise title="شباك التذاكر">
+
+الزباين بياخدوا تذكرة ويستنوا. اكتب كود يبدأ بـ queue هي `["Ana", "Omar", "Sara"]`، ويخدم اتنين (اطبع أسمائهم) ويطبع مين لسه مستني.
+<Fragment slot="solution">
+
+```text
+waiting = ["Ana", "Omar", "Sara"]
+for i in range(0, 2):
+  print("Now serving", waiting.pop(0))
+print("Waiting:", waiting)
+```
+
+Ana وOmar اتخدموا بنفس ترتيب وصولهم، وSara هي اللي فضلت. على طابور طويل استبدل الـ list بـ structure بتعمل dequeue في `O(1)`، زي الـ circular buffer أو linked list فيها tail.
+
+</Fragment>
+</Exercise>

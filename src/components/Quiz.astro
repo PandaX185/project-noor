@@ -1,0 +1,29 @@
+---
+import { t } from '../data/ui';
+import type { Lang } from '../data/curriculum';
+interface Props { items: { q: string; o: string[]; a: number; why: string }[] }
+const { items } = Astro.props;
+const u = t(Astro.params.lang as Lang);
+---
+<div data-pagefind-ignore>
+{items.map((i) => (
+  <fieldset class="quiz" data-a={i.a} data-right={u.right} data-wrong={u.wrong}>
+    <legend>{i.q}</legend>
+    {i.o.map((o) => <button type="button" dir="auto">{o}</button>)}
+    <output hidden><b></b> {i.why}</output>
+  </fieldset>
+))}
+</div>
+<script>
+  document.querySelectorAll<HTMLElement>('.quiz').forEach((q) => {
+    const bs = [...q.querySelectorAll('button')], out = q.querySelector('output')!;
+    bs.forEach((b, i) => b.addEventListener('click', () => {
+      const ok = i === Number(q.dataset.a);
+      b.className = ok ? 'yes' : 'no';
+      window.dispatchEvent(new CustomEvent('nour:feel', { detail: { mood: ok ? 'happy' : 'oops' } }));
+      out.querySelector('b')!.textContent = ok ? q.dataset.right! : q.dataset.wrong!;
+      out.hidden = false;
+      if (ok) bs.forEach((x) => { x.disabled = true; });
+    }));
+  });
+</script>

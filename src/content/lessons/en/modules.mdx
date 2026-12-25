@@ -1,0 +1,175 @@
+---
+summary: "One file of 4,000 lines helps nobody. Learn to split a program into modules, to decide what each one shows, and to use other people’s code sensibly."
+mission: "Our program has become one endless file. To change the ticket, I scroll past the prices, the stock and the accounts, and by then I have forgotten what I wanted. Let us sort everything into a toolbox with drawers."
+minutes: 32
+needs: ["functions", "objects"]
+takeaways:
+  - "A module is a file with one topic. It shows a few names and keeps the rest to itself."
+  - "Things that change together belong together, and modules should know little about each other."
+  - "Dependencies should run one way, never in a circle."
+  - "A library is code by someone else. It saves work, and you become responsible for having chosen it."
+refs:
+  - { title: "Python tutorial: Modules", url: "https://docs.python.org/3/tutorial/modules.html", note: "How files become modules and folders become packages." }
+  - { title: "Semantic Versioning", url: "https://semver.org", note: "The short, official rules behind numbers such as 2.4.1." }
+---
+
+## A kitchen with drawers
+
+In a good kitchen, the knives are in one drawer and the spices in another. You find what you need without emptying the whole room. In a bad one, there is a single huge box, and everything is in there somewhere.
+
+A **module** is a drawer: usually one file, with everything about **one topic**.
+
+```text
+kiosk/
+  main        starts everything
+  prices      what does it cost?
+  stock       how much is left?
+  receipt     what does the ticket look like?
+```
+
+## Showing and hiding
+
+In most languages a module is used like this:
+
+```python
+# prices.py
+_list = {"tea": 10, "juice": 15}
+
+def price_of(item):
+    return _list[item]
+
+# main.py
+import prices
+print(prices.price_of("tea"))
+```
+
+`main` knows only `price_of`. Whether the prices are in a dictionary, a file or on the internet is a private matter of the module. What it shows is its **interface** (often called an *API*), and the rest is its inside. The underscore in Python means “please do not touch”. Other languages use words such as `export` or `public`.
+
+Our small language has no `import`, but the idea can be built from what you already know, a closure:
+
+<Sim name="code" opts={{"programs": [{"name": "A module by hand", "src": "function make_prices():\n  list = {tea: 10, juice: 15}\n  function get(item):\n    return list[item]\n  function raise_all(by):\n    for item in list:\n      list[item] = list[item] + by\n  return {get: get, raise_all: raise_all}\nprices = make_prices()\nprices.raise_all(2)\nprint(prices.get(\"tea\"))"}], "heap": true}} caption="Nobody outside can reach list. They can only use get and raise_all." />
+
+Names also stop colliding. `prices.get` and `stock.get` can live side by side, because each belongs to its own module. This is called a **namespace**.
+
+## Where to cut?
+
+Two words help you decide:
+
+- **Cohesion**: how well do the things inside belong together? You want a lot of it. “prices” is good. “utils” is the drawer with old batteries and a single key.
+- **Coupling**: how much does one module need to know about another? You want little.
+
+A simple test: *“If the ticket has to look different tomorrow, how many files do I open?”* The best answer is one.
+
+<Sim name="code" opts={{"programs": [{"name": "Two modules at work", "src": "function prices_module():\n  function of(item):\n    return {tea: 10, juice: 15}[item]\n  return {of: of}\nfunction discount_module():\n  function apply(sum):\n    if sum >= 50:\n      return sum - 5\n    return sum\n  return {apply: apply}\nprices = prices_module()\ndiscount = discount_module()\nsum = prices.of(\"tea\") * 5\nprint(discount.apply(sum))"}], "heap": true}} caption="The prices know nothing about discounts, and the discounts know nothing about tea." />
+
+## One drawer for any content: generics
+
+Some code does not care what it works on. A shelf is a shelf, whether it holds tea or glasses. Writing `ShelfOfTea` and `ShelfOfGlasses` would be silly.
+
+<Sim name="code" opts={{"programs": [{"name": "One function, two kinds", "src": "function first_match(items, test):\n  for item in items:\n    if test(item):\n      return item\n  return nothing\nprint(first_match([4, 12, 30], n -> n > 10))\nprint(first_match([\"tea\", \"juice\"], w -> length(w) > 3))"}]}} caption="It finds a number, and then a word. The function never asks what the items are." />
+
+In our language, and in Python, this works by itself, because nobody checks the types beforehand. In languages with static types, you have to say it, and that is what **generics** are for:
+
+```ts
+function firstMatch<T>(items: T[], test: (x: T) => boolean): T | null {
+  for (const item of items) if (test(item)) return item;
+  return null;
+}
+```
+
+`T` is a **type parameter**, a placeholder that is filled in at the call. Give it a list of numbers and `T` is number. The promise is: *whatever goes in, the same kind comes out*. So the compiler can stop you if you put a word on a shelf for numbers, and you still write the code only once.
+
+You will meet it as `List<Order>` or `Map<String, Price>`. Read the angle brackets as “of”: a list **of** orders. Sometimes the placeholder has a condition, such as “any type that can be compared”. That is an interface and a generic working together.
+
+## Which way do the arrows point?
+
+Draw an arrow from each module to the ones it needs.
+
+<Sim name="flow" opts={{"h":230,"w":480,"nodes":[["m",240,35,"main"],["r",90,115,"receipt"],["s",390,115,"stock"],["p",240,195,"prices"]],"links":["m>r","m>s","r>p","s>p"],"steps":[{"on":["m"],"t":["main needs others. Nobody needs main.","الـ main محتاج غيره. ومحدش محتاج main."]},{"on":["m","r"],"go":"m>r","t":["main asks receipt for a ticket.","الـ main بيطلب تذكرة من receipt."]},{"on":["r","p"],"go":"r>p","t":["receipt asks prices what things cost.","الـ receipt بيسأل prices عن الأسعار."]},{"on":["p"],"t":["prices needs nobody. You can test it alone and use it anywhere.","الـ prices مش محتاج حد. تقدر تختبره لوحده وتستخدمه في أي حتة."]}]}} caption="Follow one request from the top to the bottom." />
+
+All the arrows lead downwards. If `prices` suddenly needed `receipt` as well, you would have a **circle**: neither can be understood, tested or loaded without the other. The cure is usually to move the shared part into a third module that both use.
+
+## Other people’s drawers
+
+You do not have to write everything. A **library** (or *package*) is a set of modules made by others: dates, pictures, encryption. A **package manager** such as pip, npm or cargo fetches it, together with everything *it* needs.
+
+Versions look like `2.4.1`:
+
+- **2**, major: something old no longer works the same way. Read before updating.
+- **4**, minor: something new, and the old still works.
+- **1**, patch: only mistakes were repaired.
+
+That is a promise by the authors, not a law of nature. A **lock file** records the exact versions, so that everyone on the team has the same.
+
+Before you add a library, ask: is it maintained? Do many people use it? Would ten lines of my own do? Every library runs with all the rights of your program. For encryption, the answer is always: take the well-known library and never write your own.
+
+## The exact rules
+
+<Rules of="modules" />
+
+## Going deeper: what really happens at `import`?
+
+`import prices` looks like a note to the reader. It is an order, and it does real work. In Python and JavaScript this is what happens:
+
+1. **Find the file.** The name is looked up along a list of places: this folder, the installed libraries, the language’s own modules.
+2. **Loaded already?** The system keeps a list. If `prices` is on it, step 3 is skipped.
+3. **Run it, once, from top to bottom.** The functions come into being, and constants get their values. Any `print` at the outer level prints now.
+4. **Connect.** The importing file gets a name for the finished drawer.
+
+Two things follow. A module that is imported from ten files runs **only once**, and everyone shares the same drawer, including any variable in it. And code at the outer level runs at import, whether you wanted it or not. Modules should therefore only *define* things. The orders belong in `main`.
+
+### The circle
+
+Now `prices` imports `receipt`, and `receipt` imports `prices`. Follow the steps:
+
+```text
+main     imports prices
+prices   starts running, line 1: import receipt
+receipt  starts running, line 1: import prices   → already on the list, but half finished!
+receipt  uses prices.tea                         → does not exist yet: error
+```
+
+The message says that `tea` does not exist, and you are looking at a file in which it plainly does. Confusing, until you know the order of events.
+
+Three ways out, best first:
+
+1. **Move what both need into a third module.** Usually a clear idea was hiding there without a name.
+2. **Pass it as an argument.** `receipt` does not need to know `prices` if it is given the price.
+3. Import only inside the function, at the last moment. It works, and it hides the problem rather than solving it.
+
+### Version numbers are a promise
+
+With other people’s drawers the version matters. Many projects use three numbers, for example **2.4.1**:
+
+| Number | Rises when | May I update? |
+|---|---|---|
+| **2** major | something old no longer works | read the notes first |
+| **4** minor | something new was added | yes, normally |
+| **1** patch | a mistake was repaired | yes |
+
+It is a promise made by people, not a law of nature. So your project also keeps a **lock file**, which writes down exactly which version was used. Then the program is the same on your computer, on your colleague’s and in a year’s time.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Splitting too early.** Two hundred clear lines can happily stay in one file.
+- **Splitting by kind instead of topic.** “All functions here, all classes there” means that every change touches every file.
+- **Showing everything.** Whatever is visible will be used by someone, and then you can no longer change it.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What should a module show to the outside?", o: ["Everything", "Only what others need", "Nothing", "Its variables"], a: 1, why: "The less is visible, the more can be changed later." },
+  { q: "A library goes from 1.9.2 to 2.0.0. What does that tell you?", o: ["Only repairs", "Something old may have stopped working", "It is faster", "Nothing"], a: 1, why: "The first number stands for changes that break things." },
+  { q: "prices needs receipt, and receipt needs prices. What is this?", o: ["Good cohesion", "A circular dependency", "A namespace", "A library"], a: 1, why: "Move what they share into a third module." }]} />
+
+<Exercise title="sort the drawers">
+
+Six functions: `price_of`, `print_ticket`, `take_from_stock`, `raise_price`, `ticket_header`, `is_sold_out`. Put them into modules, and decide which ones should be hidden.
+
+<Fragment slot="solution">
+
+**prices**: `price_of`, `raise_price`. **stock**: `take_from_stock`, `is_sold_out`. **receipt**: `print_ticket`, `ticket_header`. The header is only used while printing a ticket, so it stays hidden inside `receipt`. All the others are asked for from outside.
+
+</Fragment>
+</Exercise>

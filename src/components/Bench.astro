@@ -1,0 +1,46 @@
+---
+import Computer from './Computer.astro';
+import Robot from './Robot.astro';
+import Shop from './Shop.astro';
+import Warehouse from './Warehouse.astro';
+import { getCollection } from 'astro:content';
+import { districts, allLessons, type Lang } from '../data/curriculum';
+import { parts } from '../data/build';
+import { t, href } from '../data/ui';
+const { lang } = Astro.props as { lang: Lang };
+const u = t(lang), written = new Set((await getCollection('lessons')).map((e) => e.id));
+---
+<div class="status"><span class="hint" id="hint" aria-live="polite">{u.hint}</span><span class="count"><b data-count>0</b> / {allLessons.length} {u.lit}</span></div>
+<div id="bench">
+  <div class="btabs" role="group" aria-label={u.parts}>{districts.slice(0, 3).map((d, i) => <button type="button" data-tab={d.id} data-d={d.id} aria-pressed={i === 0 ? 'true' : 'false'}>{d.n}. {d.title[lang]}: <span>{d.place[lang]}</span></button>)}</div>
+  {districts.slice(0, 3).map((d, i) => <div class="bench" data-d={d.id} data-stage={d.id} hidden={i > 0}>
+    {i === 0 ? <Computer lang={lang} /> : i === 1 ? <Shop lang={lang} /> : <Warehouse lang={lang} />}
+    <ol class="tray" aria-label={u.parts}>
+      {d.lessons.map((l) => <li>{written.has(`${lang}/${l.slug}`) ? <a href={href(`${lang}/${d.id}/${l.slug}/`)} data-for={l.slug}><i data-slug={l.slug}></i><b>{parts[l.slug].name[lang]}</b><span>{l.title[lang]}</span></a> : <span class="soon"><i></i><b>{parts[l.slug].name[lang]}</b><span>{l.title[lang]}</span></span>}</li>)}
+    </ol>
+  </div>)}
+</div>
+<section class="stages">
+  <h2>{u.stagesTitle}</h2>
+  <ol>{districts.map((d, i) => <li data-d={d.id}><Robot story={d.id} mood={i % 2 ? 'happy' : 'idle'} /><div><h3><a href={href(`${lang}/${d.id}/`)}>{d.n}. {d.place[lang]}</a></h3><p class="topic">{d.title[lang]}</p><p>{d.about[lang]}</p><small>{d.lessons.length} {u.lessons}{d.n > 2 && ` · ${u.soon}`}</small></div></li>)}</ol>
+</section>
+<script>
+  import { done } from '../sims/progress';
+  const hint = document.getElementById('hint')!, idle = hint.textContent;
+  const parts = [...document.querySelectorAll<SVGAElement>('#bench a.part')], rows = [...document.querySelectorAll<HTMLElement>('#bench [data-for]')];
+  const hot = (slug: string | undefined, on: boolean) => {
+    const p = parts.find((x) => x.dataset.slug === slug), r = rows.find((x) => x.dataset.for === slug);
+    p?.classList.toggle('hot', on); r?.classList.toggle('hot', on); hint.textContent = on ? r?.querySelector('b')?.textContent ?? idle : idle;
+  };
+  for (const [list, key] of [[parts, 'slug'], [rows, 'for']] as const) for (const e of list) {
+    e.addEventListener('pointerenter', () => hot(e.dataset[key], true)); e.addEventListener('pointerleave', () => hot(e.dataset[key], false));
+    e.addEventListener('focus', () => hot(e.dataset[key], true)); e.addEventListener('blur', () => hot(e.dataset[key], false));
+  }
+  const d = done(), next = parts.find((p) => !d.includes(p.dataset.slug!)); next?.classList.add('next');
+  // Open the stage the learner is in: the one they visited last, or the one with the next missing part.
+  const tabs = [...document.querySelectorAll<HTMLElement>('[data-tab]')], stages = [...document.querySelectorAll<HTMLElement>('[data-stage]')];
+  const open = (id: string) => { tabs.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.tab === id))); stages.forEach((x) => { x.hidden = x.dataset.stage !== id; }); };
+  tabs.forEach((x) => x.addEventListener('click', () => open(x.dataset.tab!)));
+  const last = localStorage.getItem('nour:last')?.split('/') ?? [], at = last[1] && !d.includes(last[1]) ? last[0] : next?.closest<HTMLElement>('[data-stage]')?.dataset.stage;
+  if (at && stages.some((x) => x.dataset.stage === at)) open(at);
+</script>

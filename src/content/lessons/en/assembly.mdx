@@ -1,0 +1,210 @@
+---
+summary: "The words are for you, the numbers are for the machine. Learn how one becomes the other, then write your own programs on a small CPU."
+mission: "The control unit follows orders now, but only as numbers: 8198, 5123, 16640. I wrote one program that way and got a headache, and I do not even have a head like yours. Let us make a card that matches each number to words we can read, and then write a real program."
+minutes: 40
+needs: ["cpu-cycle"]
+takeaways:
+  - "A machine instruction is a bit pattern divided into fields: an operation and its operands."
+  - "Assembly is a readable form of machine code, usually one line for one instruction."
+  - "The ISA is the contract between software and processors, which is why an ARM program does not run directly on x86."
+  - "Every if, loop and function becomes loads, arithmetic and jumps."
+refs:
+  - { title: "Compiler Explorer", url: "https://godbolt.org", note: "Type code in a high-level language and see the assembly beside it, line by line. Endlessly useful." }
+  - { title: "CPUlator", url: "https://cpulator.01xz.net", note: "Write and step through real ARM, RISC-V and MIPS assembly in the browser." }
+  - { title: "RISC-V specifications", url: "https://riscv.org/specifications/ratified/", note: "A real, modern and open instruction set. Its base is small enough to read." }
+---
+
+## Two names for the same thing
+
+In the last lesson you read `ADD R0, R1`. The processor never saw those letters. Memory held a number, and the letters were a label for your benefit.
+
+The number is **machine code**. The label is **assembly language**. An **assembler** is the program that translates the words into the numbers, and it is a simple translation: usually one line in, one instruction out.
+
+## Inside an instruction
+
+Our teaching CPU uses 16 bits per instruction, divided into **fields**:
+
+```text
+ 0100    00     01     00000000
+  op     dest   src     number
+ ADD     R0     R1     (not used)
+```
+
+- The **opcode** says which operation. Four bits allow 16 of them.
+- **dest** and **src** choose registers. Two bits each, because there are four registers.
+- The **number** holds a constant or an address.
+
+Now you can see why the limits of a processor are what they are. We have four registers because the field has two bits. A constant cannot exceed 255 because its field has eight. **Every bit in the format is a budget decision**, and designers argue about them for years.
+
+## The instruction set
+
+| Instruction | Meaning |
+|---|---|
+| `SET R0, 5` | put a constant in a register |
+| `LOAD R0, [20]` | copy from memory into a register |
+| `STORE R0, [20]` | copy from a register into memory |
+| `ADD R0, R1` and `SUB R0, R1` | calculate, and keep the result in the first register |
+| `JMP name` | always jump |
+| `JZ R0, name` and `JNZ R0, name` | jump if zero, or if not zero |
+| `OUT R0` | send the value to the output |
+| `HALT` | stop |
+
+Two extras are for people. A **label** such as `loop:` gives an address a name, so you need not count lines. Text after `;` is a **comment**. Neither exists in the final numbers.
+
+## Patterns you will use forever
+
+### Repeating
+
+Multiplication does not exist on this CPU, but it is only repeated addition. For 4 × 6, add 4 to a total, six times:
+
+```text
+      SET R0, 0        ; total
+      SET R1, 4        ; what to add
+      SET R2, 6        ; how many times are left
+      SET R3, 1        ; the constant one
+again: ADD R0, R1
+      SUB R2, R3
+      JNZ R2, again
+      OUT R0
+      HALT
+```
+
+### Choosing
+
+`if (R0 == R1) print 1, otherwise print 0` becomes a subtraction and a jump:
+
+```text
+      SUB R0, R1       ; zero only if they were equal
+      JZ  R0, same
+      SET R2, 0        ; the “otherwise” part
+      JMP done
+same: SET R2, 1        ; the “if” part
+done: OUT R2
+      HALT
+```
+
+Notice the `JMP done`. Without it, the CPU would finish the first part and walk straight into the second. **There are no walls between blocks here, only addresses.**
+
+## Your turn
+
+<Sim name="cpu" opts={{"edit": true, "ms": 260, "programs": [{"name": "Multiply 4 × 6", "src": "      SET R0, 0      ; total\n      SET R1, 4      ; what to add\n      SET R2, 6      ; times left\n      SET R3, 1      ; the constant one\nagain: ADD R0, R1\n      SUB R2, R3\n      JNZ R2, again\n      OUT R0\n      HALT"}, {"name": "Compare", "src": "      LOAD R0, [20]\n      LOAD R1, [21]\n      SUB R0, R1\n      JZ R0, same\n      SET R2, 0\n      JMP done\nsame: SET R2, 1\ndone: OUT R2\n      HALT\n[20] = 9\n[21] = 9"}, {"name": "Fibonacci", "src": "      SET R0, 0\n      SET R1, 1\n      SET R3, 10     ; how many\nnext: OUT R0\n      STORE R1, [30] ; remember R1\n      ADD R1, R0     ; the new number\n      LOAD R0, [30]  ; old R1 becomes R0\n      STORE R3, [31]\n      SET R2, 1\n      SUB R3, R2\n      JNZ R3, next\n      HALT"}]}} caption="Edit the program and press Assemble. Lines like [20] = 9 put a starting value in memory. Mistakes are reported with their line number." />
+
+Try changing 4 × 6 to 7 × 8. Then try 20 × 20. The answer is wrong, and after the lesson on numbers you know exactly why: these registers hold eight bits.
+
+## The ISA: a contract
+
+The full list of instructions, registers and rules that a processor promises to support is its **instruction set architecture**, or ISA. It is a contract with two sides:
+
+- Software may rely on everything in it.
+- Hardware may be built **in any way at all**, as long as the results match.
+
+That is why a program from years ago runs on this year’s processor, though the inside has been redesigned many times.
+
+| ISA | Where you meet it |
+|---|---|
+| **x86-64** | most Windows laptops, desktops and servers |
+| **ARM** | nearly all phones, recent Macs, many servers |
+| **RISC-V** | an open standard, growing in small devices and research |
+
+An app compiled for one means nothing to another. It is not only a different vocabulary, it is a different bit format. When a Mac with an ARM chip runs an old Intel app, a translator is rewriting the instructions.
+
+### Simple or rich?
+
+There are two broad styles. **RISC** designs (ARM, RISC-V) use many simple instructions, mostly of the same length, and only loads and stores touch memory. **CISC** designs (x86) have richer instructions of varying length, and some combine memory access with arithmetic.
+
+The old rivalry has faded. Modern x86 chips translate their instructions internally into simple steps, and ARM has gained some elaborate ones. What remains of the difference is mostly that x86 is harder to decode.
+
+## Do people still write this?
+
+Rarely by hand. Compilers do it, and usually better than we would. Assembly is still written for the first instructions at boot, for switching between programs inside an operating system, and for a few very hot loops in video and cryptography.
+
+*Reading* it is the skill that lasts. It shows you what a compiler really did with your code, why something is slow, and what a crash report or a piece of malware is doing.
+
+## The exact rules: which assembly is this?
+
+There is no single assembly language. **Each kind of processor has its own.** The one in this story is called **Nour-16**, and you will not find it in a shop. It was made for this page, for three reasons: its whole rule book fits on one screen, you can watch every step, and every idea in it exists in the real ones.
+
+- **Registers:** four, `R0` to `R3`. Each holds 8 bits, so a number from 0 to 255. If a result goes past 255, it starts again from 0.
+- **An instruction** is 16 bits long, which is where the 16 in the name comes from.
+- **Memory:** 32 cells, `[0]` to `[31]`. The program and its data share them, and the program starts at cell 0.
+- **One instruction per line.** Capital and small letters mean the same.
+- **The first operand is the target.** `ADD R0, R1` changes R0. The one exception is `STORE`, which writes into the memory cell.
+- **A constant** in `SET` is a whole number from 0 to 255.
+- **A name with a colon,** such as `loop:`, marks a place in the program that jumps can use.
+- **A line such as `[20] = 6`** puts a value into memory before the program starts. It is not an instruction.
+- **From `;` to the end of the line** is a comment.
+
+## Going deeper: the same job on real processors
+
+Add 5 to a number in memory. That is `total = total + 5` in almost any programming language:
+
+```text
+Nour-16              ARM (64-bit)         RISC-V
+LOAD  R0, [20]       ldr w0, [x1]         lw   t0, 0(a0)
+SET   R1, 5          add w0, w0, #5       addi t0, t0, 5
+ADD   R0, R1         str w0, [x1]         sw   t0, 0(a0)
+STORE R0, [20]
+```
+
+You can already read the ARM column: load register, add, store register. There are two differences. `add` names three registers or values, so the target may differ from the inputs, and `#5` is a constant placed directly inside the addition. That saves our extra `SET`.
+
+On x86, the same job is **one** instruction:
+
+```text
+add dword ptr [rdi], 5
+```
+
+It looks like less work, but the memory must still be read, the addition done and the result written back. Inside, the chip splits it into exactly those steps. **The number of instructions tells you little about the time.** What takes time is the trip to memory, and all four versions make it twice.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting that ADD changes its first operand.** The old value is gone. Save it first if you still need it.
+- **Falling through.** Forgetting a `JMP` or a `HALT` lets the CPU continue into whatever comes next.
+- **Forgetting HALT at the end.** The next cells hold data, and they will be executed as instructions.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "An ISA uses 5 bits to choose a register. How many registers can it name?", o: ["5", "10", "25", "32"], a: 3, why: "2⁵ = 32. RISC-V and 64-bit ARM really do use 5-bit fields." },
+  { q: "What is a label such as loop: turned into?", o: ["An instruction", "An address", "A comment stored in memory", "A register"], a: 1, why: "The assembler replaces the name with the address of the line it marks." },
+  { q: "Why can’t an x86 program run directly on an ARM phone?", o: ["Phones have less memory", "The bit patterns mean different things to each processor", "ARM is slower", "Phones have no operating system"], a: 1, why: "They follow different contracts, so the same bits would be decoded as something else, or as nothing valid." }
+]} />
+
+<Exercise title="sum of 1 to N">
+
+Write a program that prints 1 + 2 + 3 + … + 10. Test it in the simulator.
+
+<Fragment slot="solution">
+
+Count downwards, so the loop can end with a test for zero:
+
+```text
+      SET R0, 0        ; total
+      SET R1, 10       ; current number
+      SET R2, 1
+loop: ADD R0, R1
+      SUB R1, R2
+      JNZ R1, loop
+      OUT R0
+      HALT
+```
+
+It prints 55. Counting up would work too, but it needs an extra subtraction to compare with 10. Counting down to zero is an old trick for exactly this reason.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="decode the engineer’s note">
+
+The job mentions the number 8198. Operations are numbered from 0 in this order: HALT, SET, LOAD, STORE, ADD, SUB, JMP, JZ, JNZ, OUT. What does 8198 mean?
+
+<Fragment slot="solution">
+
+8198 = 8192 + 6, which in 16 bits is `0010 00 00 00000110`.
+
+The opcode is `0010` = 2, which is LOAD. The destination is `00`, so R0. The number is 6. The instruction is **`LOAD R0, [6]`**.
+
+</Fragment>
+</Exercise>

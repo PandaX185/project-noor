@@ -1,0 +1,191 @@
+---
+summary: "البرنامج بيبقى ليه لازمة لما يعرف يختار. اتعلم المقارنات، و if و else، وتركيب الشروط، والترتيب اللي بيبوّظها في السكات."
+mission: "صاحب الكشك قال: خصم 10% للي يشتري بـ 100 أو أكتر، و 20% من أول 200. فإدّيت الخصم لكل الناس، حتى عيل اشترى بسكوتة. العيل انبسط جدًا. صاحب الكشك لأ. علّمني أقرر."
+minutes: 37
+needs: ["types", "logic-gates"]
+takeaways:
+  - "الشرط تعبير قيمته يا true يا false."
+  - "في سلسلة if / else if / else أول فرع true بس هو اللي بيتنفّذ، فالترتيب بيفرق."
+  - "الـ `and` عايزة الاتنين، والـ `or` عايزة واحد على الأقل، والـ `not` بتعكس."
+  - "جرّب القيم اللي على الحد بالظبط. الغلطات ساكنة هناك."
+refs:
+  - { title: "Python tutorial: More control flow tools", url: "https://docs.python.org/3/tutorial/controlflow.html", note: "الـ if الحقيقية، ومعاها loops الدرس الجاي. بالإنجليزي." }
+  - { title: "MDN: Making decisions in your code", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Conditionals", note: "نسخة JavaScript ومعاها تمارين صغيرة." }
+---
+
+## سؤال وإجابتين
+
+انت بنيت ده قبل كده بـ `JZ` و labels. لغة البرمجة بتخبّي النطّات وتسيبلك السؤال:
+
+```text
+total = 120
+if total >= 100:
+  print("10% off")
+  total = total * 0.9
+print("Pay:", total)
+```
+
+الـ `total >= 100` ده **شرط**. الكمبيوتر بيحسبه، والناتج boolean: يا `true` يا `false`. لو true السطور اللي قبلها مسافات بتتنفّذ. لو false بيعدّيها. وآخر سطر مفيش قبله مسافات، فبيتنفّذ في الحالتين.
+
+<Sim name="code" opts={{"programs": [{"name": "خصم", "src": "total = 120\nif total >= 100:\n  print(\"10% off\")\n  total = total * 0.9\nprint(\"Pay:\", total)"}]}} caption="شغّله، وبعدها عدّل total لـ 60 وشغّله تاني. وراقب العلامة بتروح على أنهي سطور." />
+
+في لغتنا، زي Python، **المسافات اللي في أول السطر** هي اللي بتقول مين جوّه مين. لغات تانية بتستخدم أقواس، والناس برضه بتحط مسافات، لأن العين محتاجاها.
+
+## المقارنة
+
+| تكتب | معناها |
+|---|---|
+| `a == b` | متساويين؟ |
+| `a != b` | مختلفين؟ |
+| `a < b`, `a > b` | أقل، أكبر |
+| `a <= b`, `a >= b` | بالكتير، على الأقل |
+
+علامة `=` واحدة بتخزّن، واتنين `==` بتسأل. واللخبطة بينهم غالبًا أشهر غلطة كتابة في تاريخ البرمجة.
+
+## الـ else والـ else if
+
+```text
+age = 65
+if age < 6:
+  price = 0
+else if age >= 60:
+  price = 5
+else:
+  price = 10
+print(price)
+```
+
+اقراها كأنها طابور أسئلة. الكمبيوتر بيسأل من فوق، ينفّذ **أول** فرع إجابته آه، ويعدّي الباقي من غير ما يبص عليه. والـ `else` بتلمّ كل اللي فاضلين.
+
+<Sim name="code" opts={{"programs": [{"name": "3 أسعار", "src": "age = 65\nif age < 6:\n  price = 0\nelse if age >= 60:\n  price = 5\nelse:\n  price = 10\nprint(price)"}]}} caption="جرّب أعمار 3 و 30 و 60." />
+
+### الترتيب ممكن يبوّظها
+
+<Sim name="code" opts={{"programs": [{"name": "ترتيب غلط", "src": "total = 250\nif total >= 100:\n  print(\"10% off\")\nelse if total >= 200:\n  print(\"20% off\")"}, {"name": "ترتيب صح", "src": "total = 250\nif total >= 200:\n  print(\"20% off\")\nelse if total >= 100:\n  print(\"10% off\")"}]}} caption="الاتنين فيهم نفس القاعدتين. بس واحدة بس هي اللي ممكن تدّي 20%." />
+
+في الأولى 250 أكبر من 100، فأول فرع كسب والتاني محدش سأله أصلًا. زي بواب بيدخّل «أي حد معاه تذكرة» قبل ما يسأل على تذاكر الـ VIP. **حط الشرط الأضيق الأول.** والبرنامج مش هينبّهك، لأن النحو سليم.
+
+## نركّب شروط على بعض
+
+دي البوابات اللي انت بنيتها، مكتوبة بالكلام:
+
+```text
+is_open = true
+has_change = false
+paid_exactly = true
+if is_open and (has_change or paid_exactly):
+  print("Sold")
+else:
+  print("Sorry")
+```
+
+الـ `and` أقوى من الـ `or`، زي ما الضرب أقوى من الجمع. بدل ما تحفظها **حط أقواس**، واللي بيقرا مش هيحتار.
+
+### بيقف بدري
+
+```text
+count = 0
+if count != 0 and 100 / count > 5:
+  print("busy")
+else:
+  print("quiet")
+```
+
+القسمة على صفر خطأ، ومع ذلك البرنامج ده أمان. الـ `count != 0` طلعت false، و false `and` أي حاجة بـ false، يبقى الناحية اليمين **مبتتحسبش أصلًا**. ده اسمه **short-circuit evaluation**. والمبرمجين معتمدين عليه طول الوقت: اتأكد الأول، وبعدها استخدم.
+
+<Sim name="code" opts={{"programs": [{"name": "فاتحين", "src": "is_open = true\nhas_change = false\npaid_exactly = true\nif is_open and (has_change or paid_exactly):\n  print(\"Sold\")\nelse:\n  print(\"Sorry\")"}, {"name": "Short circuit", "src": "count = 0\nif count != 0 and 100 / count > 5:\n  print(\"busy\")\nelse:\n  print(\"quiet\")"}]}} caption="في التاني، بدّل نصين الشرط مكان بعض وشغّله تاني." />
+
+## الحدود
+
+القاعدة بتقول «100 أو أكتر». تكتب `> 100` ولا `>= 100`؟ الفرق بينهم قيمة واحدة بس، الـ 100، ودي بالظبط قيمة الزبون اللي هييجي يشتكي. مع كل مقارنة جرّب 3 قيم: قبل الحد بشوية، وعليه بالظبط، وبعده بشوية.
+
+## خلّيها تتقري
+
+شرط جوّه شرط جوّه شرط بيبقى متاهة. فيه عادتين بيساعدوا:
+
+```text
+if not is_open:
+  return "closed"
+if total == 0:
+  return "nothing to pay"
+# the normal case continues here, without extra indentation
+```
+
+- **خلّص من الحالات الخاصة الأول واخرج.** دي اسمها guard clauses.
+- **سمّي الشرط.** الـ `is_free = age < 6 or is_staff` أوضح من سطر طويل جوّه `if`.
+
+## القواعد بالظبط
+
+<Rules of="conditions" />
+
+## أعمق شوية: إزاي تعكس شرط من غير ما تغلط
+
+نور تبيع لو الكشك فاتح **و** الصنف موجود. طب إمتى *متبيعش*؟ ناس كتير تكتب «مش فاتح ومش موجود». ده غلط، ومن أشهر الـ logic errors في الدنيا.
+
+حاجة واحدة ناقصة كفاية توقف البيعة. يبقى العكس: مقفول **أو** الصنف خلصان. ده قانون De Morgan اللي قابلته جوّه الكمبيوتر كقاعدة للبوابات. هنا بقى قاعدة للجمل:
+
+```text
+not (A and B)   is the same as   (not A) or (not B)
+not (A or B)    is the same as   (not A) and (not B)
+```
+
+بالكلام: *لما الـ «not» تدخل جوّه القوس، بتقلب كل حتة، والـ and والـ or بيبدّلوا مع بعض.* وتقدر تتأكد منها بالكامل، لأنهم 4 حالات بس:
+
+| A | B | not (A and B) | (not A) or (not B) | (not A) and (not B) |
+|---|---|---|---|---|
+| true | true | false | false | false |
+| true | false | **true** | **true** | false ✗ |
+| false | true | **true** | **true** | false ✗ |
+| false | false | true | true | true |
+
+والمقارنات بتتقلب كمان: عكس `<` هو `>=` مش `>`. لو نسيت الـ «يساوي»، تبقى غلطت عند الحد بالظبط.
+
+### مين تبع مين؟
+
+الـ `and` ماسكة في جيرانها أكتر من الـ `or`، زي الـ `*` مع الـ `+`. السطرين دول الفرق بينهم أقواس بس:
+
+<Sim name="code" opts={{"programs": [{"name": "مقفول، بس الزبون VIP", "src": "open = false\nmoney = true\nvip = true\nprint(open and money or vip)\nprint(open and (money or vip))"}]}} caption="الكشك مقفول. أنهي سطر هيبيع برضه؟" />
+
+أول سطر بيتقري `(open and money) or vip`، يعني الـ VIP يشتري من كشك مقفول. واسطة رسمي. لو خلطت `and` و `or` في سطر واحد، **اكتب الأقواس دايمًا** حتى لو مش محتاجها. الكمبيوتر مش فارق معاه، واللي هيقرا بعدك هيدعيلك.
+
+### فكّرت في كل الحالات؟
+
+3 أسئلة آه ولأ يعني 2 × 2 × 2 = 8 مواقف. لما القاعدة تبقى مهمة، فيها فلوس أو أمان، اكتب التمانية في جدول وحط الإجابة المطلوبة قدام كل واحد. دقيقتين شغل، وتقريبًا كل مرة هيطلعلك موقف محدش اتكلم فيه.
+
+<Note kind="trap" title="غلطات بتتكرر">
+
+- **`if age == 5 or 6`**. بالكلام مفهومة، في الكود لأ. اكتب `age == 5 or age == 6`.
+- **`if is_open == true`**. هي أصلًا true أو false. يكفّي `if is_open`.
+- **نسيان الـ else.** طب `price` هيبقى كام لو ولا فرع اتنفّذ؟ ممكن ميبقاش موجود أصلًا.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ total بـ 100. أنهي شرط true؟", o: ["total > 100", "total < 100", "total >= 100", "total != 100"], a: 2, why: "«على الأقل 100» بتشمل الـ 100 نفسها." },
+  { q: "كام فرع بيتنفّذ من سلسلة if / else if / else واحدة؟", o: ["كل اللي true", "واحد بالكتير", "اتنين دايمًا", "ولا واحد"], a: 1, why: "أول فرع true بيكسب والباقي بيتعدّى." },
+  { q: "الـ `false and (10 / 0 > 1)` بتدّي…", o: ["خطأ قسمة", "true", "false", "nothing"], a: 2, why: "الناحية اليمين مبتتحسبش، لأن الإجابة اتعرفت خلاص." }]} />
+
+<Exercise title="قاعدة الخصم">
+
+من 200 خصم 20%. ومن 100، أو لأي عضو، خصم 10%. غير كده مفيش. اعرض الخصم والمطلوب دفعه لعضو اشترى بـ 220.
+
+<Fragment slot="solution">
+
+```text
+total = 220
+is_member = true
+if total >= 200:
+  off = 20
+else if total >= 100 or is_member:
+  off = 10
+else:
+  off = 0
+print("Discount:", off)
+print("Pay:", total - total * off / 100)
+```
+
+الـ 220 أكبر من 200، فالخصم 20 والمطلوب 176. جرّب عضو بـ 40، وغريب بـ 100، وغريب بـ 99.
+
+</Fragment>
+</Exercise>

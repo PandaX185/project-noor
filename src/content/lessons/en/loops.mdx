@@ -1,0 +1,172 @@
+---
+summary: "Write it once, run it a thousand times. Learn while and for, the patterns that solve most problems, and how to avoid the loop that never ends."
+mission: "A customer bought forty things. My receipt program has one print line per item, so I would have to rewrite it for every customer while they stand there and watch. Help me build a printer that works for any number of items."
+minutes: 39
+needs: ["conditions", "cpu-cycle"]
+takeaways:
+  - "`while` repeats as long as a condition is true. `for` takes the items of a collection one by one."
+  - "Something inside a while loop must bring it closer to stopping."
+  - "Counting, adding up, finding the best and filtering are the same loop with a different body."
+  - "Off-by-one mistakes hide at the first and last round. Check both."
+refs:
+  - { title: "Python tutorial: for statements and range", url: "https://docs.python.org/3/tutorial/controlflow.html#for-statements", note: "Python’s range leaves out the last number, exactly like ours." }
+  - { title: "MDN: Looping code", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Loops", note: "Loops in JavaScript, with drawings you can animate." }
+---
+
+## Repeat while it is true
+
+```text
+left = 3
+while left > 0:
+  print("Ticket", left)
+  left = left - 1
+print("Done")
+```
+
+The computer checks the condition. If it is true, it runs the indented lines and **goes back to check again**. When the condition becomes false, it continues below the loop. One pass is called an **iteration**.
+
+<Sim name="code" opts={{"programs": [{"name": "Three tickets", "src": "left = 3\nwhile left > 0:\n  print(\"Ticket\", left)\n  left = left - 1\nprint(\"Done\")"}]}} caption="Follow the marker as it returns to line 2. The condition is checked four times, though the body runs only three." />
+
+That is the same `JNZ` you wrote on the small CPU. The language merely hides the jump.
+
+## One by one
+
+Very often you already have a list and want to do something with each item. A `for` loop does the bookkeeping:
+
+```text
+for item in ["tea", "mint", "biscuit"]:
+  print("- " + item)
+```
+
+The name `item` takes the first value, the body runs, then `item` takes the second, and so on until nothing is left. It cannot run forever, and it cannot skip one by accident. **When you have a collection, prefer `for`.**
+
+To count, use `range`:
+
+```text
+for i in range(1, 5):
+  print(i)
+```
+
+It shows 1, 2, 3, 4 and **not** 5. The end is left out. That looks strange, but it has a use: `range(0, length(list))` gives exactly the valid positions, and `range(0, n)` goes round exactly n times.
+
+<Sim name="code" opts={{"programs": [{"name": "Each item", "src": "for item in [\"tea\", \"mint\", \"biscuit\"]:\n  print(\"- \" + item)"}, {"name": "Counting", "src": "for i in range(1, 5):\n  print(i)"}]}} caption="Change the range so that it shows 1 to 5." />
+
+## Four patterns that solve most problems
+
+Look at the shape, not the details. Something is prepared before the loop, updated inside, and used after it.
+
+### Add up
+
+```text
+total = 0
+for price in [10, 5, 20]:
+  total = total + price
+print("Total:", total)
+```
+
+### Find the best
+
+```text
+best = 0
+for price in [10, 45, 20]:
+  if price > best:
+    best = price
+print("Most expensive:", best)
+```
+
+`best` holds the best one *so far*. It assumes that prices are not negative. A safer start is the first item of the list.
+
+<Sim name="code" opts={{"programs": [{"name": "Add up", "src": "total = 0\nfor price in [10, 5, 20]:\n  total = total + price\nprint(\"Total:\", total)"}, {"name": "Find the best", "src": "best = 0\nfor price in [10, 45, 20]:\n  if price > best:\n    best = price\nprint(\"Most expensive:\", best)"}]}} caption="Watch the variable that was prepared before the loop. It is the memory of the loop." />
+
+The other two are **counting** (add 1 when something is true) and **filtering** (keep only the items that match). They use the same frame. If you recognise these four, you can write most loops without thinking hard.
+
+## A loop inside a loop
+
+<Sim name="code" opts={{"programs": [{"name": "Stars", "src": "for row in range(1, 4):\n  line = \"\"\n  for n in range(0, row):\n    line = line + \"*\"\n  print(line)"}]}} caption="For each row, the inner loop starts again from the beginning." />
+
+Clocks work like this: for every hour, all sixty minutes pass. Remember that the work **multiplies**. Two nested loops over 1,000 items make a million rounds. The next stage is largely about avoiding that.
+
+## Leaving early and skipping
+
+- `break` leaves the loop at once. Use it when you have found what you were looking for.
+- `continue` skips the rest of this round and takes the next item.
+
+<Sim name="code" opts={{"programs": [{"name": "Skip and stop", "src": "for price in [10, 0, 20, -1, 50]:\n  if price == 0:\n    continue\n  if price < 0:\n    break\n  print(price)"}]}} caption="0 is skipped, and −1 ends the loop. The 50 is never seen." />
+
+## The loop that never ends
+
+<Sim name="code" opts={{"programs": [{"name": "Forgot something", "src": "left = 3\nwhile left > 0:\n  print(\"Ticket\", left)"}]}} caption="Nothing ever changes left, so the condition stays true. This page stops it after many steps. A real program would freeze." />
+
+This is an **infinite loop**, and everyone writes one sooner or later. For each `while`, ask: *which line brings me closer to the end?* Some loops are endless on purpose, by the way. The processor’s own cycle is one, and so is every program that waits for you to click.
+
+## Off by one
+
+You need a fence 10 metres long with a post every metre. How many posts? Eleven, not ten. Mistakes at the edges are so common that they have a name: **off-by-one errors**. Test three cases: an empty list, a list with one item, and an ordinary one. If all three work, the loop is probably right.
+
+## The exact rules
+
+<Rules of="loops" />
+
+## Going deeper: how do you know that a loop is right?
+
+You cannot check every round, because there might be a million. There is a better way. Find a sentence that is **true at the beginning of every round**. It is called a **loop invariant**, and with it you can be sure without running anything.
+
+<Sim name="code" opts={{"programs": [{"name": "The largest bill", "src": "bills = [40, 95, 12, 60]\nbest = bills[0]\nfor b in bills:\n  # best is the largest bill so far\n  if b > best:\n    best = b\nprint(best)"}]}} caption="Watch the comment. After every round it is true again." />
+
+The sentence here is: *“best is the largest bill I have seen so far.”* Ask three questions about it:
+
+1. **Is it true before the first round?** `best` is the first bill. It is the largest of one. Yes.
+2. **Does a round keep it true?** If the new bill is larger, `best` changes to it. If not, `best` was already right. Yes, in both cases.
+3. **What does it say at the end?** “So far” now means “all of them”. So `best` is the largest of all. That is what we wanted.
+
+It works like a row of dominoes. The first one falls, and each one topples the next. You need only two checks for a row of any length.
+
+### It finds mistakes too
+
+Suppose somebody starts with `best = 0`. Question 1: is 0 the largest bill seen so far? We have not seen any bill of 0. As long as all bills are positive, nobody notices. With a list of losses, `[-5, -2, -9]`, the answer is 0, a number that is not even in the list. The invariant exposed the bug before any test did.
+
+### And does it ever stop?
+
+The invariant says that the answer is right *if* the loop ends. For the end you need a second argument: **something gets smaller in every round and cannot fall below zero.** In a `for` it is the number of remaining items, so a `for` over a list always ends. In a `while` you must find it yourself: the money still to be paid, the distance to the goal. If you cannot name anything that shrinks, you are probably looking at an endless loop.
+
+<Note kind="life" title="Loops around you">
+
+- A washing machine that spins “until the water is gone” is a `while`.
+- Handing out exam papers, one for each student, is a `for`.
+
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Preparing the total inside the loop.** It returns to 0 on every round.
+- **Changing a list while going through it.** Items get skipped. Go through a copy, or build a new list.
+- **Using `<=` with a position.** The last valid position is length − 1.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "How many lines does `for i in range(0, 5)` with one print show?", o: ["4", "5", "6", "It never ends"], a: 1, why: "It goes through 0, 1, 2, 3 and 4." },
+  { q: "A while loop runs its body 3 times. How often was the condition checked?", o: ["3", "4", "2", "6"], a: 1, why: "The last check is the one that came out false." },
+  { q: "Where should `total = 0` go?", o: ["Before the loop", "First line inside the loop", "Last line inside the loop", "After the loop"], a: 0, why: "Inside, it would erase the sum on every round." }]} />
+
+<Exercise title="the receipt">
+
+There are two lists, `names` and `prices`, in the same order. Print one line per item, such as `tea ... 10`, and then the total.
+
+<Fragment slot="solution">
+
+```text
+names = ["tea", "mint", "biscuit"]
+prices = [10, 12, 5]
+total = 0
+for i in range(0, length(names)):
+  print(names[i] + " ... " + text(prices[i]))
+  total = total + prices[i]
+print("TOTAL ... " + text(total))
+```
+
+The position `i` connects the two lists. Later you will put the name and the price together in one object, and this trick will no longer be needed.
+
+</Fragment>
+</Exercise>

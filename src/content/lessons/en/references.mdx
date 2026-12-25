@@ -1,0 +1,145 @@
+---
+summary: "Two names can point at one thing. Learn what is copied and what is shared, how pointers work, and why a change here can appear over there."
+mission: "Mona and Karim both started from the same shopping list. I added sugar for Mona, and it appeared on Karim’s list too. Karim did not order any sugar, and is looking at me. Help me find out why, and give each of them a real list."
+minutes: 37
+needs: ["stack-heap"]
+takeaways:
+  - "For numbers and text, assignment copies the value. For lists and objects, it copies the reference."
+  - "Changing an object through one name is visible through every name that points to it."
+  - "Giving a name a new value affects only that name."
+  - "`==` asks whether two things look the same. `is` asks whether they are one and the same."
+refs:
+  - { title: "Ned Batchelder: Facts and myths about Python names and values", url: "https://nedbatchelder.com/text/names.html", note: "The clearest short text about this topic, for any language." }
+  - { title: "CS50: Pointers and memory", url: "https://cs50.harvard.edu/x/weeks/4/", note: "Memory and pointers in C, shown with great patience." }
+---
+
+## A house and its address
+
+You can give a friend your **house**, or a piece of paper with your **address**. If you hand out ten papers, there is still one house. Paint the door, and everybody who visits sees the new colour.
+
+In a program, a small value such as a number is handed over itself. A list or an object is large, so what gets handed over is its address: a **reference**.
+
+<Sim name="code" opts={{"programs": [{"name": "A number", "src": "a = 5\nb = a\nb = 9\nprint(a, b)"}, {"name": "A list", "src": "a = [\"tea\", \"milk\"]\nb = a\nb.add(\"sugar\")\nprint(a)"}], "heap": true}} caption="In the first, b becomes something else. In the second, look at the notes: both say #1." />
+
+In the second program there are **two names and one list**. `b.add("sugar")` goes to the house at #1 and adds sugar there. `a` leads to the same house. That is the bug in the story, and it has a name: **aliasing**.
+
+## Change it or replace it?
+
+These two lines look alike and do completely different things:
+
+- `b.add("sugar")` **changes the object** that b points to. Everyone sees it.
+- `b = ["water"]` **points b somewhere else**. Nobody else notices.
+
+<Sim name="code" opts={{"programs": [{"name": "Two functions, two effects", "src": "function add_sugar(list):\n  list.add(\"sugar\")\nfunction replace(list):\n  list = [\"water\"]\norder = [\"tea\"]\nadd_sugar(order)\nreplace(order)\nprint(order)"}], "heap": true}} caption="add_sugar works through the reference. replace only changes its own local note." />
+
+When you pass a list to a function, the function gets a copy of the *note*, not of the list. So it can change your list, but it cannot make your variable point elsewhere.
+
+## A real copy
+
+<Sim name="code" opts={{"programs": [{"name": "Two lists", "src": "a = [\"tea\", \"milk\"]\nb = a.copy()\nb.add(\"sugar\")\nprint(a, b)"}], "heap": true}} caption="copy builds a second list. Now there is a #1 and a #2." />
+
+But look carefully, because `copy` goes only one level deep:
+
+<Sim name="code" opts={{"programs": [{"name": "A shallow copy", "src": "week = [[\"tea\"], [\"mint\"]]\ncopy = week.copy()\ncopy[0].add(\"sugar\")\nprint(week)"}], "heap": true}} caption="The outer list was copied. The inner ones are still shared." />
+
+This is a **shallow copy**: a new folder with the same papers inside. A **deep copy** copies everything, all the way down. Most languages offer both, and the default is nearly always the shallow one.
+
+## The same, or equal?
+
+<Sim name="code" opts={{"programs": [{"name": "Equal or identical", "src": "a = [1, 2]\nb = [1, 2]\nc = a\nprint(a == b, a is b, a is c)"}], "heap": true}} caption="Two lists with the same content are equal, but they are not the same list." />
+
+Two printed copies of a book are equal. They are still two books: scribble in one and the other stays clean. `==` compares the content, and `is` compares the identity. Languages spell this differently, and mixing them up in Java or JavaScript is a classic bug.
+
+## Things that never change
+
+If nobody can change a value, sharing it is harmless. That is why text and numbers are **immutable** in many languages. `name.upper()` does not change `name`. It builds a new text. A good defensive habit follows from this: **instead of changing what you were given, build and return something new.** The section on functional ideas grows from here.
+
+## Pointers
+
+In C and C++, the address itself is a value that you can see and calculate with. It is called a **pointer**:
+
+```text
+int price = 10;
+int *p = &price;    // p holds the address of price
+*p = 12;            // go to that address and write 12
+```
+
+`&` means “the address of”, and `*` means “go there”. You did the same thing with `STORE R0, [20]`. A reference in Python or Java is a pointer with a safety cover: you can follow it, but not calculate with it.
+
+And if the note says “nowhere”? That is **null**, or `nothing` here. Following it stops the program. Its inventor, Tony Hoare, called it his “billion-dollar mistake”, so check before you follow.
+
+## The exact rules
+
+<Rules of="references" />
+
+## Going deeper: what does a function really receive?
+
+You pass a list to a function. Can the function change your list? Beginners get told “yes”, then “no”, and both answers are half right. Run this and look at the arrows:
+
+<Sim name="code" opts={{"programs": [{"name": "Two functions, two results", "src": "function addSugar(basket):\n  basket.add(\"sugar\")\n\nfunction empty(basket):\n  basket = []\n\nmona = [\"tea\"]\naddSugar(mona)\nprint(mona)\nempty(mona)\nprint(mona)"}], "heap": true}} caption="addSugar has an effect. empty has none. Why?" />
+
+The rule is short: **the function receives a copy of the arrow.** So your name and its parameter are two arrows to one list.
+
+- `basket.add("sugar")` follows the arrow and changes what is there. You see it, because you look at the same list.
+- `basket = []` turns the function’s *own* arrow to a new list. Your arrow has not moved.
+
+Say it like this: **changing the thing is visible outside, turning the name is not.**
+
+### The three names for it
+
+You will meet these terms in every discussion:
+
+| Term | The function receives | Who does it |
+|---|---|---|
+| **Pass by value** | a copy of the value itself | C, and Java for simple numbers |
+| **Pass by sharing** | a copy of the reference | Sahl, Python, JavaScript, Java objects |
+| **Pass by reference** | your variable itself, under a second name | C++ with `&`, C# with `ref` |
+
+In the third case `basket = []` really would empty Mona’s list. In the second it cannot. Many people say “Python passes by reference” and mean the second row. The function `empty` above is the test that proves them wrong.
+
+### How to live with it
+
+Decide for each function which of two kinds it is, and let the name show it:
+
+- It **changes** what it receives, and returns nothing: `addSugar(basket)`.
+- It **leaves it alone** and returns something new: `withSugar(basket)`.
+
+A function that does both, or does the first without saying so, is where Karim’s mysterious sugar comes from.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Copying with `=`.** `backup = data` is not a backup. It is a second name.
+- **Changing an argument without saying so.** If a function changes the list it receives, let its name say it.
+- **Building a grid from one shared row.** Change one cell and the whole column changes.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "After `b = a` for a list, how many lists are there?", o: ["One", "Two", "None", "It depends on the size"], a: 0, why: "Only the reference was copied." },
+  { q: "A function does `list = []` with its parameter. What happens to the caller’s list?", o: ["It is emptied", "Nothing", "It is deleted", "An error"], a: 1, why: "Only the local name now points somewhere else." },
+  { q: "Two lists hold the same items. Which is certainly true?", o: ["a is b", "a == b", "Both", "Neither"], a: 1, why: "Equal content does not mean the same object." }]} />
+
+<Exercise title="a list for each customer">
+
+Everybody starts from the same basic list. Write a function that returns a new list with one more item, so that nobody’s order changes anybody else’s.
+
+<Fragment slot="solution">
+
+```text
+function with_item(list, item):
+  new = list.copy()
+  new.add(item)
+  return new
+base = ["tea", "milk"]
+mona = with_item(base, "sugar")
+karim = with_item(base, "mint")
+print(base)
+print(mona)
+print(karim)
+```
+
+`base` stays as it was. The function works on its own copy and gives that back.
+
+</Fragment>
+</Exercise>

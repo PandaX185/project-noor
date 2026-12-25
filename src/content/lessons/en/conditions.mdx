@@ -1,0 +1,191 @@
+---
+summary: "Programs become useful when they can choose. Learn comparisons, if and else, combining conditions, and the order that quietly breaks them."
+mission: "The owner said: 10% off for purchases of 100 or more, 20% off from 200. So I gave the discount to everybody, including a child who bought one biscuit. The child was delighted. The owner was not. Teach me to decide."
+minutes: 37
+needs: ["types", "logic-gates"]
+takeaways:
+  - "A condition is an expression whose value is true or false."
+  - "In an if / else if / else chain, only the first true branch runs, so the order matters."
+  - "`and` needs both, `or` needs at least one, `not` reverses."
+  - "Test the values exactly at the boundary. That is where mistakes live."
+refs:
+  - { title: "Python tutorial: More control flow tools", url: "https://docs.python.org/3/tutorial/controlflow.html", note: "Real if statements, and the loops of the next lesson." }
+  - { title: "MDN: Making decisions in your code", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Conditionals", note: "The JavaScript version, with small exercises." }
+---
+
+## A question with two answers
+
+You already built this once, out of `JZ` and labels. A programming language hides the jumps and leaves the question:
+
+```text
+total = 120
+if total >= 100:
+  print("10% off")
+  total = total * 0.9
+print("Pay:", total)
+```
+
+`total >= 100` is a **condition**. The computer works it out, and the result is a boolean: `true` or `false`. If it is true, the indented lines run. If not, they are skipped. The last line is not indented, so it runs either way.
+
+<Sim name="code" opts={{"programs": [{"name": "A discount", "src": "total = 120\nif total >= 100:\n  print(\"10% off\")\n  total = total * 0.9\nprint(\"Pay:\", total)"}]}} caption="Run it, then edit the total to 60 and run it again. Watch which lines the marker visits." />
+
+In our language, as in Python, the **indentation** (the spaces at the start) shows what belongs inside. Other languages use curly brackets for the same purpose, and people indent anyway, because eyes need it.
+
+## Comparing
+
+| Write | Meaning |
+|---|---|
+| `a == b` | equal? |
+| `a != b` | different? |
+| `a < b`, `a > b` | less, greater |
+| `a <= b`, `a >= b` | at most, at least |
+
+One `=` stores, two `==` ask. Mixing them up is perhaps the most common typing mistake in all of programming.
+
+## Else, and else if
+
+```text
+age = 65
+if age < 6:
+  price = 0
+else if age >= 60:
+  price = 5
+else:
+  price = 10
+print(price)
+```
+
+Read it as a queue of questions. The computer asks from the top, runs the **first** branch whose answer is yes, and skips the rest without looking. `else` catches everyone who is left.
+
+<Sim name="code" opts={{"programs": [{"name": "Three prices", "src": "age = 65\nif age < 6:\n  price = 0\nelse if age >= 60:\n  price = 5\nelse:\n  price = 10\nprint(price)"}]}} caption="Try the ages 3, 30 and 60." />
+
+### Order can break it
+
+<Sim name="code" opts={{"programs": [{"name": "Wrong order", "src": "total = 250\nif total >= 100:\n  print(\"10% off\")\nelse if total >= 200:\n  print(\"20% off\")"}, {"name": "Right order", "src": "total = 250\nif total >= 200:\n  print(\"20% off\")\nelse if total >= 100:\n  print(\"10% off\")"}]}} caption="Both have the same two rules. Only one of them ever gives 20%." />
+
+In the first version 250 is at least 100, so the first branch wins and the second is never asked. **Put the narrowest condition first.** The program will not warn you, because nothing is wrong with the grammar.
+
+## Combining conditions
+
+They are the gates you built, spelled as words:
+
+```text
+is_open = true
+has_change = false
+paid_exactly = true
+if is_open and (has_change or paid_exactly):
+  print("Sold")
+else:
+  print("Sorry")
+```
+
+`and` is stronger than `or`, in the same way that × is stronger than +. Rather than remember it, **use brackets** and the reader never has to wonder.
+
+### It stops early
+
+```text
+count = 0
+if count != 0 and 100 / count > 5:
+  print("busy")
+else:
+  print("quiet")
+```
+
+Dividing by zero is an error, yet this program is safe. `count != 0` is false, and false `and` anything is false, so the right side is **never calculated**. This is called **short-circuit evaluation**. Programmers rely on it all the time: check first, then use.
+
+<Sim name="code" opts={{"programs": [{"name": "Open for business", "src": "is_open = true\nhas_change = false\npaid_exactly = true\nif is_open and (has_change or paid_exactly):\n  print(\"Sold\")\nelse:\n  print(\"Sorry\")"}, {"name": "Short circuit", "src": "count = 0\nif count != 0 and 100 / count > 5:\n  print(\"busy\")\nelse:\n  print(\"quiet\")"}]}} caption="In the second one, swap the two halves of the condition and run it again." />
+
+## Boundaries
+
+The rule says “100 or more”. Is the test `> 100` or `>= 100`? They differ for exactly one value, 100, and that is the customer who will complain. When you write a comparison, try three values: just below, exactly on, and just above.
+
+## Keeping it readable
+
+Conditions inside conditions inside conditions become a maze. Two habits help:
+
+```text
+if not is_open:
+  return "closed"
+if total == 0:
+  return "nothing to pay"
+# the normal case continues here, without extra indentation
+```
+
+- **Deal with the special cases first and leave.** These are called guard clauses.
+- **Name the condition.** `is_free = age < 6 or is_staff` reads better than a long line inside an `if`.
+
+## The exact rules
+
+<Rules of="conditions" />
+
+## Going deeper: turning conditions round safely
+
+Nour may sell if the kiosk is open **and** the item is in stock. When may she *not* sell? Many people write “not open and not in stock”. That is wrong, and it is one of the most common logic errors there is.
+
+One missing thing is enough to stop the sale. So the opposite is: closed **or** out of stock. This is De Morgan’s law, which you met inside the PC as a rule about gates. Here it is a rule about sentences:
+
+```text
+not (A and B)   is the same as   (not A) or (not B)
+not (A or B)    is the same as   (not A) and (not B)
+```
+
+In words: *when “not” moves into the brackets, it turns every part round, and “and” and “or” change places.* You can check it completely, because there are only four cases:
+
+| A | B | not (A and B) | (not A) or (not B) | (not A) and (not B) |
+|---|---|---|---|---|
+| true | true | false | false | false |
+| true | false | **true** | **true** | false ✗ |
+| false | true | **true** | **true** | false ✗ |
+| false | false | true | true | true |
+
+The comparisons turn round as well: the opposite of `<` is `>=`, and not `>`. If you forget the “equals”, you have made a mistake exactly at the boundary.
+
+### Who belongs to whom?
+
+`and` holds its neighbours more tightly than `or`, just as `*` does compared with `+`. The two lines below differ only in their brackets:
+
+<Sim name="code" opts={{"programs": [{"name": "Closed, but a VIP", "src": "open = false\nmoney = true\nvip = true\nprint(open and money or vip)\nprint(open and (money or vip))"}]}} caption="The kiosk is closed. Which line would sell anyway?" />
+
+The first line is read as `(open and money) or vip`, so a VIP can buy from a closed kiosk. If you mix `and` and `or` in one line, **always write the brackets**, even when they are not needed. The computer does not care, and the next reader will thank you.
+
+### Have I thought of everything?
+
+With three yes-or-no questions there are 2 × 2 × 2 = 8 situations. When a rule becomes important, for money or for safety, write down all eight in a table and fill in the desired answer for each. It takes two minutes, and it nearly always turns up a case nobody has talked about.
+
+<Note kind="trap" title="Common mistakes">
+
+- **`if age == 5 or 6`**. It reads well in English but not in code. Write `age == 5 or age == 6`.
+- **`if is_open == true`**. It is already true or false. `if is_open` is enough.
+- **Forgetting the else.** What is `price` if no branch ran? Perhaps nothing at all.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "total is 100. Which test is true?", o: ["total > 100", "total < 100", "total >= 100", "total != 100"], a: 2, why: "“At least 100” includes 100 itself." },
+  { q: "How many branches of one if / else if / else chain run?", o: ["All that are true", "At most one", "Always two", "None"], a: 1, why: "The first true branch wins, and the rest are skipped." },
+  { q: "`false and (10 / 0 > 1)` gives…", o: ["A division error", "true", "false", "nothing"], a: 2, why: "The right side is never calculated, because the answer is already known." }]} />
+
+<Exercise title="the discount rule">
+
+From 200, take 20% off. From 100, or for any member, take 10%. Otherwise, nothing. Show the discount and the amount to pay for a member who spends 220.
+
+<Fragment slot="solution">
+
+```text
+total = 220
+is_member = true
+if total >= 200:
+  off = 20
+else if total >= 100 or is_member:
+  off = 10
+else:
+  off = 0
+print("Discount:", off)
+print("Pay:", total - total * off / 100)
+```
+
+220 is at least 200, so the discount is 20 and the amount is 176. Try a member with 40, a stranger with 100, and a stranger with 99.
+
+</Fragment>
+</Exercise>

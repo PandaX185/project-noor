@@ -1,0 +1,196 @@
+---
+summary: "The clock stopped getting faster twenty years ago, yet processors did not. Here are the three tricks they use instead, and what each one costs."
+mission: "The processor finishes one instruction completely before it touches the next. While one corner calculates, the corner that reads instructions is asleep. I checked. Let us keep every part busy, and then fit a second core."
+minutes: 37
+needs: ["cpu-cycle", "caches"]
+takeaways:
+  - "Pipelining overlaps instructions. Each one takes just as long, but more of them finish per second."
+  - "Pipelines stall when an instruction needs a result that is not ready."
+  - "Processors guess the outcome of branches, and throw work away when they are wrong."
+  - "More cores help only the part of a job that can be split. Amdahl’s law gives the limit."
+refs:
+  - { title: "Modern Microprocessors: A 90-Minute Guide", url: "https://www.lighterra.com/papers/modernmicroprocessors/", note: "An excellent next step: superscalar, out-of-order, threads and more, in plain language." }
+  - { title: "Computer Systems: A Programmer’s Perspective", url: "https://csapp.cs.cmu.edu", note: "Chapters 4 and 5 design a pipelined processor and show how code interacts with it." }
+---
+
+## The laundry problem
+
+You have four loads of laundry. Washing takes 30 minutes, drying 30, folding 30. If you finish each load before starting the next, you need six hours.
+
+Nobody does that. When the first load moves to the dryer, the washer is free, so you start the second. The whole job takes three hours. **No single load got faster.** You simply stopped leaving machines idle.
+
+That is **pipelining**, and it separates two words people often confuse:
+
+- **Latency**: how long one item takes. It is unchanged.
+- **Throughput**: how many items finish per hour. It is much better.
+
+## The five stages
+
+In the CPU lesson, one instruction used one part of the processor at a time while the others waited. The classic pipeline divides the work into five stages:
+
+| Stage | Work |
+|---|---|
+| **IF** | fetch the instruction |
+| **ID** | decode it and read the registers |
+| **EX** | calculate in the ALU |
+| **MEM** | read or write memory |
+| **WB** | write the result back to a register |
+
+Between the stages sit registers that hold the half-finished work, just like the baskets between washer and dryer. When everything flows, one instruction finishes **every cycle**.
+
+<Sim name="pipeline" caption="Run each mode and compare the final cycle count. In the diagram, time moves right, and each row is one instruction." />
+
+There is a second gain. Since each stage does less work, the clock can tick faster. That is the answer to the clock-budget exercise from earlier.
+
+## When it does not flow
+
+### Waiting for data
+
+```text
+LOAD R1, [20]
+ADD  R2, R1
+```
+
+The ADD needs R1, but the LOAD does not have it until the end of its MEM stage. This is a **data hazard**. Processors reduce the pain with **forwarding**, which sends a result straight from one stage to where it is needed without waiting for write-back. For a value that comes from memory, one cycle must still be wasted. That empty slot is a **bubble**.
+
+### Waiting for a decision
+
+```text
+JZ R1, somewhere
+```
+
+Which instruction comes next? The answer is known only in EX, but the pipeline wants to fetch something *now*. This is a **control hazard**. Waiting costs cycles at every branch, and roughly one instruction in five or six is a branch.
+
+## Guessing
+
+So processors guess. A **branch predictor** remembers how each branch behaved before and bets that it will do the same again. A loop that repeats a thousand times jumps back every time except the last, so the guess is almost always right. Modern predictors are correct well over 90% of the time on ordinary code.
+
+When the guess is right, nothing was lost. When it is wrong, the work on the wrong path is **thrown away**. In our five stages that costs two cycles. In a modern processor with a deep pipeline it costs around 15 to 20.
+
+This leads to a famous surprise. Summing only the numbers above 128 in an array can run several times faster if the array is **sorted** first. The work is the same, but in sorted data the branch says “no, no, no… yes, yes, yes”, which is easy to predict. In random data it is a coin toss. (Clever compilers sometimes remove the branch completely, and then the difference disappears.)
+
+## Doing several at once
+
+Two more ideas complete the picture of a modern core:
+
+- **Superscalar**: fetch and execute several instructions in the same cycle. Today’s large cores can handle six or more.
+- **Out-of-order execution**: if one instruction is waiting for memory, run later ones that do not depend on it, then record all the results in the original order so that nobody can tell.
+
+Your sequential program is quietly being turned into a graph of dependencies. What limits its speed is the **longest chain** of instructions that need each other.
+
+<Note title="When guessing leaks secrets">
+In 2018 researchers revealed Spectre and Meltdown. The processor does erase the results of a wrong guess, but not the **traces in the cache**. By timing memory accesses, an attacker could work out data that the guessed instructions had touched. It was a hardware design problem, and the fixes cost some performance.
+</Note>
+
+## More cores
+
+When higher clock speeds became too hot, manufacturers put several complete processors, or **cores**, on one chip. This is different from everything above, because the hardware cannot do it for you. **The program must be divided into parts that can run at the same time.**
+
+And not everything divides. If one cook makes a cake in 60 minutes, sixty cooks do not make it in one. The oven takes its time.
+
+**Amdahl’s law** says this precisely. If a fraction *p* of the work can be split among *n* cores:
+
+```text
+speedup = 1 / ( (1 - p) + p / n )
+```
+
+<Sim name="amdahl" caption="Set the splittable part to 90% and add cores. Then try 99%, and see how much the last few percent matter." />
+
+With 90% splittable, no number of cores can ever pass 10 times faster. The stubborn 10% remains. That is why reducing the sequential part is often worth more than adding hardware.
+
+A **GPU** takes the opposite approach to a CPU: thousands of simple arithmetic units doing the same operation on different data. It is superb for images and neural networks, where millions of items need the same treatment, and poor for work full of decisions.
+
+## Going deeper: what a wrong guess costs
+
+Ideally a pipeline finishes one instruction per tick. Wrong guesses spoil that a little, and you can work out how much. You need three numbers:
+
+- About **1 in 5** instructions is a branch, 20%.
+- Say the predictor is wrong in **5%** of them.
+- Say each wrong guess throws away **15** ticks of work.
+
+```text
+extra per instruction  =  0.20  ×  0.05  ×  15  =  0.15
+```
+
+So an instruction costs 1.15 ticks instead of 1, and the program runs 15% longer. Now change the middle number:
+
+| Wrong guesses | Extra ticks | Ticks per instruction |
+|---|---|---|
+| 50%, a coin toss | 1.50 | 2.50 |
+| 10% | 0.30 | 1.30 |
+| 5% | 0.15 | 1.15 |
+| 1% | 0.03 | 1.03 |
+
+A coin toss would make the processor two and a half times slower. That is why a real chip spends a surprising amount of its area just on guessing.
+
+### How do you build a good guesser?
+
+**One bit** per branch: remember what happened last time and guess the same. Take a loop that runs ten times. The branch jumps back nine times and then does not. The bit is wrong at the end. It is also wrong at the *beginning* of the next run, because it still remembers the ending. That is two mistakes in ten.
+
+**Two bits** are better. Use a counter from 0 to 3. Each jump adds one, each “no jump” takes one away, and the guess is “jump” when it stands at 2 or 3:
+
+```text
+0  surely not     1  probably not     2  probably     3  surely
+```
+
+At the end of the loop the counter falls from 3 to 2, and that still means “jump”. So the next run starts with a correct guess, and only one mistake in ten remains. A single exception no longer changes its mind.
+
+Today’s predictors go much further. They also look at what the *previous* branches did, because decisions are often related: if “is the customer a member?” was a yes, then “does the discount apply?” probably is too.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Saying a pipeline makes each instruction faster.** It improves throughput, not latency.
+- **Comparing processors by GHz.** Work per cycle matters just as much.
+- **Expecting 8 cores to mean 8 times faster.** Only if the work divides perfectly, which is rare.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "A five-stage pipeline runs 100 instructions with no stalls. How many cycles does it need?", o: ["100", "104", "500", "20"], a: 1, why: "The first needs 5 cycles. Each of the other 99 finishes one cycle after the previous one: 5 + 99 = 104." },
+  { q: "What happens when a branch is predicted wrongly?", o: ["The program crashes", "The result is slightly wrong", "The work from the wrong path is discarded and the right path is fetched", "The program restarts"], a: 2, why: "The program always behaves correctly. A wrong guess costs time, never correctness." },
+  { q: "Half of a program can be split. What is the best speedup with unlimited cores?", o: ["2×", "10×", "50×", "Unlimited"], a: 0, why: "The other half still takes its full time, so the total can never fall below half: 1 / 0.5 = 2." }
+]} />
+
+<Exercise title="remove the bubble">
+
+This code has a stall. Reorder it to remove the wait without changing the result.
+
+```text
+LOAD R1, [20]
+ADD  R2, R1
+SET  R3, 7
+```
+
+<Fragment slot="solution">
+
+`SET R3, 7` depends on nothing here, so move it between the other two:
+
+```text
+LOAD R1, [20]
+SET  R3, 7
+ADD  R2, R1
+```
+
+By the time ADD needs R1, forwarding can deliver it. The empty slot now does useful work. Compilers do this all the time, and out-of-order processors do it while running.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="where to spend the effort">
+
+A program takes 100 seconds: 80 can be split and 20 cannot. You have 8 cores. Would you rather (a) double the cores to 16, or (b) halve the part that cannot be split?
+
+<Fragment slot="solution">
+
+Now: 20 + 80 / 8 = 30 seconds.
+
+**(a)** 20 + 80 / 16 = 25 seconds.
+
+**(b)** 10 + 80 / 8 = 20 seconds.
+
+Improving the sequential part wins, and it needs no new hardware.
+
+</Fragment>
+</Exercise>

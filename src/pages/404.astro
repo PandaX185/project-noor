@@ -1,0 +1,10 @@
+---
+import Base from '../layouts/Base.astro';
+import { ui, href } from '../data/ui';
+---
+<Base lang="en" title={ui.en.notFound} path="">
+  <div class="wrap pick">
+    <div><h1>{ui.en.notFound}</h1><p>{ui.en.notFoundText}</p><a class="btn primary" href={href('en/')}>{ui.en.map}</a></div>
+    <div lang="ar" dir="rtl"><h2>{ui.ar.notFound}</h2><p>{ui.ar.notFoundText}</p><a class="btn" href={href('ar/')}>{ui.ar.map}</a></div>
+  </div>
+</Base>

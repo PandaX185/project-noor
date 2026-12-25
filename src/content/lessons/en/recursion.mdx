@@ -1,0 +1,165 @@
+---
+summary: "A function may call itself. It sounds like a trick, but it is the natural way to deal with boxes inside boxes. Learn to write it, trace it and trust it."
+mission: "A delivery arrived. Some boxes hold goods, and some hold smaller boxes, which hold smaller ones still. I must count every item, and I have no idea how deep it goes. A loop inside a loop inside a loop made me dizzy. Let us build an opener that works at any depth."
+minutes: 40
+needs: ["scope", "loops"]
+takeaways:
+  - "Every recursion needs a base case that answers at once, and a step that makes the problem smaller."
+  - "Each call has its own variables and waits for the call it made."
+  - "Trust the smaller call to be correct, and write only one level."
+  - "Recursion suits nested things. For simple counting, a loop is clearer."
+refs:
+  - { title: "Composing Programs: Recursive functions", url: "https://www.composingprograms.com/pages/17-recursive-functions.html", note: "The best careful introduction, with drawings of each call." }
+  - { title: "Python Tutor", url: "https://pythontutor.com", note: "Paste a recursive function and watch the frames pile up." }
+---
+
+## Ask the person in front of you
+
+You stand in a long queue and want to know your place. You could walk to the front and count. Or you could ask the person ahead of you, “what is your number?”, and add 1. They do not know either, so they ask the one ahead of them, and so on. The first person just says “one”. Then the answers travel back, and each person adds 1.
+
+Nobody did much, and nobody saw the whole queue. That is **recursion**: a function that solves a problem by asking *itself* a smaller version of it.
+
+```text
+function countdown(n):
+  if n == 0:
+    print("Open!")
+    return
+  print(n)
+  countdown(n - 1)
+countdown(3)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Countdown", "src": "function countdown(n):\n  if n == 0:\n    print(\"Open!\")\n    return\n  print(n)\n  countdown(n - 1)\ncountdown(3)"}]}} caption="Each call gets its own card with its own n. They pile up, and then they are cleared from the top." />
+
+## The two parts
+
+1. The **base case**: small enough to answer immediately (`n == 0`). It does not call itself.
+2. The **recursive step**: do a little work, and call yourself with something **smaller** (`n - 1`).
+
+If the base case is missing, or the step never gets closer to it, this happens:
+
+<Sim name="code" opts={{"programs": [{"name": "No way out", "src": "function forever(n):\n  return forever(n + 1)\nforever(1)"}]}} caption="Every call waits for the next one, until there is no room left." />
+
+That is a **stack overflow**. Each waiting call takes some memory, and the space for them is limited. This page stops at about 40. A real computer manages thousands, and then the program crashes in the same way.
+
+## Answers on the way back
+
+```text
+function factorial(n):
+  if n <= 1:
+    return 1
+  return n * factorial(n - 1)
+print(factorial(4))
+```
+
+`factorial(4)` cannot finish until it knows `factorial(3)`, which needs `factorial(2)`, which needs `factorial(1)`. That one says 1 immediately. Only then do the multiplications happen, **on the way back**: 2 × 1, 3 × 2, 4 × 6.
+
+<Sim name="code" opts={{"programs": [{"name": "Going down, coming back", "src": "function factorial(n):\n  if n <= 1:\n    return 1\n  return n * factorial(n - 1)\nprint(factorial(4))"}]}} caption="Watch line 4. It begins three times before it finishes once." />
+
+## The leap of trust
+
+Trying to hold all the levels in your head is hopeless, and it is unnecessary. Ask only two questions:
+
+- Is the base case correct?
+- **If** the smaller call gives the right answer, does this level give the right answer too?
+
+If both are yes, it works for every size. It is like a row of dominoes: the first one falls, and each one knocks over the next.
+
+## Boxes inside boxes
+
+Now the delivery. A box is a list. Something in it is either an item or another box.
+
+```text
+function count(box):
+  total = 0
+  for thing in box:
+    if type(thing) == "list":
+      total = total + count(thing)
+    else:
+      total = total + 1
+  return total
+print(count(["tea", ["mint", "sage"], [["cup"]]]))
+```
+
+Try to write this with loops alone. You would need one loop for each level, and you do not know how many levels there are. With recursion, the depth takes care of itself.
+
+<Sim name="code" opts={{"programs": [{"name": "Open every box", "src": "function count(box):\n  total = 0\n  for thing in box:\n    if type(thing) == \"list\":\n      total = total + count(thing)\n    else:\n      total = total + 1\n  return total\nprint(count([\"tea\", [\"mint\", \"sage\"], [[\"cup\"]]]))"}]}} caption="Each inner list opens a new card, counts, and reports to the one below." />
+
+Nested things are everywhere: folders in folders, replies to replies, elements inside a web page, brackets in an expression. For all of them, recursion is the natural tool. The next stage calls such shapes **trees**.
+
+## Not always a good idea
+
+<Sim name="code" opts={{"programs": [{"name": "Too much work", "src": "function fib(n):\n  if n < 2:\n    return n\n  return fib(n - 1) + fib(n - 2)\nprint(fib(5))"}]}} caption="Count how many times fib(1) is calculated." />
+
+`fib(5)` calculates `fib(2)` three separate times, and `fib(50)` would need tens of billions of calls. The function is correct and hopelessly wasteful. If it wrote down the answers it already had, fifty would take only fifty steps. That idea is called *dynamic programming*, and it has two lessons of its own in the next stage.
+
+Anything recursive can also be written with a loop, sometimes with a list to remember what is still open. As a rule: **a flat list calls for a loop, a nested one for recursion.**
+
+## The exact rules
+
+<Rules of="recursion" />
+
+## Going deeper: when recursion works a thousand times too hard
+
+The Fibonacci numbers are 0, 1, 1, 2, 3, 5, 8, … Each is the sum of the two before it. That is a recursive sentence, and it can be written down almost word for word:
+
+<Sim name="code" opts={{"programs": [{"name": "Beautiful and wasteful", "src": "count = [0]\nfunction fib(n):\n  count[0] = count[0] + 1\n  if n < 2:\n    return n\n  return fib(n - 1) + fib(n - 2)\nprint(fib(6), \"after\", count[0], \"calls\")"}]}} caption="The function counts how often it is called." />
+
+25 calls for one small number! The reason is that the function forgets everything. To find `fib(6)` it works out `fib(4)` twice, `fib(3)` three times and `fib(2)` five times, from the beginning every time. Let us count the calls:
+
+| n | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 30 |
+|---|---|---|---|---|---|---|---|---|
+| calls | 1 | 1 | 3 | 5 | 9 | 15 | 25 | 2,692,537 |
+
+Each value is the sum of the two before it, plus 1 for the call itself. It grows by about 60% with every step, and at 50 you would be waiting for hours in many languages.
+
+### Write the answers down
+
+The cure is a notebook. Before you calculate, look whether the answer is already there. After you calculate, write it down:
+
+<Sim name="code" opts={{"programs": [{"name": "With a notebook", "src": "count = [0]\nmemo = {}\nfunction fib(n):\n  count[0] = count[0] + 1\n  if n < 2:\n    return n\n  if n in memo:\n    return memo[n]\n  memo[n] = fib(n - 1) + fib(n - 2)\n  return memo[n]\nprint(fib(6), \"after\", count[0], \"calls\")"}]}} caption="Two more lines and one dictionary." />
+
+11 calls instead of 25. For 30 it is 59 instead of 2.7 million. This is called **memoization**, and it is the entrance to *dynamic programming*, one of the great topics in the DSA story.
+
+It helps only when the **same question comes up again**. With the boxes inside boxes above, every box is opened exactly once. A notebook would be useless there. So before you use it, draw the tree of calls and look for repeats.
+
+### How deep may it go?
+
+Time is one limit, and depth is the other. Every waiting call occupies a frame. Going through a list of 100,000 items by recursion needs 100,000 frames, and Python stops at about 1,000 by default. The rule of thumb: **use recursion when the data branches** (folders, trees, boxes), because then the depth stays small. Use a loop when the data is one long line.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting to return the inner result.** `factorial(n - 1)` alone calculates the answer and then drops it.
+- **A step that does not shrink.** `f(n)` calling `f(n)` never ends.
+- **A base case that can be missed.** With `n == 0` and steps of 2, an odd number jumps right past it. `n <= 0` is safer.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a recursive function need so that it can stop?", o: ["A loop", "A base case that it always reaches", "A global variable", "A break"], a: 1, why: "Without it, the calls pile up until memory runs out." },
+  { q: "In factorial(4), which multiplication happens first?", o: ["4 × 6", "3 × 2", "2 × 1", "4 × 3"], a: 2, why: "The deepest waiting call finishes first." },
+  { q: "Which task suits recursion best?", o: ["Adding up a flat list", "Counting files in folders of any depth", "Printing 1 to 10", "Swapping two values"], a: 1, why: "The structure repeats inside itself." }]} />
+
+<Exercise title="how deep is the box?">
+
+Write `deepest(box)`, which says how many levels there are. A box with only items has depth 1.
+
+<Fragment slot="solution">
+
+```text
+function deepest(box):
+  best = 0
+  for thing in box:
+    if type(thing) == "list":
+      d = deepest(thing)
+      if d > best:
+        best = d
+  return best + 1
+print(deepest(["tea", ["mint", ["sage"]], ["cup"]]))
+```
+
+It prints 3. For each inner box, trust the answer and keep the largest. This level adds one.
+
+</Fragment>
+</Exercise>

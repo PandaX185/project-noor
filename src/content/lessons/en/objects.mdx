@@ -1,0 +1,162 @@
+---
+summary: "An object keeps data together with the actions that belong to it. Learn classes, objects and methods, and why it is wise to hide the inside."
+mission: "Each product has a name, a price and an amount in stock. The code that changes them is scattered everywhere, and yesterday I counted minus 4 packets of tea. I looked for them. Let us make a card for each product that looks after its own numbers."
+minutes: 39
+needs: ["references", "functions", "collections"]
+takeaways:
+  - "A class is the plan. An object is a thing built from it."
+  - "`this` is the object whose method was called."
+  - "Each object has its own data, and all of them share the methods."
+  - "Let the object protect its own rules, and let others ask it rather than reach inside."
+refs:
+  - { title: "Python tutorial: Classes", url: "https://docs.python.org/3/tutorial/classes.html", note: "How classes and objects work in Python, step by step." }
+  - { title: "MDN: Object-oriented programming", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Advanced_JavaScript_objects/Object-oriented_programming", note: "The basic ideas in plain language, without tying them to one language." }
+---
+
+## Data that can do things
+
+So far, data lies on one side (records, lists) and functions stand on the other. For small programs that is fine. As they grow, the question comes up: which functions may change this record? Usually the answer is, “all of them, and we do not know which ones do”.
+
+An **object** puts the two together: a few values, and the actions that work on them. Think of a vending machine. You cannot reach in and take a can. You press a button, and the machine checks the money, hands over the can and corrects its count.
+
+## Class and object
+
+An architect draws one plan, and many houses are built from it. Paint one of them blue and the others stay as they were.
+
+```text
+class Product:
+  function new(name, price):
+    this.name = name
+    this.price = price
+  function label():
+    return this.name + ": " + text(this.price)
+tea = Product("Tea", 10)
+juice = Product("Juice", 15)
+print(tea.label())
+print(juice.label())
+```
+
+- **`class Product`** is the plan. By itself it creates nothing.
+- **`Product("Tea", 10)`** builds an object. The function called `new` sets it up. It is the **constructor**.
+- **`this.name`** is a **field**, a value inside the object.
+- **`label`** is a **method**, a function that belongs to the object.
+
+<Sim name="code" opts={{"programs": [{"name": "Two products", "src": "class Product:\n  function new(name, price):\n    this.name = name\n    this.price = price\n  function label():\n    return this.name + \": \" + text(this.price)\ntea = Product(\"Tea\", 10)\njuice = Product(\"Juice\", 15)\nprint(tea.label())\nprint(juice.label())"}], "heap": true}} caption="One class, two objects in the heap. Each has its own name and price." />
+
+## What is `this`?
+
+`label` is written once. How does it know whose name to use? Look at the call: `tea.label()`. What stands **before the dot** becomes `this` inside. With `juice.label()`, `this` is the juice.
+
+That is all there is to it: `this` is an extra parameter, passed in front of the dot. In Python it is written openly, as `self`.
+
+<Sim name="code" opts={{"programs": [{"name": "Two tills", "src": "class Till:\n  function new():\n    this.total = 0\n  function add(price):\n    this.total = this.total + price\na = Till()\nb = Till()\na.add(10)\na.add(15)\nb.add(12)\nprint(a.total, b.total)"}], "heap": true}} caption="The same method, with a different this each time." />
+
+## Guarding the rules
+
+A stock can never be negative. That is a rule that must always hold, an **invariant**. If anyone can write `tea.stock = -4`, it is only a wish. If the change can only happen in one place, that place can check:
+
+<Sim name="code" opts={{"programs": [{"name": "It looks after itself", "src": "class Product:\n  function new(name, stock):\n    this.name = name\n    this.stock = stock\n  function sell(amount):\n    if amount > this.stock:\n      throw \"Only \" + text(this.stock) + \" left\"\n    this.stock = this.stock - amount\ntea = Product(\"Tea\", 5)\ntea.sell(2)\nprint(tea.stock)\ntry:\n  tea.sell(9)\ncatch e:\n  print(e)"}], "heap": true}} caption="Selling 9 is refused, and the stock stays correct." />
+
+This is **encapsulation**: hide the inside and offer a few clear actions. Many languages help with the word `private`. Two benefits follow:
+
+- A wrong stock can only come from *this* class. You know where to look.
+- You may later change how the inside works, and nobody outside notices.
+
+> Tell, do not ask. Rather than “give me your stock, I will calculate, now take this new number”, say: “sell two”.
+
+## Objects made of objects
+
+<Sim name="code" opts={{"programs": [{"name": "An order", "src": "class Line:\n  function new(name, price, amount):\n    this.name = name\n    this.price = price\n    this.amount = amount\n  function cost():\n    return this.price * this.amount\nclass Order:\n  function new():\n    this.lines = []\n  function add(name, price, amount):\n    this.lines.add(Line(name, price, amount))\n  function total():\n    sum = 0\n    for line in this.lines:\n      sum = sum + line.cost()\n    return sum\norder = Order()\norder.add(\"tea\", 10, 2)\norder.add(\"juice\", 15, 1)\nprint(order.total())"}], "heap": true}} caption="An order holds a list of lines, and each line can calculate its own cost." />
+
+Each class is small and has one job. `Order` does not know how a line works out its cost, and does not care. Building large things out of small ones like this is called **composition**, and it is the most useful idea in the lesson.
+
+## When do you need a class?
+
+Not always. If something is only data, a record will do. If something only calculates, a function will do. A class pays off when there is **data that changes, with rules that must hold**.
+
+## The exact rules
+
+<Rules of="objects" />
+
+## Going deeper: what does an object look like in memory?
+
+You have a class `Product` with two fields and one method, and you create a hundred products. How many copies of `sell` are there?
+
+<Sim name="code" opts={{"programs": [{"name": "Two objects, one method", "src": "class Product:\n  function new(name, stock):\n    this.name = name\n    this.stock = stock\n  function sell(n):\n    this.stock = this.stock - n\n\ntea = Product(\"tea\", 20)\njuice = Product(\"juice\", 8)\ntea.sell(3)\nprint(tea.stock, juice.stock)"}], "heap": true}} caption="Look at the heap. The objects hold numbers and names, but no code." />
+
+**One.** Each object holds only its own fields. The code of the method is stored once, with the class. The field `class` is an arrow, and it leads to the same place for both:
+
+```text
+tea                   juice                    class Product
++-----------------+   +-----------------+      +-----------------+
+| class: Product  |   | class: Product  |  --> | new:  code ...  |
+| name:  "tea"    |   | name:  "juice"  |      | sell: code ...  |
+| stock: 17       |   | stock: 8        |      +-----------------+
++-----------------+   +-----------------+
+```
+
+So a method that is written once can work for any number of objects. But then, how does the shared code know **whose** stock to reduce?
+
+### The secret parameter
+
+The object in front of the dot is handed over as a hidden first parameter. The translator turns the left line into something like the right one:
+
+```text
+tea.sell(3)       →    Product.sell(tea, 3)
+```
+
+Inside, that hidden parameter is called `this`. There is nothing magical about it. In Python you even see it, because there you write it down yourself: `def sell(self, n):`.
+
+Now several things explain themselves:
+
+- `this` has a different value in every call. It is a parameter.
+- An object with ten methods is not larger than one with none.
+- When you fix a mistake in `sell`, all existing products behave correctly at once, since they never had a copy.
+
+### Fields lie next to each other
+
+In languages such as Java and C++, the translator decides that `stock` always lies, say, 16 bytes after the start of the object. Then `tea.stock` is one addition and one access, just as fast as `list[i]`. Languages such as Python look the name up in a small dictionary instead. That is slower, but you may add new fields at any time.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting `this`.** `total = total + 1` in a method makes a local variable, which disappears at the return.
+- **The class that does everything.** `KioskManager` with 60 methods is just the old mess with a lid on it.
+- **A getter and setter for each field.** Then everything is public again, only longer to write.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is the relationship between a class and an object?", o: ["The same thing", "The plan and a thing built from it", "A list and its items", "Two objects"], a: 1, why: "One class can have any number of objects." },
+  { q: "In `juice.sell(2)`, what is `this`?", o: ["The class", "juice", "2", "The main program"], a: 1, why: "It is whatever stands before the dot." },
+  { q: "Why should stock only change through sell?", o: ["It is faster", "The rule is checked in one place", "It saves memory", "The language demands it"], a: 1, why: "Nobody can go around the check." }]} />
+
+<Exercise title="a loyalty card">
+
+After every third stamp, the customer gets a free tea and the card starts again. Each customer has their own card.
+
+<Fragment slot="solution">
+
+```text
+class Card:
+  function new(owner):
+    this.owner = owner
+    this.stamps = 0
+  function stamp():
+    this.stamps = this.stamps + 1
+    if this.stamps == 3:
+      this.stamps = 0
+      return "Free tea for " + this.owner
+    return text(3 - this.stamps) + " to go"
+mona = Card("Mona")
+karim = Card("Karim")
+mona.stamp()
+print(mona.stamp())
+print(karim.stamp())
+print(mona.stamp())
+```
+
+It shows “1 to go”, “2 to go” and “Free tea for Mona”. Karim’s card is not affected by Mona’s stamps.
+
+</Fragment>
+</Exercise>

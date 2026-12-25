@@ -1,0 +1,70 @@
+---
+import '@fontsource-variable/alexandria';
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/500.css';
+import '@fontsource/ibm-plex-sans-arabic/600.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/600.css';
+import '../styles/global.css';
+import type { Lang } from '../data/curriculum';
+import { t, href } from '../data/ui';
+interface Props { lang: Lang; title: string; description?: string; path: string; current?: string; district?: string }
+const { lang, title, description, path, current, district } = Astro.props;
+const u = t(lang);
+const other: Lang = lang === 'en' ? 'ar' : 'en';
+const abs = (l: string) => new URL(href(`${l}/${path}`), Astro.site).href;
+const links = [['map', ''], ['index', 'lessons/'], ['language', 'language/'], ['glossary', 'glossary/'], ['search', 'search/']] as const;
+---
+<!doctype html>
+<html lang={lang} dir={u.dir} data-theme="night">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>{title === u.name ? `${u.name}: ${u.tagline}` : `${title} · ${u.name}`}</title>
+  <meta name="description" content={description ?? u.tagline} />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description ?? u.tagline} />
+  <link rel="canonical" href={abs(lang)} />
+  <link rel="alternate" hreflang="en" href={abs('en')} />
+  <link rel="alternate" hreflang="ar-EG" href={abs('ar')} />
+  <link rel="icon" type="image/svg+xml" href={href('favicon.svg')} />
+  <script is:inline>
+    try {
+      var d = document.documentElement;
+      d.dataset.theme = localStorage.getItem('nour:theme') || 'night';
+      if (localStorage.getItem('nour:focus') === '1') d.classList.add('focus');
+      if (/\/(en|ar)\//.test(location.pathname)) localStorage.setItem('nour:lang', d.lang);
+    } catch (e) {}
+  </script>
+</head>
+<body data-d={district}>
+  <a class="skip" href="#main">{u.skip}</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="logo" href={href(`${lang}/`)}><i></i>{u.name}</a>
+      <nav aria-label={u.menu}>{links.map(([k, p]) => <a href={href(`${lang}/${p}`)} aria-current={current === k ? 'page' : undefined}>{u[k]}</a>)}</nav>
+      <a class="tool" href={href(`${other}/${path}`)} lang={other} hreflang={other}>{u.other}</a>
+      <button class="tool" id="theme" type="button" aria-label={u.theme} title={u.theme}>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7" /><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" /></svg>
+      </button>
+      <details class="menu"><summary class="tool">{u.menu}</summary><div>{links.map(([k, p]) => <a href={href(`${lang}/${p}`)}>{u[k]}</a>)}</div></details>
+    </div>
+  </header>
+  <main id="main"><slot /></main>
+  <footer><div class="wrap"><p>{u.footer}</p></div></footer>
+  <script>
+    import { paint } from '../sims/progress';
+    import { alive } from '../sims/nour';
+    paint();
+    alive();
+    // Nour's eyes follow the pointer (or the last touch).
+    const aim = (e: PointerEvent) => { const r = document.documentElement.style, w = innerWidth, h = innerHeight; r.setProperty('--lx', String(Math.max(-1, Math.min(1, (e.clientX / w - 0.5) * 2.4)))); r.setProperty('--ly', String(Math.max(-1, Math.min(1, (e.clientY / h - 0.5) * 2.4)))); };
+    addEventListener('pointermove', aim, { passive: true }); addEventListener('pointerdown', aim, { passive: true });
+    document.getElementById('theme')!.addEventListener('click', () => {
+      const d = document.documentElement;
+      d.dataset.theme = d.dataset.theme === 'day' ? 'night' : 'day';
+      localStorage.setItem('nour:theme', d.dataset.theme);
+    });
+  </script>
+</body>
+</html>

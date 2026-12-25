@@ -1,0 +1,151 @@
+---
+summary: "The language in this story has a name, a reason and a complete rule book. Learn its alphabet, its words, how blocks work, and how to read a formal rule."
+mission: "You have been writing orders for me, and I never told you what the language is called. How rude! It is called Sahl, which is Arabic for “easy”. Before we write more, let me show you its rules, so that you never have to guess whether something is allowed."
+minutes: 26
+needs: ["programs", "translators"]
+takeaways:
+  - "The language of this story is Sahl, a small teaching language that runs inside the page. It closely resembles Python."
+  - "A program is built from names, values, operators and reserved words."
+  - "An expression gives a value. A statement does something."
+  - "A colon opens a block, and the indentation shows what belongs to it."
+refs:
+  - { title: "Python: Lexical analysis", url: "https://docs.python.org/3/reference/lexical_analysis.html", note: "The official rule book of a real language, on the same topics as this lesson." }
+  - { title: "Python: Full grammar specification", url: "https://docs.python.org/3/reference/grammar.html", note: "Look at it once for comparison. It is much longer than ours." }
+  - { title: "PEP 20: The Zen of Python", url: "https://peps.python.org/pep-0020/", note: "Nineteen short sentences on what makes a language pleasant." }
+---
+
+## Which language is this, and why?
+
+Everything you write in this story is **Sahl** (سهل, “easy”). You will not find it in any job advert. It was made for this site, and there are honest reasons for that:
+
+- **It runs in the page.** Nothing to install, and nothing on your computer can break.
+- **You can watch it.** Forwards and backwards, line by line, with the memory beside it. Ordinary languages cannot do that without extra tools.
+- **It explains itself in your language.** Every step and every error, in English or in Egyptian Arabic.
+- **It is strict.** Where some languages quietly guess what you meant, Sahl stops and says so. That is annoying for a day and useful for years.
+- **It is small.** The complete rule book fits on [one page](../../language/).
+
+Why not simply Python? You could, and it would be a fine choice. But then the first day is about installing, folders and error messages in technical English. We want to spend that day on ideas. The step from Sahl to Python is small, and there is a table for it at the end of this lesson.
+
+From here on, each lesson has a section called **“The exact rules”**. Under each rule you can open the same thing in Python, JavaScript, Java and C. So you are learning the idea once, and you can see how it is spelt in four real languages.
+
+## The parts of a program
+
+Languages are built from small to large: letters, words, sentences, paragraphs. So is a program. Look for the parts in this one:
+
+<Sim name="code" opts={{"programs": [{"name": "What does the customer pay?", "src": "# What does this customer pay?\ntea = 10\nsugar = 2\ntotal = tea * 2 + sugar\n\nif total > 20:\n  print(\"Please pay\", total)\nelse:\n  print(\"Small change is fine\")"}]}} caption="Run it. Then change sugar to 0 and run it again." />
+
+| Part | Here | Meaning |
+|---|---|---|
+| **Number** | `10`, `2`, `20` | a value, written directly |
+| **Text** | `"Please pay"` | a value, always between `"` and `"` |
+| **Name** | `tea`, `total` | chosen by you, stands for a value |
+| **Operator** | `*`, `+`, `>` | makes a new value out of others |
+| **Reserved word** | `if`, `else` | has a fixed meaning in the language |
+| **Comment** | `# What does…` | for people, ignored by Sahl |
+
+### Names
+
+You choose names yourself, within three rules: start with a letter or `_`. After that, letters, digits and `_`. No spaces.
+
+| Allowed | Not allowed | Why not |
+|---|---|---|
+| `tea_price` | `tea price` | a space ends the name |
+| `tea2` | `2tea` | starts with a digit |
+| `If` | `if` | reserved word |
+
+Capital and small letters count as **different**:
+
+<Sim name="code" opts={{"programs": [{"name": "Who is who?", "src": "drinks = 3\nDrinks = 5\nprint(drinks, Drinks)\nprint(\"drinks\")\nprint(drinks * 2)"}]}} caption="Two names, one text and one calculation. Guess all three lines." />
+
+There are 23 reserved words, and you will meet them one at a time. The editor colours them, so you will notice when you hit one by accident.
+
+## Expression and statement
+
+These two words appear in every manual, so let us settle them now.
+
+- An **expression** is something that **has a value**: `10`, `tea * 2 + sugar`, `total > 20`. You can ask: “and what is it?”
+- A **statement** is a complete order that **does something**: `total = 22`, `print(total)`, an `if` with everything below it. You can ask: “and what happens?”
+
+Expressions live inside statements, as ingredients do in a recipe step. That is why you can write any expression, however long, wherever a value is expected: `print(tea * 2 + sugar)` works as well as `print(22)`.
+
+## Blocks: what belongs together
+
+How does Sahl know which lines belong to the `if`? Two signs:
+
+1. A **colon** `:` at the end of the line says “now comes something that belongs to me”.
+2. The following lines are **indented**, moved in by two spaces. The block ends where the indentation ends.
+
+<Sim name="code" opts={{"programs": [{"name": "Inside and outside", "src": "open = true\nif open:\n  print(\"Welcome\")\n  print(\"Tea: 10\")\nprint(\"This line stands outside\")"}]}} caption="Set open to false in the editor. Which line still appears?" />
+
+In your daily life you do the same with shopping lists, writing the details under a heading a little further in. Here it is not decoration. **The spaces are part of the program.** Move the last line in, and it means something different.
+
+## How to read a formal rule
+
+A rule in this story looks like this:
+
+```text
+if CONDITION:
+  LINES
+else:
+  LINES
+```
+
+Words in CAPITALS are gaps that you fill in. Everything else you type exactly like that, including the colon. Below it stand the exact conditions, for example that CONDITION must be `true` or `false`. If you know this format, you can also read the manuals of real languages, since they work in the same way.
+
+## Moving on to Python
+
+Here is almost everything that changes:
+
+| Sahl | Python |
+|---|---|
+| `function add(a, b):` | `def add(a, b):` |
+| `true`, `false`, `nothing` | `True`, `False`, `None` |
+| `else if` | `elif` |
+| `length(list)` | `len(list)` |
+| `text(5)`, `number("5")` | `str(5)`, `int("5")` or `float("5")` |
+| `list.add(x)` | `list.append(x)` |
+| `x -> x * 2` | `lambda x: x * 2` |
+| `throw "…"`, `catch problem:` | `raise ValueError("…")`, `except ValueError as problem:` |
+| `{tea: 10}` | `{"tea": 10}` |
+
+An afternoon, not a year.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the colon** after `if`, `else`, `for`, `while` or `function`.
+- **Indenting carelessly.** One space too many or too few, and a line belongs to a different block, or to none.
+- **Curly quotation marks.** A word processor turns `"` into “ and ”. Sahl knows only the straight ones, and the same is true of nearly every other language.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which of these is an expression, but not a complete order of any use?", o: ["`print(5)`", "`tea * 2 + sugar`", "`total = 5`", "a comment"], a: 1, why: "It has a value, but nothing happens with it." },
+  { q: "Which name is allowed?", o: ["`2cups`", "`tea price`", "`tea_price`", "`else`"], a: 2, why: "Starts with a letter, contains no space, and is not a reserved word." },
+  { q: "How does Sahl know where a block ends?", o: ["At a semicolon", "At the word end", "Where the indentation goes back", "At the end of the file"], a: 2, why: "The spaces at the start of a line are part of the grammar." },
+  { q: "What does a word in CAPITALS mean in a rule?", o: ["You must shout it", "It is typed in capitals", "A gap that you fill in", "It is a comment"], a: 2, why: "Everything else is typed as shown." }]} />
+
+<Exercise title="find the parts">
+
+Take this program and write down: all names, all reserved words, all operators, all texts, and two expressions.
+
+```text
+shop = "Nour"
+cups = 4
+price = 10
+print(shop, "sold tea for", cups * price)
+```
+
+Then change it so that it only prints the line when `cups` is larger than 0.
+<Fragment slot="solution">
+
+- **Names:** `shop`, `cups`, `price` (and `print`, the name of a built-in function).
+- **Reserved words:** none.
+- **Operators:** `*`. The `=` belongs to the assignment.
+- **Texts:** `"Nour"` and `"sold tea for"`.
+- **Expressions:** for example `cups * price` and `4`. Yes, a single number is an expression too.
+
+For the change, put `if cups > 0:` in front of the last line, and move that line in by two spaces.
+
+</Fragment>
+</Exercise>

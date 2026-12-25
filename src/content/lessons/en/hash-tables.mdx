@@ -1,0 +1,214 @@
+---
+summary: "What if you could go straight to a parcel without looking at the others and without sorting anything? A hash table turns the name of a thing into the place where it lives. It is the most useful structure in everyday programming."
+mission: "Customers shout a parcel name, and I walk the shelves to find it. It is too slow. Give me a wall of pigeonholes and a rule that turns any name into a hole number, so that I can walk straight to it."
+minutes: 44
+needs: ["arrays", "linked-lists", "collections"]
+takeaways:
+  - "A hash table stores key–value pairs. A hash function turns the key into a slot number, so lookup, insert and delete are O(1) on average."
+  - "Two keys can land in the same slot. That is a collision, and tables handle it with chaining or probing."
+  - "As the table fills up, collisions grow. The load factor (items per slot) is kept low by resizing and rehashing."
+  - "A hash table has no order, and it needs keys that do not change and a good spread. In exchange it answers \"is it here?\" almost instantly."
+refs:
+  - { title: "Python docs: Dictionaries", url: "https://docs.python.org/3/tutorial/datastructures.html#dictionaries", note: "The everyday hash table of Python, with its operations." }
+  - { title: "VisuAlgo: Hash table", url: "https://visualgo.net/en/hashtable", note: "Insert keys and watch collisions and probing happen." }
+---
+
+## Going straight there
+
+Searching an array costs O(n). Searching a sorted array costs O(log n). Can you do better? In the arrays lesson you found something faster: if you know the **index**, reading the slot costs O(1). The problem is that customers do not say "slot 5". They say "parcel A12" or "Ana's parcel".
+
+The idea of a **hash table** is to **calculate the index from the name**. A recipe, the **hash function**, turns the key into a number, and the number says which slot to use. To store, calculate the slot and put the item there. To find, calculate the slot again and look there. You never search.
+
+Try it. The wall has pigeonholes. The sim adds the letters of the name together (each letter has a number), divides by the number of holes, and keeps the remainder. Store a few parcels and look them up.
+
+<Sim name="hashing" opts={{"size": 7, "start": ["rope", "lamp", "fan"]}} caption="Try storing “soap”. Then store other names until two land in the same hole. The wall does not mind: both parcels share it." />
+
+## Using one in the language
+
+Our language already has a hash table: the **record**. The keys are the holes' names, and `parcels["B07"]` goes straight to the value.
+
+```text
+parcels = {A12: "lamp", B07: "rope"}
+parcels["C33"] = "fan"
+print(parcels["B07"])
+print("Z99" in parcels)
+print("B07" in parcels)
+print(length(parcels))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A record as a table", "src": "parcels = {A12: \"lamp\", B07: \"rope\"}\nparcels[\"C33\"] = \"fan\"\nprint(parcels[\"B07\"])\nprint(\"Z99\" in parcels)\nprint(\"B07\" in parcels)\nprint(length(parcels))"}]}} caption="Reading a key that is not there is an error, so first ask with `in`. The word `in` answers true or false in one step." />
+
+## The hash function
+
+A good hash function has three jobs:
+
+1. **Same key, same number.** Always. Otherwise you could never find anything again.
+2. **Fast.** It runs on every operation.
+3. **Spread out evenly.** Different keys should land in different holes as much as possible.
+
+A very simple one for numbers is the **remainder** after dividing by the number of holes. For text, you first turn the text into a number (for example, by adding the codes of its letters, or something cleverer that also depends on the position of each letter), and then take the remainder.
+
+```text
+function hole_of(id, holes):
+  return id % holes
+for id in [12, 7, 22, 15, 40]:
+  print(id, "goes to hole", hole_of(id, 7))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Five parcels, seven holes", "src": "function hole_of(id, holes):\n  return id % holes\nfor id in [12, 7, 22, 15, 40]:\n  print(id, \"goes to hole\", hole_of(id, 7))"}]}} caption="The remainders are 5, 0, 1, 1 and 5. The last numbers share holes. Remember that: it is going to matter." />
+
+## Collisions: two things, one hole
+
+There are many more possible keys than holes. You cannot give every key its own hole. Sooner or later two keys give the same number. That is a **collision**, and it is not a failure, it is a fact of life. (It is also the **pigeonhole principle**: put 8 pigeons into 7 holes and some hole has 2.)
+
+There are two main ways to live with collisions.
+
+### Chaining
+
+Every hole holds a small list. Parcels that land together just go into the list. To look up a key, calculate the hole and check the few items in its list. This is what the sim does, and what the code below builds.
+
+```text
+class Table:
+  function new(size):
+    this.size = size
+    this.buckets = []
+    for i in range(0, size):
+      this.buckets.add([])
+  function put(key, value):
+    bucket = this.buckets[key % this.size]
+    for pair in bucket:
+      if pair[0] == key:
+        pair[1] = value
+        return nothing
+    bucket.add([key, value])
+  function get(key):
+    for pair in this.buckets[key % this.size]:
+      if pair[0] == key:
+        return pair[1]
+    return nothing
+t = Table(5)
+t.put(12, "lamp")
+t.put(7, "rope")
+t.put(22, "fan")
+t.put(3, "mug")
+print(t.get(22))
+print(t.get(99))
+print(t.buckets)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A tiny hash table", "src": "class Table:\n  function new(size):\n    this.size = size\n    this.buckets = []\n    for i in range(0, size):\n      this.buckets.add([])\n  function put(key, value):\n    bucket = this.buckets[key % this.size]\n    for pair in bucket:\n      if pair[0] == key:\n        pair[1] = value\n        return nothing\n    bucket.add([key, value])\n  function get(key):\n    for pair in this.buckets[key % this.size]:\n      if pair[0] == key:\n        return pair[1]\n    return nothing\nt = Table(5)\nt.put(12, \"lamp\")\nt.put(7, \"rope\")\nt.put(22, \"fan\")\nt.put(3, \"mug\")\nprint(t.get(22))\nprint(t.get(99))\nprint(t.buckets)"}]}} caption="12, 7 and 22 all land in hole 2 (their remainder on 5), so that hole holds a list of three. Looking up 22 means going to hole 2 and checking three items." />
+
+### Open addressing (probing)
+
+There are no lists. If the hole is taken, you **probe**: try the next hole, then the next, until you find a free one. To look up a key, you start at its hole and keep checking the next ones until you find the key or an empty hole. It is more compact and cache-friendly, but it needs care when deleting (you leave a marker, called a **tombstone**).
+
+## Why it is O(1) on average
+
+If the holes are many and the keys spread evenly, each hole holds only one or two items, so a lookup is: one calculation, one check, done. That does not depend on how many items the table has. This is the best case, and the sim's counter, **parcels per hole**, tells you how near you are. It is called the **load factor**.
+
+When the load factor gets high, say more than about 0.75, the lists grow longer and everything slows down. The table fixes that itself: it makes a bigger wall (usually twice as many holes), and **rehashes**: every item is run through the hash function again, because the remainder changes with the number of holes. That is expensive, but it is rare, just like growing a dynamic array. So inserts are O(1) **amortized**.
+
+Move the slider of the sim in the earlier wall: more holes gives fewer neighbours, and fewer holes pile everything together.
+
+## What to use it for
+
+Most of the time a hash table is used for one of these three jobs.
+
+### Counting things
+
+```text
+words = ["tea", "mint", "tea", "sugar", "tea", "mint"]
+count = {}
+for w in words:
+  if w in count:
+    count[w] = count[w] + 1
+  else:
+    count[w] = 1
+print(count)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Counting words", "src": "words = [\"tea\", \"mint\", \"tea\", \"sugar\", \"tea\", \"mint\"]\ncount = {}\nfor w in words:\n  if w in count:\n    count[w] = count[w] + 1\n  else:\n    count[w] = 1\nprint(count)"}]}} caption="One pass, and each word is looked up and updated in O(1). Sorting first would need O(n log n)." />
+
+### Remembering what you have seen
+
+The famous **two-sum** question: do two prices add up to 14? The slow way compares every pair, O(n²). With a table, you look at each price once and ask "have I already seen the one that completes it?"
+
+```text
+prices = [8, 3, 11, 5, 9]
+target = 14
+seen = {}
+found = "none"
+for p in prices:
+  need = target - p
+  if need in seen:
+    found = text(need) + " + " + text(p)
+  seen[p] = true
+print(found)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two prices that make 14", "src": "prices = [8, 3, 11, 5, 9]\ntarget = 14\nseen = {}\nfound = \"none\"\nfor p in prices:\n  need = target - p\n  if need in seen:\n    found = text(need) + \" + \" + text(p)\n  seen[p] = true\nprint(found)"}]}} caption="For each price, ask for the partner it needs, 14 − price, in O(1). The whole job takes O(n)." />
+
+### Sets
+
+A **set** is a hash table with keys and no values. It answers one question very quickly: "is this in the collection?" Removing duplicates, checking permissions and finding common items in two lists are all set jobs.
+
+## Going deeper: when a hash table goes wrong
+
+### Bad hash functions
+
+If the function sends everything to hole 0, the table becomes one long list and each lookup is O(n). It happens by accident (hashing only the first letter, so all "A…" names collide) and on purpose (**hash flooding**: an attacker sends keys they know collide, and slows a server to a crawl). Real languages mix the bits well and may add a random secret at start-up to defeat the attack.
+
+### Keys must not change
+
+If a key's contents change after it was stored, its hash changes, and the table looks in the wrong hole. That is why many languages allow only unchangeable things (numbers, text) as keys, and not lists.
+
+### No order, no range
+
+A hash table scatters its keys. It cannot give you "all names between M and P", or "the smallest key". For those jobs you need a **tree**, which is the next part of the warehouse. Many languages offer both: a hash table by default and a sorted one when you need order.
+
+### Space
+
+You pay for speed with memory: the table must keep many holes empty on purpose, usually a quarter to half. That is the time-for-space trade from the Big-O lesson, in the flesh.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Expecting an order.** The order of keys in a table is not something to rely on.
+- **Using something changeable as a key.** The item would be lost in the wrong hole.
+- **Thinking O(1) means "always one step".** It means "does not grow with n, on average". A bad day can cost more.
+- **Using a table for a tiny collection.** For 5 items, a plain list search is just as quick and simpler.
+
+</Note>
+
+<Note kind="life" title="Hash tables around you">
+
+- A coat check: you hand over your ticket, they go straight to the hook with the same number.
+- A phone's contact list when you type "Ah…" and it finds the name, and the cache of a website you visit often.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a hash function do?", o: ["Sorts the keys", "Turns a key into a slot number", "Encrypts the value", "Deletes duplicates"], a: 1, why: "It gives the place to store or look for the key." },
+  { q: "Two different keys land in the same hole. What is this?", o: ["A bug", "A crash", "A collision, which every table must handle", "A rehash"], a: 2, why: "There are more possible keys than holes, so collisions are normal." },
+  { q: "Why is lookup O(1) only \"on average\"?", o: ["It is sometimes O(1)", "If many keys collide, a hole holds a long list", "Because of sorting", "The hash is slow"], a: 1, why: "Good spreading keeps lists short. Bad spreading makes them long." },
+  { q: "Which job is a bad fit for a hash table?", o: ["Counting words", "Checking if a name exists", "Finding the smallest key", "Removing duplicates"], a: 2, why: "A hash table has no order, so the smallest key requires looking at all of them." }]} />
+
+<Exercise title="first repeated">
+
+Write code that finds the first number that appears for a second time in `[3, 8, 5, 8, 1, 3]`. The answer is 8, because 8 repeats before 3 does.
+<Fragment slot="solution">
+
+```text
+seen = {}
+repeated = nothing
+for n in [3, 8, 5, 8, 1, 3]:
+  if n in seen and repeated == nothing:
+    repeated = n
+  seen[n] = true
+print(repeated)
+```
+
+For each number the table answers "have I seen it?" in O(1), so the whole loop is `O(n)`. Comparing every pair would be `O(n²)`. The price is `O(n)` extra memory for the table.
+
+</Fragment>
+</Exercise>

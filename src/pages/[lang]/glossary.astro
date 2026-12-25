@@ -1,0 +1,15 @@
+---
+import Base from '../../layouts/Base.astro';
+import { t } from '../../data/ui';
+import { glossary } from '../../data/glossary';
+import type { Lang } from '../../data/curriculum';
+export const getStaticPaths = () => [{ params: { lang: 'en' } }, { params: { lang: 'ar' } }];
+const lang = Astro.params.lang as Lang;
+const u = t(lang);
+---
+<Base lang={lang} title={u.glossaryTitle} path="glossary/" current="glossary">
+  <div class="wrap">
+    <header class="pagehead"><h1>{u.glossaryTitle}</h1><p>{u.glossaryText}</p></header>
+    <div class="gloss">{Object.entries(glossary).sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => <div id={k.replace(/\W+/g, '-').toLowerCase()}><h2>{k}</h2><p>{v[lang]}</p></div>)}</div>
+  </div>
+</Base>

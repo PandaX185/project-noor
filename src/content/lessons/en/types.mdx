@@ -1,0 +1,162 @@
+---
+summary: "“10” and 10 look alike and behave nothing alike. Learn the basic types, how to convert between them, and why languages are strict about it."
+mission: "A customer typed two prices, 10 and 5, and I proudly announced the total: 105. The customer was not amused. I had not added two numbers, I had glued two pieces of text together. Help me read prices properly."
+minutes: 34
+needs: ["variables", "numbers", "text-and-media"]
+takeaways:
+  - "Every value has a type, and the type decides what the operations mean."
+  - "Anything typed by a person or read from a file arrives as text."
+  - "Convert on purpose, at the edge of the program, and be ready for conversion to fail."
+  - "Keep money in whole units, never in fractions."
+refs:
+  - { title: "0.30000000000000004.com", url: "https://0.30000000000000004.com", note: "The same small sum in dozens of languages, with an explanation of why it is off." }
+  - { title: "MDN: JavaScript data types and data structures", url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Data_structures", note: "How one real language names and converts its types." }
+  - { title: "Python: Built-in types", url: "https://docs.python.org/3/library/stdtypes.html", note: "A reference to look things up in, not to read from start to end." }
+---
+
+## Same bits, different meaning
+
+In the first stage you read one byte as a number, as a letter and as a shade of grey. The bits never said which was right. A **type** is how a program remembers the answer: *these bits are a number*, *those are text*.
+
+| Type | Holds | Examples |
+|---|---|---|
+| **number** | amounts | `10`, `3.5`, `-2` |
+| **text** (string) | characters | `"tea"`, `"10"`, `""` |
+| **boolean** | yes or no | `true`, `false` |
+| **nothing** (null, None) | no value at all | `nothing` |
+
+<Sim name="code" opts={{"programs": [{"name": "Ask for the type", "src": "price = 10\nname = \"tea\"\nis_open = true\nnobody = nothing\nprint(type(price), type(name), type(is_open), type(nobody))"}]}} caption="The function type tells you how the program sees a value." />
+
+Many languages divide numbers further: an **integer** is whole, and a **float** has a point. You met their inner forms in “Negative numbers and fractions”.
+
+## The type decides what + means
+
+```text
+typed = "10"
+print(typed + "5")
+print(number(typed) + 5)
+```
+
+With text, `+` means “join”: `"10" + "5"` gives `"105"`. With numbers it means “add”. It is one sign with two jobs, and the types choose between them. This is the bug from the story.
+
+<Sim name="code" opts={{"programs": [{"name": "Join or add", "src": "typed = \"10\"\nprint(typed + \"5\")\nprint(number(typed) + 5)"}]}} caption="The first line joins. The second converts, then adds." />
+
+**Everything a person types is text**, even when it looks like a number. The same goes for what you read from a file or from the network. So a typical program converts at its edge, as soon as a value arrives, and works with real numbers inside.
+
+## When types do not match
+
+<Sim name="code" opts={{"programs": [{"name": "Mixed", "src": "price = 10\nprint(\"Price: \" + price)"}, {"name": "Converted", "src": "price = 10\nprint(\"Price: \" + text(price))"}]}} caption="The first program stops with an error. The second says exactly what it wants." />
+
+What should `"Price: " + 10` do? Languages disagree:
+
+- **Python** refuses and tells you. So does our language.
+- **JavaScript** quietly turns the 10 into text. That is convenient here, but `"10" + 5` gives `"105"` without a word.
+
+Refusing seems unfriendly, yet it finds the mistake on the first day instead of on the customer’s bill.
+
+### Converting
+
+| You write | You get |
+|---|---|
+| `number("10")` | the number 10 |
+| `text(10)` | the text "10" |
+| `number("ten")` | an error: this is not a number |
+
+A conversion can fail, so ask yourself what should happen then. The lesson on errors gives you the tools.
+
+## Numbers have habits too
+
+<Sim name="code" opts={{"programs": [{"name": "Four ways to be surprised", "src": "print(7 / 2)\nprint(7 // 2)\nprint(7 % 2)\nprint(0.1 + 0.2)"}]}} caption="Guess each line before it runs." />
+
+- `/` is ordinary division.
+- `//` divides and throws the fraction away. `%` is what is left over, the **remainder**. Together they answer “how many full boxes, and how many loose pieces?”
+- `0.1 + 0.2` is not exactly 0.3, for the reason you saw in the first stage. So **keep money in the smallest whole unit**: 1050 piastres, not 10.5 pounds.
+
+## Static or dynamic?
+
+In **dynamically typed** languages (Python, JavaScript), a value has a type but a name can hold anything, and mistakes appear when the line runs. In **statically typed** ones (Java, C, Go, Rust), each name has a fixed type, and a compiler finds mismatches before the program starts:
+
+```text
+int price = 10;
+price = "tea";      // rejected before running
+```
+
+Dynamic is quicker to begin with. Static pays off as programs and teams grow. Many projects now add optional types to dynamic languages (TypeScript, Python type hints) for this reason.
+
+## The exact rules
+
+<Rules of="types" />
+
+## Going deeper: the two halves of a division
+
+Share 17 biscuits among 5 children. Each gets 3, and 2 remain. Division gives **two** answers, and programs often need them separately: `17 // 5` is 3, and `17 % 5` is 2. They always fit together:
+
+```text
+a  ==  (a // b) * b  +  (a % b)
+17 ==     3     * 5  +     2
+```
+
+This pair is one of the handiest tools in programming:
+
+- **Split a number.** 1,275 piastres are `1275 // 100` pounds and `1275 % 100` piastres.
+- **Even or odd?** `n % 2` is 0 for even numbers.
+- **The last digit** of a number is `n % 10`, and `n // 10` is the number without it.
+- **Go round in a circle.** Five hours after 22 o’clock is `(22 + 5) % 24`, which is 3.
+
+<Sim name="code" opts={{"programs": [{"name": "Two answers", "src": "bill = 1275\npounds = bill // 100\npiastres = bill % 100\nprint(pounds, \"pounds,\", piastres, \"piastres\")\nprint(-7 // 2, -7 % 2)"}]}} caption="The last line is the odd one. Guess before you run it." />
+
+### What about negative numbers?
+
+−7 divided by 2 is −3.5. Which whole number is that? Languages disagree, and it is a classic trap when you move a program from one to another:
+
+| | `-7 // 2` | `-7 % 2` |
+|---|---|---|
+| Sahl, Python: round **down** | −4 | 1 |
+| C, Java, JavaScript: cut **towards zero** | −3 | −1 |
+
+Both columns obey the law above: (−4) × 2 + 1 = −7, and (−3) × 2 − 1 = −7. Nobody is wrong. But a test such as `n % 2 == 1` for “odd” fails for −7 in the second group. Write `n % 2 != 0`, and it works everywhere.
+
+### Why so many types at all?
+
+Because a type is a promise about **what you can do** with a value. A price can be added. A name can be turned into capital letters. A phone number consists of digits, and yet adding two phone numbers makes no sense, and `number("010")` would lose the zero at the front. So here is a rule worth keeping: *if you would never calculate with it, store it as text.*
+
+<Note kind="life" title="Things that look like numbers and are not">
+
+A phone number, a postcode and an ID number should be **text**. You never add two phone numbers, and as numbers they would lose their leading zero: 010… would become 10….
+
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting to convert input.** The total grows longer instead of larger.
+- **Comparing "9" and "10" as text.** Text is compared letter by letter, so "9" comes after "10".
+- **Confusing 0, "" and nothing.** Zero is an amount, "" is a text with no letters, and nothing means there is no value.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is `\"2\" + \"3\"`?", o: ["5", "\"23\"", "23 as a number", "An error"], a: 1, why: "Both are text, so + joins them." },
+  { q: "Which should be stored as text?", o: ["The number of teas sold", "A phone number", "A temperature", "A total"], a: 1, why: "You never calculate with it, and its leading zero matters." },
+  { q: "17 biscuits, 5 in a packet. What is `17 % 5`?", o: ["3", "3.4", "2", "12"], a: 2, why: "Three full packets hold 15, and 2 are left." }]} />
+
+<Exercise title="the honest till">
+
+`tea`, `biscuit` and `paid` arrive as text: "10", "5" and "20". Show the total and the change, each with a label.
+
+<Fragment slot="solution">
+
+```text
+tea = "10"
+biscuit = "5"
+paid = "20"
+total = number(tea) + number(biscuit)
+change = number(paid) - total
+print("Total: " + text(total))
+print("Change: " + text(change))
+```
+
+Convert on the way in, calculate with numbers, and convert to text on the way out. Most programs have this shape.
+
+</Fragment>
+</Exercise>

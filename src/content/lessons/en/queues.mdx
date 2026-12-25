@@ -1,0 +1,203 @@
+---
+summary: "A queue is the fairest rule there is: first come, first served. See how to build one that is fast, how a belt that wraps around saves space, and why a queue is how a computer walks through a maze."
+mission: "Parcels are piling up at the loading belt, and the customer who came first is getting angry. I need a belt where the first parcel in is the first one out, and where adding and taking are both quick. Help me build it."
+minutes: 34
+needs: ["stacks"]
+takeaways:
+  - "A queue follows FIFO: first in, first out. You add at the back (enqueue) and take from the front (dequeue)."
+  - "A list that removes from the front pays O(n) to shift. A linked list with a tail, or a circular buffer, makes both ends O(1)."
+  - "A deque allows adding and removing at both ends, so it works as a stack and as a queue."
+  - "Queues order work fairly. They also let you explore level by level (breadth-first search)."
+refs:
+  - { title: "Python docs: collections.deque", url: "https://docs.python.org/3/library/collections.html#collections.deque", note: "The standard fast queue and deque, with the same operations as here." }
+  - { title: "Wikipedia: Circular buffer", url: "https://en.wikipedia.org/wiki/Circular_buffer", note: "A fixed-size queue that reuses its space, with pictures." }
+---
+
+## The rule
+
+At a bakery, the person who arrived first is served first. That is **FIFO**: *first in, first out*. It is the opposite of the stack, where the last one in leaves first.
+
+A **queue** has two main actions:
+
+- **enqueue** adds an item at the **back**,
+- **dequeue** takes the item from the **front**.
+
+Try the loading belt. Add a few crates, then take them. They come out in the order they entered.
+
+<Sim name="crates" opts={{"kind": "queue"}} caption="The crate at the front is the oldest one. Notice that adding happens at one end and taking at the other." />
+
+With a list you can write it, but there is a catch hiding in the next line:
+
+```text
+queue = ["Ana", "Omar"]
+queue.add("Sara")
+print(queue.pop(0))
+print(queue)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three people in a queue", "src": "queue = [\"Ana\", \"Omar\"]\nqueue.add(\"Sara\")\nprint(queue.pop(0))\nprint(queue)"}]}} caption="`pop(0)` takes the first. Ana was first in line, and she is first to leave." />
+
+### The hidden cost
+
+You learned in the arrays lesson that removing the first item of an array makes everything else move one place to fill the gap. So `pop(0)` on a list costs **O(n)**. A queue of a million people would move a million items every time somebody is served. Two clean ways to avoid that follow below.
+
+## Two ways to build a fast queue
+
+### 1. A linked list with a tail
+
+A linked list adds and removes at its head in O(1). If you also remember the **last** node (the tail), you can add at the back in O(1) too. Dequeue removes the head, enqueue attaches after the tail. No item ever moves.
+
+### 2. A circular buffer
+
+Take an array of fixed size, say 4 slots, and two numbers: where the front is (**head**) and how many items there are (**count**). Dequeue only moves `head` forward by one. Enqueue writes at `head + count`. When the index goes past the end of the array, it **wraps around** to slot 0, with `%`. The belt is a circle of slots, and the items chase each other round it.
+
+```text
+class Ring:
+  function new(size):
+    this.slots = []
+    for i in range(0, size):
+      this.slots.add(nothing)
+    this.head = 0
+    this.count = 0
+  function enqueue(item):
+    if this.count == length(this.slots):
+      throw "the belt is full"
+    at = (this.head + this.count) % length(this.slots)
+    this.slots[at] = item
+    this.count = this.count + 1
+  function dequeue():
+    if this.count == 0:
+      throw "the belt is empty"
+    item = this.slots[this.head]
+    this.head = (this.head + 1) % length(this.slots)
+    this.count = this.count - 1
+    return item
+belt = Ring(3)
+belt.enqueue("A")
+belt.enqueue("B")
+belt.enqueue("C")
+print(belt.dequeue())
+belt.enqueue("D")
+print(belt.dequeue())
+print(belt.dequeue())
+print(belt.dequeue())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A belt of 3 slots", "src": "class Ring:\n  function new(size):\n    this.slots = []\n    for i in range(0, size):\n      this.slots.add(nothing)\n    this.head = 0\n    this.count = 0\n  function enqueue(item):\n    if this.count == length(this.slots):\n      throw \"the belt is full\"\n    at = (this.head + this.count) % length(this.slots)\n    this.slots[at] = item\n    this.count = this.count + 1\n  function dequeue():\n    if this.count == 0:\n      throw \"the belt is empty\"\n    item = this.slots[this.head]\n    this.head = (this.head + 1) % length(this.slots)\n    this.count = this.count - 1\n    return item\nbelt = Ring(3)\nbelt.enqueue(\"A\")\nbelt.enqueue(\"B\")\nbelt.enqueue(\"C\")\nprint(belt.dequeue())\nbelt.enqueue(\"D\")\nprint(belt.dequeue())\nprint(belt.dequeue())\nprint(belt.dequeue())"}]}} caption="After A leaves, slot 0 is free again, so D is written there. The belt has only 3 slots and has carried 4 crates." />
+
+No item moves, and no memory is allocated after the start. Operating systems, network cards and audio software use circular buffers for exactly this reason.
+
+If someone tries to add to a full belt, you decide: throw an error, wait, or throw away the oldest. Each is a real choice in real systems.
+
+## The double-ended queue
+
+A **deque** (say "deck") allows adding and taking at **both** ends. A deque can behave as a stack (use one end only) or as a queue (add at one end, take from the other). Try the belt with two entrances:
+
+<Sim name="crates" opts={{"kind": "deque", "start": ["pens", "tape", "soap"]}} caption="Four buttons, four actions, each O(1) on a good deque. A line where VIPs push to the front is a deque." />
+
+## Where queues hide
+
+- **Print jobs and download lists**: the order in which people asked.
+- **Task schedulers**: the operating system keeps a queue of programs that wait for the processor (you will see that in the OS story).
+- **Message queues** between services: one service puts work in, another takes it out when it is ready. The queue absorbs the bursts.
+- **Games of fairness**, such as this one: pass the potato three times, the holder is out.
+
+```text
+players = ["Ana", "Omar", "Sara", "Ali"]
+passes = 3
+while length(players) > 1:
+  for i in range(0, passes):
+    players.add(players.pop(0))
+  out = players.pop(0)
+  print(out, "is out")
+print(players[0], "wins")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The hot potato game", "src": "players = [\"Ana\", \"Omar\", \"Sara\", \"Ali\"]\npasses = 3\nwhile length(players) > 1:\n  for i in range(0, passes):\n    players.add(players.pop(0))\n  out = players.pop(0)\n  print(out, \"is out\")\nprint(players[0], \"wins\")"}]}} caption="Each pass takes the front person and puts them at the back (`pop(0)` then `add`). It is a rotating queue." />
+
+### Breadth-first: exploring in rings
+
+Here is a famous use. Start at one place, then visit all the places one step away, then all the places two steps away, and so on. A queue does that for free: the places found first are visited first. Put the start in the queue. Repeatedly take the front place, and put its neighbours at the back.
+
+```text
+tree = {A: ["B", "C"], B: ["D"], C: ["E", "F"], D: [], E: [], F: []}
+queue = ["A"]
+seen = ""
+while length(queue) > 0:
+  node = queue.pop(0)
+  seen = seen + node + " "
+  for child in tree[node]:
+    queue.add(child)
+print(seen)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Level by level", "src": "tree = {A: [\"B\", \"C\"], B: [\"D\"], C: [\"E\", \"F\"], D: [], E: [], F: []}\nqueue = [\"A\"]\nseen = \"\"\nwhile length(queue) > 0:\n  node = queue.pop(0)\n  seen = seen + node + \" \"\n  for child in tree[node]:\n    queue.add(child)\nprint(seen)"}]}} caption="A, then B and C (one step away), then D, E and F (two steps away). The order is exactly “by distance”." />
+
+This is **breadth-first search**, and you will meet it again in the graph lessons. Replace the queue with a stack and you get **depth-first search**, which goes as deep as possible before turning back. The only difference between those two famous algorithms is the container.
+
+## Going deeper: both ends at once, and when the belt is full
+
+### Deque in action: palindromes
+
+A word is a **palindrome** if it reads the same from both ends. A deque is made for this: take one from the front and one from the back, and compare.
+
+```text
+letters = ["r", "a", "c", "e", "c", "a", "r"]
+same = true
+while length(letters) > 1:
+  front = letters.pop(0)
+  back = letters.pop()
+  if front != back:
+    same = false
+print(same)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "\"racecar\"", "src": "letters = [\"r\", \"a\", \"c\", \"e\", \"c\", \"a\", \"r\"]\nsame = true\nwhile length(letters) > 1:\n  front = letters.pop(0)\n  back = letters.pop()\n  if front != back:\n    same = false\nprint(same)"}]}} caption="The front and the back are compared in pairs, working inwards. The middle letter has no partner, so it ends the loop." />
+
+### Bounded queues and back-pressure
+
+What if producers are faster than consumers? An unbounded queue grows until memory runs out. Careful systems use a **bounded queue**. When it is full, the producer must wait or be refused. That pushback is called **back-pressure**, and it is the reason a busy website says "try again later" instead of collapsing.
+
+### Priority queues
+
+Sometimes first come, first served is wrong. An ambulance outranks a taxi. A **priority queue** always releases the most important item, not the oldest. It cannot be a simple belt, and the clever way to build it is a **heap**, which has its own lesson later.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using `pop(0)` on a big list.** It looks like O(1) and silently costs O(n).
+- **Mixing up the ends.** Enqueue at the back, dequeue from the front. Draw it once and keep the picture.
+- **Forgetting that the buffer wraps.** Without `%`, the index walks off the end of the array.
+- **Letting a queue grow without limit.** Decide what should happen when it is full.
+
+</Note>
+
+<Note kind="life" title="Queues around you">
+
+- The line at a bakery, cars at a toll gate, and the songs queued up in a music app.
+- A restaurant kitchen: orders are cooked in the order they arrived.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Customers A, B, C join a queue and then one is served. Who?", o: ["C", "B", "A", "Nobody"], a: 2, why: "A joined first, so A is served first." },
+  { q: "Why is `pop(0)` on a long list slow?", o: ["It deletes the list", "Every other item must shift one place", "It sorts the list", "It copies the list twice"], a: 1, why: "Removing the first slot of an array moves all the rest." },
+  { q: "What does the `%` do in a circular buffer?", o: ["Multiplies the index", "Wraps the index back to the start of the array", "Removes the oldest item", "Counts the items"], a: 1, why: "`index % size` always stays between 0 and size − 1." },
+  { q: "Which structure lets you add and remove at both ends?", o: ["Stack", "Queue", "Deque", "Array of arrays"], a: 2, why: "A deque is double-ended." }]} />
+
+<Exercise title="the ticket counter">
+
+Customers take a ticket and wait. Write code that starts with the queue `["Ana", "Omar", "Sara"]`, serves two customers (print their names) and prints who is still waiting.
+<Fragment slot="solution">
+
+```text
+waiting = ["Ana", "Omar", "Sara"]
+for i in range(0, 2):
+  print("Now serving", waiting.pop(0))
+print("Waiting:", waiting)
+```
+
+Ana and Omar are served in the order they arrived, and Sara is left. On a long queue, replace the list with a structure that dequeues in `O(1)`, such as a circular buffer or a linked list with a tail.
+
+</Fragment>
+</Exercise>

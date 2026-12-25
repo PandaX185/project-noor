@@ -1,0 +1,223 @@
+---
+summary: "بدل صف مرصوص واحد، الصناديق متسلسلة: كل واحد فاكر التاني فين. هتفهم ليه الإضافة هنا فورية وليه البحث بطيء، ومتى الصفقة دي تستاهل."
+mission: "الرف اتملى والزباين مكمّلين يبعتوا صناديق لازم تدخل في الأول. تحريك كل حاجة كل مرة بيتعبني. وريني طريقة أخزّن بيها الصناديق بحيث حشر صندوق يكلّف تغييرين صغيرين من غير تحريك خالص."
+minutes: 40
+needs: ["arrays", "references"]
+takeaways:
+  - "الـ linked list سلسلة من الـ nodes. كل node فيه قيمة ورابط للـ node اللي بعده، والليستة بتتعرف من الـ head."
+  - "الإضافة أو الحذف جنب node ماسكه بالفعل هي O(1)، لأن الروابط بس هي اللي بتتغيّر."
+  - "الوصول للعنصر في موضع k معناه المشي على k رابط: O(k). مفيش random access."
+  - "الـ arrays غالبًا بتكسب في الواقع. اختار linked list لما تضيف وتحذف كتير وبتبص في النص نادرًا."
+refs:
+  - { title: "VisuAlgo: Linked list", url: "https://visualgo.net/en/list", note: "إدخال وحذف بالـ pointers وهي بتتحرك بالبطيء." }
+  - { title: "Python docs: deque (a double-ended queue)", url: "https://docs.python.org/3/library/collections.html#collections.deque", note: "structure حقيقية في مكتبة بتتبني من blocks متوصلة." }
+---
+
+## لعبة الكنز
+
+في لعبة الكنز كل ورقة بتقولك الورقة اللي بعدها فين. مينفعش تقفز للورقة 5. لازم تمشي على 1 و2 و3 و4. ده هو الـ **linked list**.
+
+كل صندوق عليه ورقة صغيرة: محتواه، و**الصندوق اللي بعده فين**. الصناديق مش لازم تكون جنب بعض. ممكن تكون في أي مكان في المخزن، والورق هو اللي بيربطهم كـ list. وفيه صندوق مميز: الـ **head**، اللي منه بتبدأ المشي. وآخر صندوق بيشاور على لا حاجة، وده اللي بيقولك إنها النهاية.
+
+الصندوق مع ورقته اسمه **node**. في الكود الـ node record صغير من حتتين:
+
+```text
+c = {value: "C", next: nothing}
+b = {value: "B", next: c}
+a = {value: "A", next: b}
+head = a
+node = head
+while node != nothing:
+  print(node.value)
+  node = node.next
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تلات nodes وتمشية", "src": "c = {value: \"C\", next: nothing}\nb = {value: \"B\", next: c}\na = {value: \"A\", next: b}\nhead = a\nnode = head\nwhile node != nothing:\n  print(node.value)\n  node = node.next"}]}} caption="اللوب بتبدأ من الـ head وبتتبع `next` لحد ما توصل لـ `nothing`." />
+
+لاحظ `next` فيها إيه بالظبط. مش نسخة من الـ node اللي بعده. دي **reference** له، نفس الفكرة بتاعة درس الـ References. اسمين لحاجة واحدة.
+
+## الرخيص: تغيير الروابط
+
+عايز صندوق جديد في **الأول**. مش بتحرّك أي صندوق. بتعمل node جديد وتخلّي `next` بتاعته على الـ head القديم، وتسمّي الـ node الجديد الـ head. دي خطوتين صغيرين مهما كانت الليستة طويلة.
+
+```text
+function push_front(head, value):
+  return {value: value, next: head}
+head = nothing
+head = push_front(head, "C")
+head = push_front(head, "B")
+head = push_front(head, "A")
+node = head
+line = ""
+while node != nothing:
+  line = line + node.value + " "
+  node = node.next
+print(line)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "إضافة في الأول تلات مرات", "src": "function push_front(head, value):\n  return {value: value, next: head}\nhead = nothing\nhead = push_front(head, \"C\")\nhead = push_front(head, \"B\")\nhead = push_front(head, \"A\")\nnode = head\nline = \"\"\nwhile node != nothing:\n  line = line + node.value + \" \"\n  node = node.next\nprint(line)"}]}} caption="كل node جديد بيشاور على الـ head القديم، فآخر واحد اتضاف هو الأول في الليستة." />
+
+دلوقتي النص. لو واقف عند node A وعايز B بعده على طول. لازم يحصل 3 حاجات **بالترتيب ده**:
+
+1. اعمل B.
+2. خلّي B يشاور على اللي A بيشاور عليه دلوقتي (C).
+3. وبعدين بس خلّي A يشاور على B.
+
+```text
+c = {value: "C", next: nothing}
+a = {value: "A", next: c}
+new = {value: "B", next: nothing}
+new.next = a.next
+a.next = new
+node = a
+line = ""
+while node != nothing:
+  line = line + node.value + " "
+  node = node.next
+print(line)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "حشر B بين A وC", "src": "c = {value: \"C\", next: nothing}\na = {value: \"A\", next: c}\nnew = {value: \"B\", next: nothing}\nnew.next = a.next\na.next = new\nnode = a\nline = \"\"\nwhile node != nothing:\n  line = line + node.value + \" \"\n  node = node.next\nprint(line)"}]}} caption="لو غيّرت A الأول مفيش حد هيفتكر C فين، وباقي السلسلة هتضيع." />
+
+الترتيب مهم لأن الرابط هو الطريقة الوحيدة للوصول لباقي السلسلة. لو ضاع، الصناديق لسه في المخزن، لكن محدش يعرف يلاقيها.
+
+جرّب بصناديق حقيقية. قارن كل حركة محتاجة كام خطوة شغل دلوقتي.
+
+<Sim name="listops" opts={{"kind": "linked"}} caption="الإضافة في الأول تغيير رابطين. والإضافة في الآخر محتاجة تمشي لآخر صندوق الأول، لأن الليستة عارفة الـ head بس." />
+
+## الغالي: إننا نلاقي حاجة
+
+فيه تمن. الـ linked list مفيهاش عناوين تتحسب. عشان توصل للـ node رقم 100 بتبدأ من الـ head وتمشي على 99 رابط. والبحث عن قيمة هو نفس المشي. يعني:
+
+| العملية | Array | Linked list |
+| --- | --- | --- |
+| قراية العنصر k | `O(1)` | `O(k)` |
+| إضافة أو حذف في الأول | `O(n)` | `O(1)` |
+| إضافة أو حذف بعد node ماسكه | `O(n)` | `O(1)` |
+| إضافة في الآخر | `O(1)` في المتوسط | `O(n)`، أو `O(1)` لو احتفظت كمان برابط **tail** |
+| بحث عن قيمة | `O(n)` | `O(n)` |
+
+الكلمات المهمة هي "بعد node ماسكه". لو لازم الأول *تلاقي* المكان، المشي بيكلّف O(n) والإضافة الرخيصة مبتوفّرش حاجة.
+
+## الرجوع لورا: الـ doubly linked list
+
+الـ node اللي عارف اللي بعده بس مش هيقدر يرجع. الـ **doubly linked list** بتخزّن رابطين: `next` و`previous`. وحذف node ماسكه بيبقى O(1) في الاتجاهين، لأنك توصل لجاره الشمال. التمن رابط زيادة لكل node وكام سطر زيادة عشان تحافظ على الاتجاهين متظبطين. المتصفحات بتستخدم حاجة شبه كده لأزرار الرجوع والتقديم.
+
+## كلاسيكية: اعكس ليستة
+
+عشان تعكس السلسلة، امشي عليها مرة وبدّل اتجاه كل رابط. وافتكر الـ node اللي جيت منه.
+
+```text
+c = {value: 3, next: nothing}
+b = {value: 2, next: c}
+a = {value: 1, next: b}
+previous = nothing
+node = a
+while node != nothing:
+  after = node.next
+  node.next = previous
+  previous = node
+  node = after
+head = previous
+line = ""
+node = head
+while node != nothing:
+  line = line + text(node.value) + " "
+  node = node.next
+print(line)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "قلب الروابط", "src": "c = {value: 3, next: nothing}\nb = {value: 2, next: c}\na = {value: 1, next: b}\nprevious = nothing\nnode = a\nwhile node != nothing:\n  after = node.next\n  node.next = previous\n  previous = node\n  node = after\nhead = previous\nline = \"\"\nnode = head\nwhile node != nothing:\n  line = line + text(node.value) + \" \"\n  node = node.next\nprint(line)"}]}} caption="عند كل node، افتكر اللي بعده، خلّي ده يشاور لورا، وتقدّم. بياخد n خطوة وكام متغيّر." />
+
+السطر `after = node.next` هو المهم. قبل ما تقلب الرابط بتحفظ كان رايح فين. نفس الدرس: متضيّعش باقي السلسلة أبدًا.
+
+## ندخل أعمق: الـ arrays غالبًا بتكسب، والسلسلة اللي بتلف
+
+### ليه الـ structure "الأحسن" بتخسر كتير
+
+الـ linked list بتعمل إضافة بـ O(1) فالمفروض تكسب. لكن افتكر درس الـ arrays. عناصر الـ array جنب بعض، فالـ cache بتاع المعالج بيجيب اللي بعده ببلاش. أما الـ nodes فمتفرقة، وكل خطوة للـ node اللي بعده هي **cache miss**، رحلة طويلة للذاكرة. الأجهزة بتتحرك بين الجيران أسرع بكتير لدرجة إن array بإضافة O(n) غالبًا بتغلب list لما العناصر كام ألف. استخدم linked list لما:
+
+- بتمسك nodes وبتكرر الإضافة والحذف جنبها، أو
+- العناصر كبيرة ومينفعش تتنسخ أو تتحرك، أو
+- هي **لبنة بناء** لحاجة تانية. الـ stacks والـ queues وخانات الـ hash table والـ graphs كتير منها بيتبني من nodes متوصلة.
+
+### السلسلة اللي بتلف
+
+غلطة في الروابط ممكن تخلّي آخر node يشاور على node قبله. المشي اللي مستني `nothing` مش هيخلص أبدًا. إزاي تكتشف ده من غير كراسة بالـ nodes اللي زرتها؟ استخدم **ماشيين اتنين**، بطيء بيتحرك node واحدة وسريع بيتحرك اتنين. في سلسلة مستقيمة السريع بيوصل للآخر. وفي سلسلة بتلف بيلحق البطيء في الآخر وبيتقابلوا.
+
+```text
+a = {value: 1, next: nothing}
+b = {value: 2, next: nothing}
+c = {value: 3, next: nothing}
+d = {value: 4, next: nothing}
+a.next = b
+b.next = c
+c.next = d
+d.next = b
+slow = a
+fast = a
+steps = 0
+meet = false
+while fast != nothing and steps < 30:
+  slow = slow.next
+  fast = fast.next
+  if fast != nothing:
+    fast = fast.next
+  if fast == slow:
+    meet = true
+    break
+  steps = steps + 1
+print(meet)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "السلحفاة والأرنب", "src": "a = {value: 1, next: nothing}\nb = {value: 2, next: nothing}\nc = {value: 3, next: nothing}\nd = {value: 4, next: nothing}\na.next = b\nb.next = c\nc.next = d\nd.next = b\nslow = a\nfast = a\nsteps = 0\nmeet = false\nwhile fast != nothing and steps < 30:\n  slow = slow.next\n  fast = fast.next\n  if fast != nothing:\n    fast = fast.next\n  if fast == slow:\n    meet = true\n    break\n  steps = steps + 1\nprint(meet)"}]}} caption="السريع لحق البطيء جوّه اللفّة، يعني السلسلة فيها cycle. الذاكرة المستخدمة متغيّرين بس، O(1)." />
+
+ده اسمه **Floyd's cycle detection**. مفضّل في المقابلات، وكمان هي الطريقة اللي أدوات حقيقية بتكتشف بيها اللفّات اللي مبتخلصش في بيانات متوصلة.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تغيير الروابط بترتيب غلط.** احفظ الـ node اللي بعده الأول، وإلا هتضيّع باقي الليستة.
+- **تنسى الليستة الفاضية.** لو الـ head هو `nothing` يبقى `head.next` error. جرّب الحالة دي.
+- **تنسى تحدّث الـ head.** لما تضيف قبل أول node، الـ node الجديد هو الـ head دلوقتي.
+- **تتوقع قراية سريعة.** `list[500]` يعني مشي 500 رابط.
+
+</Note>
+
+<Note kind="life" title="الـ linked lists حواليك">
+
+- القطر: كل عربية متوصلة بالتانية. إضافة عربية خطّاف واحد، ومفيش حاجة تانية بتتحرك.
+- قايمة تشغيل كل أغنية عارفة اللي بعدها مين، أو رابط "الصفحة الجاية" تحت نتايج البحث.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "أنهي عملية أرخص على الـ linked list؟", o: ["قراية العنصر 500", "إضافة node في الأول", "البحث عن قيمة", "قراية آخر عنصر"], a: 1, why: "الـ node اللي في الأول في إيدك فعلًا، فرابطين بس بيتغيّروا." },
+  { q: "بتضيف B بعد A. ليه لازم نظبط B.next الأول؟", o: ["مفيش فرق", "A.next ممنوع يتغيّر", "وإلا محدش هيفتكر باقي الليستة فين", "الـ head هيتحرك"], a: 2, why: "لو وجّهت A لـ B الأول، هتمسح الرابط الوحيد لـ C." },
+  { q: "ليه الـ array غالبًا بتغلب الـ linked list في الواقع؟", o: ["كودها أقصر", "العناصر الجيران بتتحمّل مع بعض في الـ cache", "الـ lists مبتشيلش أرقام", "الـ arrays مبتنسخش"], a: 1, why: "المعالج بيقرا الذاكرة في قطع جيران، والـ nodes متفرقة." },
+  { q: "إيه اللي بيحدد نهاية الـ linked list؟", o: ["رقم مخصوص", "الـ head", "رابط next فاضي", "قيمة الـ tail"], a: 2, why: "آخر node مفيش حاجة يشاور عليها." }]} />
+
+<Exercise title="عدّ الصناديق">
+
+اكتب دالة `count(head)` ترجّع عدد الـ nodes في الليستة. لليستة A وB وC لازم ترجّع 3، وللليستة الفاضية (`nothing`) لازم ترجّع 0.
+<Fragment slot="solution">
+
+```text
+function count(head):
+  n = 0
+  node = head
+  while node != nothing:
+    n = n + 1
+    node = node.next
+  return n
+c = {value: "C", next: nothing}
+b = {value: "B", next: c}
+a = {value: "A", next: b}
+print(count(a))
+print(count(nothing))
+```
+
+ده نفس المشي بتاع الطباعة، بعدّاد بدل الـ print. بياخد `O(n)` خطوة لأن مفيش اختصار: محدش عارف الطول إلا لو متخزّن. تطبيقات كتير للـ list بتحتفظ بحقل `size` وبتحدّثه مع كل إضافة وحذف، عشان يبقى O(1).
+
+</Fragment>
+</Exercise>

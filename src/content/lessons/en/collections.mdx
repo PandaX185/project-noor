@@ -1,0 +1,180 @@
+---
+summary: "One variable for one value is not enough for a shop. Learn lists, dictionaries, sets and tuples, and above all how to choose between them."
+mission: "I have price_1, price_2 and price_3, and tomorrow forty new products arrive. I am patient, but I am not writing price_40. Let us build proper shelves: some in order, some with labels."
+minutes: 37
+needs: ["references", "loops"]
+takeaways:
+  - "A list keeps things in order, and you find them by position, starting at 0."
+  - "A dictionary connects a key to a value, and you find the value by its key."
+  - "A set only answers “is it in there?”, and holds nothing twice."
+  - "Choose by the question you will ask most often."
+refs:
+  - { title: "Python tutorial: Data structures", url: "https://docs.python.org/3/tutorial/datastructures.html", note: "Lists, sets, tuples and dictionaries with many small examples." }
+  - { title: "MDN: Keyed collections", url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Keyed_collections", note: "Map and Set in JavaScript, and when to choose them." }
+---
+
+## Two ways to find things
+
+In a **queue** you are number 1, 2, 3. The position matters. In a **cloakroom** you hand over a tag and receive exactly your coat. Nobody asks where it hangs.
+
+Those are the two most important collections in programming: the **list** and the **dictionary**. Everything else is a variation.
+
+## Lists: in order
+
+```text
+queue = ["Mona", "Karim", "Laila"]
+print(queue[0])
+print(queue[length(queue) - 1])
+queue.add("Hassan")
+print(queue)
+```
+
+- The square brackets after a name mean “the one at position…”. That position is the **index**.
+- It starts at **0**. The index says how many items come *before* it. The first has none.
+- So in a list of 3, the last index is 2. `queue[3]` is an error, and probably the most common one in the world.
+
+<Sim name="code" opts={{"programs": [{"name": "A queue", "src": "queue = [\"Mona\", \"Karim\", \"Laila\"]\nprint(queue[0])\nprint(queue[length(queue) - 1])\nqueue.add(\"Hassan\")\nprint(queue)"}]}} caption="Four people in the end. Which index does Hassan have?" />
+
+Use a list when order matters, when the same thing may appear twice, or when you will simply go through everything.
+
+Adding at the end is quick. Inserting at the front is not, because everyone behind has to move one place, as in a real queue. The next stage measures this exactly.
+
+## Dictionaries: by name
+
+```text
+prices = {tea: 10, juice: 15}
+print(prices["tea"])
+prices["mint"] = 12
+prices["tea"] = 11
+print(prices)
+```
+
+A dictionary stores pairs: a **key** and its **value**. The key is unique. Writing to a key that exists replaces its value, and writing to a new one creates it. Every language has it under some name: dictionary, map, hash, object.
+
+<Sim name="code" opts={{"programs": [{"name": "Prices", "src": "prices = {tea: 10, juice: 15}\nprint(prices[\"tea\"])\nprices[\"mint\"] = 12\nprices[\"tea\"] = 11\nprint(prices)"}, {"name": "Empty shelves", "src": "stock = {tea: 5, milk: 0}\nfor item in stock:\n  if stock[item] == 0:\n    print(\"Buy\", item)\nprint(\"mint\" in stock)"}]}} caption="“in” asks whether a key exists. A loop over a dictionary goes through its keys." />
+
+The surprising thing is the speed. Finding one key among ten million takes about as long as among ten. The trick behind it, the hash table, has its own lesson in the next stage.
+
+If you ask for a key that is not there, you get an error in some languages and an empty value in others. So check with `in` first when you are not sure.
+
+## The counting pattern
+
+“How many of each?” is one of the most useful things a dictionary can do. The key is the item, and the value is the count so far.
+
+<Sim name="code" opts={{"programs": [{"name": "How many of each?", "src": "orders = [\"tea\", \"juice\", \"tea\", \"tea\"]\ncount = {}\nfor item in orders:\n  if item in count:\n    count[item] = count[item] + 1\n  else:\n    count[item] = 1\nprint(count)"}]}} caption="The first time an item appears, its count is created. After that, it grows." />
+
+Learn this one by heart. Votes, words in a text, visits per page and sales per product are all the same eight lines.
+
+## Sets and tuples
+
+- A **set** is a dictionary without values. It holds each thing once and answers “is it in there?” at once. It suits “who has already paid?” and removing duplicates.
+- A **tuple** is a small fixed group whose positions have a meaning, such as `(30.04, 31.24)` for a place on the map. In most languages it cannot be changed.
+
+## A string is a row of characters
+
+Text, or a **string**, behaves much like a list whose items are single characters. So you already know half of it: `word[0]` is the first character, `length(word)` counts them, and a loop goes through them one by one.
+
+<Sim name="code" opts={{"programs": [{"name": "Cleaning up a line", "src": "line = \"  tea, mint, juice \"\nclean = line.trim()\nprint(clean[0], length(clean))\nprint(clean.upper())\nprint(clean)\nitems = clean.split(\", \")\nprint(items)\norder = \"\"\nfor item in items:\n  order = order + item + \"/\"\nprint(order)"}], "heap": true}} caption="trim removes the spaces at both ends, and split cuts at every comma. The original stays as it was." />
+
+- **Cut and join.** `split` turns one string into a list of strings. This is how a line from a file or a form becomes data.
+- **Clean before you compare.** `"Tea "` and `"tea"` are different to a computer. Use `trim` and `lower` first.
+- **It never changes.** In most languages a string is immutable. `upper` gives back a *new* string, so store the result.
+
+That last point has a price. Adding to a string in a loop builds a new string every time. For ten pieces nobody notices. For a hundred thousand, collect the pieces in a list and join them once at the end.
+
+And be careful with “one character”: in some languages an emoji, or an Arabic letter with its vowel mark, counts as two or more. The lesson on text showed why.
+
+## Shelves inside shelves
+
+Collections can hold collections. A list of dictionaries is the most common shape of data anywhere:
+
+<Sim name="code" opts={{"programs": [{"name": "A menu", "src": "menu = [{name: \"tea\", price: 10}, {name: \"juice\", price: 15}]\nfor item in menu:\n  print(item.name, \"costs\", item.price)\nprint(menu[1].price)"}]}} caption="A list, because the order matters. A dictionary for each item, because its parts have names." />
+
+A page of messages, a product catalogue and a list of friends all arrive in this shape. The next stage of the kiosk will turn each of these records into an object with abilities of its own.
+
+## Which one?
+
+| Your question | Choose |
+|---|---|
+| What comes third? What is next? | list |
+| What is the price of tea? | dictionary |
+| Have I seen this before? | set |
+| Two or three values that belong together | tuple or record |
+
+## The exact rules
+
+<Rules of="collections" />
+
+## Going deeper: what does each operation cost?
+
+A list is quick at some things and slow at others. You do not have to learn the table by heart if you know the reason: **a list is one unbroken row in memory.**
+
+| Operation on a list of n items | Work | Why |
+|---|---|---|
+| `list[i]` | one step | address = start + i × size. A multiplication and you are there |
+| `list.add(x)` at the end | one step, usually | the place behind the last one is free |
+| `list.pop()` from the end | one step | nobody has to move |
+| `list.pop(0)` from the front | n steps | everybody behind moves up by one |
+| `x in list` | up to n steps | it may be anywhere, so look at each one |
+
+Look at the last row and compare it with a dictionary. `key in prices` takes about **one** step, whatever the size. If your loop asks “have I seen this before?” for 10,000 items, the list needs up to 50 million comparisons and the dictionary 10,000. Same result, one different line.
+
+### What does “usually” mean in the second row?
+
+The row was created with a certain length. What if the place behind it belongs to somebody else? Then the list has to **move**: reserve a larger space, copy everything over, give the old one back. That costs n steps.
+
+The clever part is how much larger. If the list grew by one place each time, *every* `add` would copy everything. So it **doubles**:
+
+| Items added | Space | Copied so far |
+|---|---|---|
+| 4 | 4 | 0 |
+| 5 | 8 | 4 |
+| 9 | 16 | 4 + 8 = 12 |
+| 17 | 32 | 12 + 16 = 28 |
+| 1,025 | 2,048 | 2,044 |
+
+After 1,025 additions, 2,044 copies were made, which is about **two per item**. One addition is expensive now and then, and all of them together are cheap. This way of counting is called **amortized cost**, like a monthly ticket: expensive on the first day, and cheap per journey. (Real languages often grow by less than double. The idea is the same.)
+
+### And why is the dictionary so quick?
+
+It turns the key into a number, and the number into a place on the shelf. So it does not search, it **calculates where to look**, just as the cache did inside the PC. What happens when two keys want the same place is one of the best stories in the warehouse.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Searching a list again and again.** If you often look things up by name, you want a dictionary.
+- **Changing a list while looping over it.** Remove an item and the rest move up, so the loop skips one. Build a new list instead.
+- **Two parallel lists**, one of names and one of prices. Sort one and everything is mixed up. Use one list of records.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "A list has 5 items. What is the index of the last?", o: ["5", "4", "0", "6"], a: 1, why: "Counting starts at 0, so it is one less than the length." },
+  { q: "You want the phone number that belongs to a name. What fits best?", o: ["list", "dictionary", "set", "tuple"], a: 1, why: "You search by key and receive a value." },
+  { q: "A dictionary has the key tea with the value 10. What does `prices[\"tea\"] = 11` do?", o: ["Adds a second tea", "Replaces the 10", "An error", "Nothing"], a: 1, why: "A key exists only once." }]} />
+
+<Exercise title="the best seller">
+
+From a list of sold items, find how often each was sold and which one was sold most.
+
+<Fragment slot="solution">
+
+```text
+sold = ["tea", "mint", "tea", "juice", "mint", "tea"]
+count = {}
+for item in sold:
+  if not (item in count):
+    count[item] = 0
+  count[item] = count[item] + 1
+best = sold[0]
+for item in count:
+  if count[item] > count[best]:
+    best = item
+print(count)
+print("Best seller:", best)
+```
+
+Tea was sold three times. The first loop counts, and the second is the “best so far” pattern from the lesson on loops, this time over the keys.
+
+</Fragment>
+</Exercise>

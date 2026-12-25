@@ -1,0 +1,26 @@
+---
+import { t } from '../data/ui';
+import type { Lang } from '../data/curriculum';
+interface Props { name: string; caption: string; opts?: Record<string, unknown> }
+const { name, caption, opts = {} } = Astro.props;
+const u = t(Astro.params.lang as Lang);
+---
+<figure class="sim" data-sim={name} data-opts={JSON.stringify(opts)} data-pagefind-ignore>
+  <div class="stage"><p class="muted loading">{u.simLoading}</p><noscript><p>{u.noJs}</p></noscript></div>
+  <figcaption>{caption}</figcaption>
+</figure>
+<script>
+  import type { Mount } from '../sims/dom';
+  const all = import.meta.glob<{ default: Mount }>('../sims/lab/*.ts');
+  const io = new IntersectionObserver((es) => es.forEach(async (e) => {
+    if (!e.isIntersecting) return;
+    io.unobserve(e.target);
+    const f = e.target as HTMLElement;
+    const m = await all[`../sims/lab/${f.dataset.sim}.ts`]();
+    const stage = f.querySelector<HTMLElement>('.stage')!;
+    stage.replaceChildren();
+    m.default(stage, document.documentElement.lang === 'ar' ? 'ar' : 'en', JSON.parse(f.dataset.opts!));
+    f.dataset.ready = '1';
+  }), { rootMargin: '500px' });
+  document.querySelectorAll('.sim').forEach((f) => io.observe(f));
+</script>

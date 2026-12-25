@@ -1,0 +1,122 @@
+---
+summary: "The processor does not understand your text. Meet the two translators, the compiler and the interpreter, and see what each one is good at."
+mission: "A tourist came to our window and asked for tea in a language I do not speak. I had two ideas: fetch someone to translate sentence by sentence, or have the whole menu translated once and printed. Funny, because our program has the same problem. The processor does not speak our language either."
+minutes: 22
+needs: ["programs"]
+takeaways:
+  - "Source code is text for people. A processor carries out only its own numbered instructions."
+  - "A compiler translates the whole program first and leaves a finished file. An interpreter reads the program and carries it out as it goes."
+  - "Compiled programs start working at full speed. Interpreted ones are quicker to try out and to change."
+  - "Most languages you will meet use a mixture of both."
+refs:
+  - { title: "Crafting Interpreters: A map of the territory", url: "https://craftinginterpreters.com/a-map-of-the-territory.html", note: "A clear picture of every road from text to a running program. Free to read." }
+  - { title: "Python documentation: Glossary, “interpreted” and “bytecode”", url: "https://docs.python.org/3/glossary.html", note: "How Python describes itself, in a few lines." }
+  - { title: "Compiler Explorer", url: "https://godbolt.org", note: "Type C or another language on the left and see the machine orders on the right." }
+---
+
+## The missing link
+
+You wrote `print("Welcome")`, and the word appeared. But remember what is inside the PC. The processor knows orders such as `LOAD`, `ADD` and `JUMP`, and even those are only numbers. It has never heard of `print`.
+
+To the computer, your program is a **text file**: a row of characters, stored as bytes like any letter to a friend. This text is called **source code**. Between it and the processor someone has to translate. There are two ways to do it, and you know both from ordinary life.
+
+## Two ways to help a tourist
+
+**The interpreter** stands beside you. The tourist says a sentence, the interpreter says it in your language, you react. Then the next sentence. You can begin at once. But the interpreter must be there every single time, and if the tourist repeats a sentence a hundred times, it is translated a hundred times.
+
+**The translator of a book** works differently. You hand over the whole text and wait. At the end you get a finished book. From then on everybody can read it at full speed, and the translator can go home.
+
+In programming the second one is called a **compiler**.
+
+<Sim name="flow" opts={{"h":300,"w":140,"nodes":[["src",90,60,"Source code"],["int",390,60,"Interpreter"],["com",90,160,"Compiler"],["exe",90,255,"Finished file"],["cpu",390,255,"Processor"]],"links":["src>int","int>cpu","src>com","com>exe","exe>cpu"],"steps":[{"on":["src"],"t":"You have written your program. It is only text."},{"on":["src","int"],"go":"src>int","t":"Road one, the interpreter. It is itself a program that is already running. It reads your first line."},{"on":["int","cpu"],"go":"int>cpu","t":"It understands what you want and lets the processor do it, immediately. Then it reads the next line."},{"on":["src","com"],"go":"src>com","t":"Road two, the compiler. It reads your whole text and does nothing of what it says. It only translates."},{"on":["com","exe"],"go":"com>exe","t":"The result is a new file, full of instructions for this kind of processor."},{"on":["exe","cpu"],"go":"exe>cpu","t":"Now you start that file. Neither your text nor the compiler is needed any more."}]}} caption="One text, two roads to the same processor." />
+
+## What that looks like in real life
+
+You write a file and type a command. In Python there is one step:
+
+```text
+python kiosk.py          run it
+```
+
+In C there are two, and in between a new file appears on the drive:
+
+```text
+gcc kiosk.c -o kiosk     translate it
+./kiosk                  run it
+```
+
+You can delete `kiosk.c` now, and `kiosk` still works. You can give it to somebody who has never heard of C. For the Python file, the other person needs Python on their computer.
+
+But there is a catch. The finished file contains instructions for **one** kind of processor and one operating system. A program compiled for Windows does not start on a phone. The Python text runs wherever there is a Python.
+
+## Compared fairly
+
+| | Compiler | Interpreter |
+|---|---|---|
+| When does it translate? | once, before the start | every time, while running |
+| What do you get? | a finished file | nothing, only the effect |
+| How fast does it run? | fast | slower, often many times |
+| After a small change? | translate again, then start | just start |
+| What does the user need? | only the finished file | the interpreter too |
+| Good for | games, browsers, operating systems | small tools, trying things out, data analysis |
+
+Think of the kiosk. For **one** tourist, the interpreter is faster, because by the time the menu is printed, that person has left. For a thousand tourists, the printed menu wins by a mile.
+
+## When do you find out about a mistake?
+
+This is the difference you will *feel* most. Look at this program, in which somebody tries to subtract 5 from a word:
+
+<Sim name="code" opts={{"programs": [{"name": "A nonsense sum", "src": "print(\"Tea: 10\")\nprint(\"Biscuit: 5\")\nprint(\"Welcome\" - 5)"}]}} caption="Two lines work. Then it hits the third." />
+
+Our interpreter carries out two lines and falls over at the third. If that line stood in a rarely used corner, you might find out months later, from a customer.
+
+A Java compiler reads *everything* first. It sees text minus a number, refuses, and creates no file at all. The mistake is found at your desk. So we have two moments with two names:
+
+- **Compile time**: while translating. Mistakes found here never reach a customer.
+- **Runtime**: while the program is working.
+
+A **syntax error**, a missing bracket for example, is found before the start in both worlds, since even an interpreter normally reads the whole file once before it begins.
+
+## Reality is mixed
+
+Pure forms are rare. Most languages take something from each:
+
+- **C, C++, Rust, Go**: compiled to machine instructions, all in advance.
+- **Java, C#**: compiled to **bytecode**, simple orders for a processor that does not exist. A *virtual machine* on every device plays that processor.
+- **Python**: does the same quietly by itself, and then interprets the bytecode.
+- **JavaScript**: starts by interpreting. If the browser notices that a piece runs again and again, it compiles that piece on the fly. This is called **JIT**, “just in time”.
+
+So be careful with the sentence “Python is an interpreted language”. A *language* is a set of rules. Compiled or interpreted says how a particular *tool* carries it out.
+
+### And on this page?
+
+The programs in this story are **interpreted**. A small interpreter, itself written in TypeScript, runs inside your browser and reads your lines. That is why there is nothing to install, and why you can press “Next line”: it can stop after each one and show you the memory. You will meet its language properly in the next lesson, and at the end of this story we will open the translator and look inside.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking that the compiler runs your program.** It only translates. If you forget to start the result, nothing happens.
+- **Forgetting to compile again.** You changed the text, but the old file is still being started. Every C programmer has lost an hour to this.
+- **“Compiled means free of mistakes.”** The compiler checks the grammar and the types. Whether 10 should have been 100, it cannot know.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "You receive a program as one finished file and need nothing else to run it. What was used?", o: ["An interpreter", "A compiler", "A comment", "A debugger"], a: 1, why: "The translation is finished, so the translator is no longer needed." },
+  { q: "You change one line and want to see the effect at once. Which is more convenient?", o: ["An interpreter", "A compiler", "Neither can do it", "Only machine code"], a: 0, why: "There is no separate step of translating in between." },
+  { q: "Subtracting a number from a word is reported before the program starts. When was it found?", o: ["At runtime", "At compile time", "Never", "After the end"], a: 1, why: "The compiler checked the types while translating." },
+  { q: "Why does the same Python file run on Windows and on a Mac?", o: ["Both have the same processor", "The file contains machine instructions for both", "Each has its own Python that reads the text", "It does not"], a: 2, why: "The interpreter is different on each system. Your text stays the same." }]} />
+
+<Exercise title="which road would you take?">
+
+Decide between compiling in advance and interpreting, and give one reason: (a) a video game with 60 pictures a second, (b) a ten-line script that renames your holiday photos, once, (c) a program that must run on a tiny sensor with very little memory.
+<Fragment slot="solution">
+
+**(a) Compile.** Every calculation happens millions of times, so the speed pays back the wait at once.
+
+**(b) Interpret.** It runs once. Writing and trying it out takes longer than running it, and you save the extra step.
+
+**(c) Compile.** There is no room on the sensor for an interpreter next to the program. The finished file contains only what is needed.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,172 @@
+---
+summary: "To load a program you need a running program. So how does the first one start? Follow the chain from the power button to the login screen."
+mission: "Every part is in place, and I have already packed my tools. One button is missing. But here is a riddle: the PC needs instructions to load its instructions. So who gives it the first one? Solve that with me, press the button, and then please help me climb out."
+minutes: 33
+needs: ["cpu-cycle", "storage", "io-interrupts"]
+takeaways:
+  - "At reset, the CPU starts at a fixed address where permanent firmware is waiting."
+  - "Booting is a chain in which each small program prepares and loads a more capable one."
+  - "Firmware wakes the hardware, the bootloader loads the kernel, and the kernel starts everything else."
+  - "Secure Boot checks a signature at each link, so that a tampered system does not start."
+refs:
+  - { title: "OSDev Wiki: Boot Sequence", url: "https://wiki.osdev.org/Boot_Sequence", note: "The PC boot process in technical detail, both old and new." }
+  - { title: "UEFI specifications", url: "https://uefi.org/specifications", note: "The official standard for modern PC firmware. A reference, not bedtime reading." }
+  - { title: "Linux: using the initial RAM disk", url: "https://www.kernel.org/doc/html/latest/admin-guide/initrd.html", note: "How the kernel manages before it can read the real disk." }
+---
+
+## The chicken and the egg
+
+To run, a program must be in RAM. To get it from the disk into RAM, a program must copy it. But RAM is empty at power-on. Who copies the first program?
+
+The word *boot* comes from this puzzle. It is short for “bootstrap”, from the old joke about lifting yourself off the ground by pulling on your own boot straps. The solution has two parts:
+
+1. **Some code never disappears.** It sits in a flash chip on the motherboard and is there from the first instant.
+2. **Each step loads a slightly bigger step.** Nobody has to do the entire job.
+
+## The chain
+
+<Sim name="flow" opts={{"h": 420, "w": 150, "nodes": [["psu", 95, 45, "Power"], ["cpu", 385, 45, "CPU reset"], ["fw", 385, 150, "Firmware"], ["bl", 95, 150, "Bootloader"], ["ker", 95, 260, "Kernel"], ["init", 385, 260, "First process"], ["ui", 240, 370, "Login screen"]], "links": ["psu>cpu", "cpu>fw", "fw>bl", "bl>ker", "ker>init", "init>ui"], "steps": [{"on": ["psu"], "t": "You press the button. The power supply starts up and checks that its voltages are stable. Until then, everything is held in reset."}, {"on": ["psu", "cpu"], "go": "psu>cpu", "t": "The “power good” signal arrives. The CPU leaves reset with a known program counter: the address built into its design."}, {"on": ["cpu", "fw"], "go": "cpu>fw", "t": "That address leads to the firmware in the flash chip. The first instructions run. At this moment even RAM is not ready."}, {"on": ["fw"], "t": "The firmware sets up RAM, tests the hardware, and finds the keyboard, the screen and the drives."}, {"on": ["fw", "bl"], "go": "fw>bl", "t": "It looks in its list of boot devices, finds a bootloader on the SSD, copies it to RAM and jumps to it."}, {"on": ["bl", "ker"], "go": "bl>ker", "t": "The bootloader may offer you a choice of systems. Then it loads the kernel into RAM and hands over control."}, {"on": ["ker"], "t": "The kernel takes over the memory, sets up its interrupt table, starts the timer and loads drivers."}, {"on": ["ker", "init"], "go": "ker>init", "t": "It mounts the main file system and starts the first ordinary program, process number 1."}, {"on": ["init", "ui"], "go": "init>ui", "t": "That process starts all the others: networking, sound, the desktop. The login screen appears. The PC is awake."}]}} caption="Power button to login screen on a typical PC. Press Play to watch the whole chain." />
+
+Now look at the links more closely.
+
+### 1. Reset: a known starting point
+
+A processor full of random values cannot be trusted. The reset signal puts it into a defined state. Most importantly, the **program counter gets a fixed value**, chosen by the designers. The motherboard is wired so that this address leads to the firmware chip. That is the answer to the question you started with: **the first instruction comes from the wiring itself.**
+
+### 2. Firmware: waking the hardware
+
+On modern PCs it is called **UEFI**. Its older predecessor was the **BIOS**, and many people still use that name for both. It has real work to do:
+
+- Main memory cannot be used until its timings have been set up. Until then the firmware works with a little of the CPU’s own cache as if it were RAM.
+- It performs a quick check, the **power-on self test**. Beeps or blinking lights at this stage usually mean that memory or graphics has failed, since there may be no screen to write on.
+- It finds the devices, and then consults the **boot order**.
+
+### 3. Bootloader: choosing and loading
+
+UEFI can read a simple file system, so it opens a small partition on the drive and runs a file from it. That is the **bootloader**, such as GRUB or Windows Boot Manager. It knows where the kernel is, lets you choose between systems, and passes options along.
+
+In the BIOS days this was much tighter. The firmware loaded only the first **512 bytes** of the disk, and that tiny program had to find and load everything else.
+
+### 4. Kernel: taking control
+
+The **kernel** is the core of the operating system. It starts with the machine all to itself and quickly builds the world other programs will live in: memory management, the interrupt table, the timer, drivers.
+
+There is one more chicken-and-egg problem. The driver for the disk may be stored *on that disk*. Linux solves it by having the bootloader load a small temporary file system into RAM, called **initramfs**, with the essential drivers inside.
+
+### 5. The first process
+
+Finally the kernel starts one ordinary program, with process ID 1. On most Linux systems it is **systemd**. It starts the services, often many at once, and at the end shows you the login screen.
+
+## Restart, sleep and hibernate
+
+| Action | What happens to RAM | Then |
+|---|---|---|
+| **Shut down** | emptied | the full chain runs next time |
+| **Sleep** | stays powered, everything else is off | back in a second or two |
+| **Hibernate** | copied to the drive, then power off | firmware runs, then RAM is restored |
+
+This also explains why “have you tried turning it off and on again?” works so often. Programs gather bad state over time: leaked memory, stuck drivers, wrong assumptions. A restart rebuilds everything from a known good beginning.
+
+## Trust from the first instruction
+
+Whoever controls an early link controls all the later ones. Malware in the bootloader would start before the antivirus and could hide from it.
+
+**Secure Boot** protects the chain. The firmware contains public keys, and each stage checks the **digital signature** of the next before running it. If a file was modified, the signature does not match and the boot stops. How signatures work comes in the Networking stage.
+
+<Note title="Phones and tiny devices">
+A phone follows the same story: a first program fixed in the chip, one or more bootloaders, and a kernel. A tiny microcontroller in a washing machine skips most of it. It runs its one program directly from flash, and is ready within milliseconds.
+</Note>
+
+## You did it
+
+Look back at the road from the first lesson. Switches became **numbers**. Transistors became **gates**. Gates learned to **add** and to **remember**. A clock and a list of orders made a **processor**. Caches and pipelines made it **fast**, storage let it survive the dark, and interrupts let it hear the world. And now it starts by itself.
+
+There is no magic layer. You can explain every step from here down to a voltage on a gate. The PC is awake, and you built it. Next, it needs someone to tell it what to do: **programming**.
+
+## Going deeper: what lies where on the drive
+
+The chain talks about “finding a bootloader on the SSD”. To the firmware, a drive is just a long row of numbered blocks of 512 bytes. How does it know where to look? Everybody has agreed on a layout, called **GPT**:
+
+| Place | What is there |
+|---|---|
+| block 0 | a dummy table that tells old software “this drive is in use, do not touch it” |
+| block 1 | the header: where the partition table is, plus checksums |
+| blocks 2 to 33 | the partition table: type, first block and last block of each partition |
+| first partition, a few hundred MB | the **EFI system partition**, in the simple FAT format |
+| the following partitions | your operating system and your files |
+| the very end | a second copy of the header and the table |
+
+Now the firmware’s job is clear. Read block 1, read the table, look for the partition with the type “EFI system”, and open a file there. The boot order in its settings names the file, and for a USB stick, which nobody has registered, there is an agreed name to try: `\EFI\BOOT\BOOTX64.EFI`.
+
+Notice what the firmware does *not* need to know: what Linux is, what Windows is, or how their file systems work. **It only has to understand one simple format. Each link in the chain knows just enough to find the next one.**
+
+### How BIOS managed with 512 bytes
+
+The old way was even more spartan. The firmware read block 0, checked that its last two bytes were `55 AA`, and jumped to its first byte. Those 512 bytes were divided like this:
+
+```text
+446 bytes  code     64 bytes  table of 4 partitions     2 bytes  55 AA
+```
+
+446 bytes of code is about as much text as this paragraph. It is just enough to load a somewhat larger program, which loads a larger one. Now you know why such old disks could have only four main partitions: 64 bytes, 16 for each.
+
+### When it does not start
+
+Every link reports differently, so the last thing you see tells you where the chain broke:
+
+- **Black screen, beeps:** the firmware never finished. Suspect memory, graphics or power.
+- **“No bootable device”:** the firmware works but found no bootloader. Check the drive and the boot order.
+- **A bootloader menu, then an error:** the bootloader runs but cannot find the kernel.
+- **Text runs past and then stops:** the kernel is running. Read the last lines, because they name the culprit.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking the BIOS or UEFI is part of Windows.** It belongs to the motherboard, and works with no drive attached.
+- **Thinking the operating system runs first.** At least two programs have run before it.
+- **Turning off the power during a firmware update.** If the first link is damaged, nothing after it can start.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "Where does the CPU find its very first instruction?", o: ["In RAM, left over from last time", "On the SSD", "At a fixed address that leads to the firmware chip", "The keyboard controller sends it"], a: 2, why: "RAM is empty, and a drive needs software to be read. Only the firmware is directly reachable." },
+  { q: "The computer beeps, and the screen stays black. Which stage most likely failed?", o: ["The bootloader", "The firmware’s self test", "The login screen", "The kernel’s drivers"], a: 1, why: "Beeps come from the power-on self test, usually because of memory or graphics." },
+  { q: "Why does Linux use an initramfs?", o: ["To boot without a CPU", "To provide the drivers needed to reach the real disk", "To speed up games", "To store user files"], a: 1, why: "The kernel cannot read drivers from a disk that it cannot access yet." }
+]} />
+
+<Exercise title="diagnose the machine">
+
+Name the most likely stage at fault: (a) nothing at all happens, no fan and no light; (b) “no bootable device found”; (c) the system logo appears, then an error says that the main file system cannot be mounted.
+
+<Fragment slot="solution">
+
+**(a)** Power: the supply, the cable or the button. The chain never started.
+
+**(b)** Between the firmware and the bootloader. The firmware works, since it wrote the message, but it found no bootloader. Check the boot order, the drive’s connection, or a forgotten USB stick.
+
+**(c)** The kernel. It was loaded and is running, but cannot reach its file system: a missing driver, wrong settings or a damaged drive.
+
+Knowing the order turns “it doesn’t work” into a short list.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="design a boot for a robot">
+
+A robot has a chip with 64 KB of flash and 16 KB of RAM. You want to update its software over the air, without ever risking a dead robot. How would you arrange the flash?
+
+<Fragment slot="solution">
+
+One good design has three parts:
+
+1. A tiny **bootloader** that is never updated.
+2. **Slot A**, the current program.
+3. **Slot B**, room for the new version.
+
+Download into the unused slot, verify its checksum and signature, then change one small flag that says which slot to boot. If the new version does not report “I am healthy” after a few tries, the bootloader goes back to the old slot.
+
+Phones use the same A/B idea. It is also the lesson from safe file saving: never destroy the old version before the new one is proven.
+
+</Fragment>
+</Exercise>

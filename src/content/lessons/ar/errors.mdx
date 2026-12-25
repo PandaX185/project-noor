@@ -1,0 +1,145 @@
+---
+summary: "الحاجات بتغلط: خانة فاضية، ملف مش موجود، نت فصل. اتعلم تتوقعها، وتبلّغ عنها بوضوح، وتمسكها في المكان الصح."
+mission: "زبون طلب قهوة. واحنا مبنبيعش قهوة، فأنا طفيت خالص والطابور واقف. إحراج ملوش وصف. ساعدني نعمل شبكة أمان، عشان طلب غريب واحد ميقفلش المحل."
+minutes: 35
+needs: ["functions", "collections"]
+takeaways:
+  - "الخطأ اللي محدش يمسكه بينهي البرنامج."
+  - "الـ `throw` بتبلّغ عن مشكلة، والـ `try` والـ `catch` بيتعاملوا معاها."
+  - "الخطأ بيطلع لفوق في النداءات المستنية لحد ما حد يمسكه."
+  - "امسك اللي تقدر تعمل فيه حاجة بس. ومتبلعش خطأ في السكات أبدًا."
+refs:
+  - { title: "Python tutorial: Errors and exceptions", url: "https://docs.python.org/3/tutorial/errors.html", note: "الـ try والـ except والـ finally وإزاي ترمي خطأ بنفسك. بالإنجليزي." }
+  - { title: "Rust Book: Error handling", url: "https://doc.rust-lang.org/book/ch09-00-error-handling.html", note: "طريقة مختلفة، الخطأ فيها قيمة عادية بترجع." }
+---
+
+## الغلط 3 أنواع
+
+1. **مبيبدأش أصلًا.** نسيت قوس. الكمبيوتر مش عارف يقرا البرنامج: **syntax error**. مزعج ومش مؤذي، لأنك بتلاقيه فورًا.
+2. **بيقف في النص.** البرنامج طلب سعر حاجة مش موجودة: **runtime error**.
+3. **بيشتغل ويدّي إجابة غلط.** ده **logic error**، وهو الأوحش، لأن محدش بيحذّرك. ودرس الـ testing والـ debugging معمولين عشانه.
+
+الدرس ده عن النوع التاني.
+
+<Sim name="code" opts={{"programs": [{"name": "من غير شبكة", "src": "prices = {tea: 10}\nprint(\"Open\")\nprint(prices[\"coffee\"])\nprint(\"Closed\")"}]}} caption="كلمة Closed عمرها ما بتظهر. كل اللي بعد الخطأ ضاع." />
+
+## الـ try والـ catch
+
+لاعب السيرك بيتدرّب سنين عشان ميقعش. وبرضه فيه شبكة تحته.
+
+<Sim name="code" opts={{"programs": [{"name": "بشبكة", "src": "prices = {tea: 10}\nprint(\"Open\")\ntry:\n  print(prices[\"coffee\"])\ncatch e:\n  print(\"Sorry, we do not have that\")\nprint(\"Closed\")"}]}} caption="الخطأ بينطّ على catch على طول، وبعدها البرنامج يكمّل." />
+
+- في **`try`** بتحط السطور اللي ممكن تفشل.
+- لو واحد فشل، باقي الـ `try` **بيتفوّت**، والـ `catch` بتشتغل.
+- لو محدش فشل، الـ `catch` بتتفوّت.
+- والـ `e` فيها وصف اللي حصل.
+
+## إنك تبلّغ عن مشكلة
+
+تقدر ترمي خطأ بنفسك بـ `throw` (وفي Python اسمها `raise`):
+
+<Sim name="code" opts={{"programs": [{"name": "الفلوس ناقصة", "src": "function pay(balance, price):\n  if price > balance:\n    throw \"Not enough money\"\n  return balance - price\ntry:\n  print(pay(20, 15))\n  print(pay(20, 50))\n  print(\"This line is skipped\")\ncatch e:\n  print(\"Problem:\", e)"}]}} caption="الـ function مش هتعرف ترد رد مفهوم، فبترفض." />
+
+طب ما نرجّع −1 وخلاص؟ لأن محدش هياخد باله. اللي نادى هيجمع −1 على الحساب ويكمّل يومه. الـ exception مينفعش يعدّي من غير ما حد يشوفه. **فشل بصوت عالي أحسن من إجابة غلط في السكات.**
+
+## بيوصل لفين
+
+وهنا الجزء الحلو. الـ function اللي بتكتشف المشكلة غالبًا متعرفش تتصرف إزاي. الـ `read_price` عارفة إن الخانة فاضية. بس نسأل تاني؟ نسيبها؟ نعتبرها صفر؟ الكاشير بس اللي يقرر.
+
+<Sim name="code" opts={{"programs": [{"name": "طالع في النداءات", "src": "function read_price(input):\n  if input == \"\":\n    throw \"The price is empty\"\n  return number(input)\nfunction bill(input):\n  return read_price(input) * 2\nfunction till(input):\n  try:\n    print(\"Pay\", bill(input))\n  catch e:\n    print(\"Please type the price again\")\ntill(\"15\")\ntill(\"\")"}]}} caption="الخطأ عدّى على bill، ودي متعرفش عنه حاجة، ووصل لـ till." />
+
+الخطأ بيسيب frame ورا frame، زي شكوى طالعة من موظف لمديره لمدير مديره، لحد ما حد يقول «دي عندي». ولو وصل للبرنامج الأساسي ومحدش مسكه، البرنامج بيخلص ويطبع الـ **stack trace**: قايمة النداءات اللي عدّى عليها. اقراها، متخافش منها. دي بتقولك السطر والسكة اللي وصّلت ليه.
+
+ولغات كتير فيها كمان **`finally`**: سطور بتشتغل في كل الأحوال، حصل خطأ أو محصلش. وده المكان الصح اللي تقفل فيه ملف أو اتصال.
+
+## لما يبقى عادي
+
+«مش موجود» كتير بتبقى إجابة عادية جدًا. ساعتها الـ exception تقيل عليها:
+
+<Sim name="code" opts={{"programs": [{"name": "«لأ» عادية", "src": "function find_price(prices, item):\n  if item in prices:\n    return prices[item]\n  return nothing\nprice = find_price({tea: 10}, \"mint\")\nif price == nothing:\n  print(\"Not on the menu\")\nelse:\n  print(price)"}]}} caption="الـ function بترجّع nothing، واللي نادى بيتأكد." />
+
+وفيه لغات زي Go و Rust بتعامل كل فشل متوقّع كده: الـ function بترجّع يا نتيجة يا خطأ، وانت لازم تبص. والقاعدة: **متوقّع يبقى قيمة بترجع، مش متوقّع يبقى exception.**
+
+## الأصول
+
+- **فتّش على الباب.** اللي جاي من الناس أو الملفات أو النت ممكن يبقى أي حاجة. اتأكد منه مرة واحدة أول ما يدخل.
+- **رسالتين.** اللي على الكاشير محتاج «اكتب السعر تاني لو سمحت». والمبرمج محتاج التفاصيل، في ملف log.
+- **قول نعمل إيه.** «حدث خطأ ما» مفادتش بني آدم من يوم ما اتخترعت.
+
+## القواعد بالظبط
+
+<Rules of="errors" />
+
+## أعمق شوية: سيب المطبخ نضيف
+
+الـ error مش بس بيوقف سطر. ده بينطّ من نص شغلك، وكل اللي بعد السطر ده بيتساب. طب لو كان فيه حاجة مهمة؟ ملف لسه مفتوح، درج لسه مفتوح، فلوس اتاخدت خلاص؟
+
+<Sim name="code" opts={{"programs": [{"name": "الدرج دايمًا بيتقفل", "src": "log = []\nfunction serve(item):\n  log.add(\"open drawer\")\n  try:\n    if item != \"tea\":\n      throw \"no \" + item\n    log.add(\"sold \" + item)\n  catch problem:\n    log.add(\"problem: \" + problem)\n  log.add(\"close drawer\")\n\nserve(\"tea\")\nserve(\"coffee\")\nfor line in log:\n  print(line)"}]}} caption="الشاي ماشي تمام. القهوة فيها مشكلة. بص على آخر سطر في كل واحد." />
+
+الـ `"close drawer"` مكتوبة **بعد** الـ try/catch كله، فبنوصلها في الحالتين. ده ينفع طول ما المشكلة بتتمسك هنا. لو عايز تعدّي الـ error للي ناداك *وبرضه* تنضّف وراك، أغلب اللغات فيها block مخصوص:
+
+```text
+Python                          Java
+f = open("bill.txt")            try (var f = open("bill.txt")) {
+try:                                write(f);
+    write(f)                    }   // closed here, whatever happens
+finally:
+    f.close()   # always
+```
+
+شكل الـ Java بيربط القفل بآخر الـ block، عشان محدش ينسى. و Python عندها نفس الحاجة بـ `with`، و C++ و Rust بيعملوها لوحدهم مع كل حاجة. **لما تفتح حاجة، قرر في نفس الدقيقة مين هيقفلها.** (لغة Sahl مفيهاش `finally`. دي من الحاجات القليلة اللي سبناها.)
+
+### ده error، ولا «مفيش» وخلاص؟
+
+زبون بيدوّر على صنف مش موجود. ده error؟ على حسب انت سألت إيه:
+
+| الموقف | رد بـ | عشان |
+|---|---|---|
+| «فيه قهوة؟» | `nothing` أو `false` | «لأ» إجابة عادية جدًا |
+| «بيع القهوة!» | error | الأمر مينفعش يتنفّذ |
+| «اجمع الليستة دي»، والليستة `nothing` | error | اللي نادى عنده bug ولازم يعرف |
+
+خطورة الـ `nothing` إنها **ساكتة**. لو اللي نادى نسي يتأكد، هتفضل تتمشى في البرنامج وتعمل مصيبة بعيد عن مكانها الأصلي. الـ error صوته عالي وبيقول المكان بالظبط. فالقاعدة: *لو فيه إجابة عادية، جاوب. ولو فيه وعد اتكسر، صوّت.*
+
+وفيه لغات أحدث زي Rust بتحط «ممكن ميبقاش موجود» جوّه النوع نفسه. البرنامج مش هيتترجم أصلًا غير لما تتصرف في الحالتين.
+
+<Note kind="trap" title="غلطات بتتكرر">
+
+- **الـ catch الفاضية.** مسكت الخطأ ومعملتش حاجة. البرنامج عايش، وبقى غلط في السكات. زي اللي شال بطارية إنذار الحريق عشان بيزن.
+- **تمسك كل حاجة.** لو لفّيت try على البرنامج كله هتخبّي كمان غلطاتك انت في الكتابة. خلّيها صغيرة.
+- **شغل نص نص.** الفلوس اتاخدت والخطأ حصل قبل ما التذكرة تتطبع. اتأكد من كل حاجة الأول، وبعدها غيّر.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "حصل خطأ في أول سطر من 3 جوّه try. الاتنين التانيين؟", o: ["بيشتغلوا", "بيتفوّتوا", "بيشتغلوا بعد catch", "البرنامج بيخلص"], a: 1, why: "البرنامج بينطّ على catch فورًا." },
+  { q: "محدش مسك الخطأ. إيه اللي يحصل؟", o: ["بيتجاهله", "بيعدّي على كل النداءات وينهي البرنامج", "بيجرّب تاني", "بيرجّع nothing"], a: 1, why: "بيطلع لحد البرنامج الأساسي، وبعدها كله يقف." },
+  { q: "إيه المشكلة في catch فاضية؟", o: ["بطيئة", "بتخبّي المشكلة", "مبتشتغلش", "syntax error"], a: 1, why: "البرنامج بيكمّل على وضع غلط ومحدش عارف." }]} />
+
+<Exercise title="بيع بأمان">
+
+اكتب `sell(stock, item, amount)` ترفض الصنف اللي مش موجود والكمية الزيادة برسالة واضحة. والكشك لازم يعيش في الحالتين.
+
+<Fragment slot="solution">
+
+```text
+function sell(stock, item, amount):
+  if not (item in stock):
+    throw "We do not sell " + item
+  if amount > stock[item]:
+    throw "Only " + text(stock[item]) + " left"
+  stock[item] = stock[item] - amount
+  return stock[item]
+stock = {tea: 5}
+for amount in [2, 4]:
+  try:
+    print("Left:", sell(stock, "tea", amount))
+  catch e:
+    print("Sorry:", e)
+```
+
+باعت 2 وفضل 3. وبعدها اتطلب 4 فرفضت. وخد بالك إن الاختبارين قبل ما الـ stock يتغير.
+
+</Fragment>
+</Exercise>

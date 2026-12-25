@@ -1,0 +1,162 @@
+---
+summary: "Gates react and forget. Bend a wire back on itself and a circuit begins to remember. That loop is the seed of all memory."
+mission: "Our adder works out 6 + 7 perfectly. Then I let go of the switches and the answer is gone, before I can even read it out. This machine lives only in the present moment. Let us give it a memory, with two gates and some wire."
+minutes: 35
+needs: ["logic-gates"]
+takeaways:
+  - "Feeding a circuit’s output back into its input lets it hold a bit."
+  - "A flip-flop changes only at a clock edge, so a whole chip can move in step."
+  - "A register is a row of flip-flops. RAM is a grid of cells with an address decoder."
+  - "SRAM is fast and large. DRAM is small and cheap, and must be refreshed constantly."
+refs:
+  - { title: "NandGame", url: "https://nandgame.com", note: "Build the latch, the flip-flop, a register and RAM yourself." }
+  - { title: "Ben Eater: Build an 8-bit computer", url: "https://eater.net/8bit", note: "Clear videos on latches, clocks and registers in real hardware." }
+  - { title: "What Every Programmer Should Know About Memory", url: "https://www.akkadia.org/drepper/cpumemory.pdf", note: "Section 2 explains SRAM and DRAM cells in depth. Advanced." }
+---
+
+## Circuits with no past
+
+Every circuit so far has the same limitation. Its output depends only on its inputs **right now**. Change an input and the old answer is gone. Such circuits are called *combinational*, and you cannot build a computer from them alone. Even the calculation 2 + 3 + 4 needs somewhere to keep the 5.
+
+We need a circuit whose output depends on **what happened before**.
+
+## The loop
+
+Imagine two people who each say the opposite of what they hear from the other. If Mona says “yes”, Karim says “no”. Hearing “no”, Mona says “yes” again. They can continue forever without any help. If someone once forces Mona to say “no”, the pair flips, and then stays that way.
+
+That is memory: **a loop that keeps confirming itself**. Two inverters in a ring do exactly this. To be able to push the loop into a state, use NOR gates instead, because each has a spare input:
+
+- **Set** (S) forces Q to 1.
+- **Reset** (R) forces Q to 0.
+- With neither pressed, the loop **holds** whatever it had.
+
+<Sim name="latch" caption="Pulse Set, and wait for the button to release. The input is gone, but Q stays. Follow the two crossing wires to see why." />
+
+This is an **SR latch**, and it stores one bit. Notice how strange this is. With S = 0 and R = 0 the output might be 0 or 1. The inputs alone cannot tell you. You have to know the **history**.
+
+Holding both together makes the two outputs equal, which contradicts their purpose. Releasing both at the same instant leaves the result to chance, so real designs prevent it.
+
+## Storing a value: the D latch
+
+Set and Reset are awkward. We would rather say “here is a bit, keep it”. Put two AND gates in front of the latch and you get two friendlier inputs:
+
+- **D** (data): the bit you want to store.
+- **Enable**: while it is 1, Q follows D. When it drops to 0, Q freezes.
+
+It works, but there is a danger. While Enable is on, the latch is an **open door**. In a processor, Q often travels through an adder and returns to D: `count = count + 1`. Through an open door the new value would run around the loop again and again, adding 1 each time.
+
+## The clock and the flip-flop
+
+We want to store at an *instant*, not during a period. The instant comes from the **clock**: a signal that goes 0, 1, 0, 1 with perfect regularity. A **D flip-flop** copies D into Q only at the moment the clock rises, the **rising edge**. The rest of the time, D can do as it likes.
+
+One way to build it is two latches in a row with opposite enables. It is like an airlock: the outer door closes before the inner one opens, so nothing can rush straight through.
+
+<Sim name="clock" caption="Flip D at different times and advance the clock. The dashed lines mark rising edges, the only moments when Q pays attention." />
+
+This solves two problems at once. The feedback loop advances exactly one step per tick. And signals that take different times to arrive no longer matter, as long as they have all **settled before the next edge**. That is what a clock speed means: at 4 GHz, everything has 0.25 nanoseconds to finish and be stable.
+
+## Registers
+
+Place eight flip-flops side by side, share one clock, and you can store a byte. That is a **register**. Modern processors usually have registers 64 bits wide.
+
+One more wire is needed, *write enable*, because you do not want to store something new on every tick. When it is off, each flip-flop simply stores its own output again.
+
+## RAM: millions of registers and one address
+
+Registers are wonderful and expensive. For large memory we arrange cells in a **grid** and give each row a number, its **address**. A **decoder** turns the address into a signal on exactly one row wire. With *n* address bits it can choose between 2ⁿ rows.
+
+<Sim name="ram" caption="Three address bits select one row of eight. Write a value, move to another address, and come back to read it." />
+
+Any address takes about as long to reach as any other, which is why it is called **random access memory**. On a tape you would have to wind through everything in between.
+
+This also explains an old limit. With 32 address bits, a program can name 2³² bytes, which is 4 GB. More memory needed wider addresses, and that was a main reason computers moved to 64 bits.
+
+### Two ways to build a cell
+
+| | SRAM | DRAM |
+|---|---|---|
+| Idea | a loop, like your latch | a tiny bucket of charge |
+| Parts per bit | 6 transistors | 1 transistor and 1 capacitor |
+| Speed | very fast | slower |
+| Cost per bit | high | low |
+| Used for | CPU caches | main memory (“8 GB of RAM”) |
+
+DRAM’s bucket **leaks**. Within milliseconds the charge fades and the bit would be lost, so the memory controller reads and rewrites every row, typically at least once every 64 milliseconds. Reading also empties the bucket, so each read must be followed by a rewrite. That is the *dynamic* in dynamic RAM.
+
+Both kinds lose everything when the power goes. Keeping data in the dark needs other methods, and they have their own lesson.
+
+## Going deeper: how an address finds its cell
+
+A memory chip has a billion cells and only a few dozen wires. How does an address reach the one right cell?
+
+Start small, with 2 address bits and 4 rows. Every row gets one AND gate that recognises exactly one pattern:
+
+| Row | Switches on when | Gate |
+|---|---|---|
+| 0 | address is 00 | NOT A1 AND NOT A0 |
+| 1 | address is 01 | NOT A1 AND A0 |
+| 2 | address is 10 | A1 AND NOT A0 |
+| 3 | address is 11 | A1 AND A0 |
+
+For any address, exactly one gate says 1, and the others say 0. That is the whole **decoder**. The chosen row connects its cells to the shared output wires, and all other rows stay silent.
+
+### Why a grid and not a line
+
+With 20 address bits there are about a million cells. One row wire for each would mean a million wires and a million AND gates. So the cells are placed in a **square**, and the address is cut in two:
+
+```text
+address (20 bits)  =  1011001110   0100011101
+                      row number   column number
+```
+
+Ten bits choose one of 1,024 rows, and ten choose one of 1,024 columns. That is 2,048 wires instead of 1,048,576. The cell where the chosen row and the chosen column cross is the one you meant.
+
+### What this means for speed
+
+In DRAM, choosing a row copies the **whole row** into a buffer at the edge of the chip, because reading empties the little buckets and they must be refilled. That is the slow part. Choosing another column from the same row afterwards is quick. So reading neighbours is much cheaper than jumping around, and you will meet that rule again and again: in the cache, on the disk, in databases.
+
+### How many address bits?
+
+8 GB is 8 × 2³⁰ = 2³³ bytes, so a full address needs **33 bits**. A 32-bit address cannot reach the second half of that memory. This one missing bit pushed the whole industry to 64-bit computers.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking a latch and a flip-flop are the same.** A latch follows its input for as long as it is enabled. A flip-flop takes a snapshot at the edge.
+- **Thinking a faster clock always means a faster computer.** What matters is the work done per tick as well.
+- **Thinking reading memory is passive.** In DRAM, reading destroys the value and then restores it.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "An SR latch has S = 0 and R = 0. What is Q?", o: ["Always 0", "Always 1", "Whatever it was last set to", "Undefined"], a: 2, why: "Holding is the whole purpose. The inputs alone cannot tell you, because Q depends on the past." },
+  { q: "D changes from 0 to 1 while the clock is steady at 1. What does the flip-flop’s Q do?", o: ["Becomes 1 immediately", "Nothing until the next rising edge", "Becomes 1 when the clock falls", "Flips back and forth"], a: 1, why: "Only the rising edge matters. A simple latch would have let the change through." },
+  { q: "A memory has 10 address bits. How many rows can it select?", o: ["10", "100", "1,000", "1,024"], a: 3, why: "2¹⁰ = 1,024." }
+]} />
+
+<Exercise title="the clock’s budget">
+
+After a clock edge, a register needs 0.1 ns to show its value. The adder then needs 0.6 ns, and the next register wants its input stable for 0.05 ns before the edge. What is the fastest possible clock?
+
+<Fragment slot="solution">
+
+Everything must fit in one tick: 0.1 + 0.6 + 0.05 = 0.75 ns. The highest frequency is 1 / 0.75 ns ≈ **1.33 GHz**.
+
+A faster adder would help directly. So would cutting the work in two with a register in the middle, which is the idea behind pipelines.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="build a counter">
+
+Using a 4-bit register and a 4-bit adder, design a circuit that counts 0, 1, 2, 3… What happens after 15?
+
+<Fragment slot="solution">
+
+Connect the register’s output to one side of the adder and the constant 1 to the other. Connect the adder’s result back to the register’s input. On each rising edge the register stores its old value plus one.
+
+After 15 (`1111`) the carry falls off the edge and it returns to 0. Inside a CPU, a circuit like this keeps track of the next instruction. You are about to meet it.
+
+</Fragment>
+</Exercise>

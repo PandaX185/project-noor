@@ -1,0 +1,175 @@
+---
+summary: "ملف واحد فيه 4000 سطر مبيفيدش حد. اتعلم تقسّم البرنامج لـ modules، وتقرر كل واحد يورّي إيه، وتستخدم كود الناس بعقل."
+mission: "برنامجنا بقى ملف واحد ملوش آخر. عشان أغيّر التذكرة بعدّي على الأسعار والمخزن والحسابات، وعلى ما أوصل بكون نسيت كنت بدوّر على إيه. تعالى نرتّب كله في شنطة عدة فيها أدراج."
+minutes: 32
+needs: ["functions", "objects"]
+takeaways:
+  - "الـ module ملف ليه موضوع واحد. بيورّي كام اسم ويحتفظ بالباقي لنفسه."
+  - "اللي بيتغير مع بعض يقعد مع بعض، والـ modules تعرف أقل حاجة ممكنة عن بعض."
+  - "الاعتماد يمشي في اتجاه واحد، وعمره ما يلف في دايرة."
+  - "الـ library كود حد تاني. بيوفّر عليك، وانت المسؤول إنك اخترته."
+refs:
+  - { title: "Python tutorial: Modules", url: "https://docs.python.org/3/tutorial/modules.html", note: "الملفات بتبقى modules والفولدرات packages إزاي. بالإنجليزي." }
+  - { title: "Semantic Versioning", url: "https://semver.org", note: "القواعد الرسمية القصيرة ورا أرقام زي 2.4.1." }
+---
+
+## مطبخ فيه أدراج
+
+في المطبخ الشاطر السكاكين في درج والبهارات في درج. بتلاقي حاجتك من غير ما تفضّي الأوضة. وفي المطبخ التاني فيه كرتونة واحدة كبيرة، وكله جوّاها في حتة ما.
+
+الـ **module** درج: غالبًا ملف واحد، فيه كل اللي يخص **موضوع واحد**.
+
+```text
+kiosk/
+  main        starts everything
+  prices      what does it cost?
+  stock       how much is left?
+  receipt     what does the ticket look like?
+```
+
+## نورّي إيه ونخبّي إيه
+
+في أغلب اللغات الـ module بيتستخدم كده:
+
+```python
+# prices.py
+_list = {"tea": 10, "juice": 15}
+
+def price_of(item):
+    return _list[item]
+
+# main.py
+import prices
+print(prices.price_of("tea"))
+```
+
+الـ `main` عارف `price_of` بس. الأسعار بقى في dictionary ولا ملف ولا على النت، دي حاجة تخص الـ module. اللي بيورّيه اسمه **interface** (وكتير بيقولوا *API*)، والباقي شغل جوّه. الـ underscore في Python معناها «متلمسش لو سمحت». ولغات تانية عندها كلمات زي `export` أو `public`.
+
+لغتنا الصغيرة مفيهاش `import`، بس الفكرة تتبني من حاجة انت عارفها، الـ closure:
+
+<Sim name="code" opts={{"programs": [{"name": "module يدوي", "src": "function make_prices():\n  list = {tea: 10, juice: 15}\n  function get(item):\n    return list[item]\n  function raise_all(by):\n    for item in list:\n      list[item] = list[item] + by\n  return {get: get, raise_all: raise_all}\nprices = make_prices()\nprices.raise_all(2)\nprint(prices.get(\"tea\"))"}], "heap": true}} caption="محدش برّه يقدر يوصل لـ list. يقدروا يستخدموا get و raise_all بس." />
+
+وكمان الأسامي بتبطّل تتخانق. الـ `prices.get` والـ `stock.get` عايشين جنب بعض عادي، لأن كل واحدة تبع module. ده اسمه **namespace**.
+
+## نقطع منين؟
+
+كلمتين بيساعدوك تقرر:
+
+- الـ **cohesion**: اللي جوّه الدرج قرايب بعض قد إيه؟ وده عايزينه كتير. «prices» حلو. أما «utils» فده الدرج اللي فيه حجارة قديمة ومفتاح محدش عارف بتاع إيه.
+- الـ **coupling**: كل module محتاج يعرف قد إيه عن التاني؟ وده عايزينه قليل.
+
+واختبار بسيط: *«لو التذكرة شكلها اتغير بكرة، هفتح كام ملف؟»* أحسن إجابة هي واحد.
+
+<Sim name="code" opts={{"programs": [{"name": "اتنين modules شغالين", "src": "function prices_module():\n  function of(item):\n    return {tea: 10, juice: 15}[item]\n  return {of: of}\nfunction discount_module():\n  function apply(sum):\n    if sum >= 50:\n      return sum - 5\n    return sum\n  return {apply: apply}\nprices = prices_module()\ndiscount = discount_module()\nsum = prices.of(\"tea\") * 5\nprint(discount.apply(sum))"}], "heap": true}} caption="الأسعار متعرفش حاجة عن الخصم، والخصم ميعرفش حاجة عن الشاي." />
+
+## درج لأي حاجة: الـ Generics
+
+فيه كود مش فارق معاه شغال على إيه. الرف رف، عليه شاي ولا كوبايات. إنك تكتب `ShelfOfTea` و `ShelfOfGlasses` هزار.
+
+<Sim name="code" opts={{"programs": [{"name": "function واحدة ونوعين", "src": "function first_match(items, test):\n  for item in items:\n    if test(item):\n      return item\n  return nothing\nprint(first_match([4, 12, 30], n -> n > 10))\nprint(first_match([\"tea\", \"juice\"], w -> length(w) > 3))"}]}} caption="لقت رقم، وبعدها لقت كلمة. والـ function مسألتش العناصر دي إيه أصلًا." />
+
+في لغتنا وفي Python ده شغال لوحده، لأن محدش بيراجع الأنواع مقدّمًا. أما اللغات اللي فيها static types فلازم تقولها، وده شغل الـ **generics**:
+
+```ts
+function firstMatch<T>(items: T[], test: (x: T) => boolean): T | null {
+  for (const item of items) if (test(item)) return item;
+  return null;
+}
+```
+
+الـ `T` اسمها **type parameter**، خانة فاضية بتتملي وقت النداء. ابعت list أرقام، الـ `T` تبقى number. والوعد هو: *اللي يدخل، يطلع نفس نوعه*. فالـ compiler يقدر يوقفك لو حطيت كلمة على رف أرقام، وانت برضه كاتب الكود مرة واحدة.
+
+هتقابلها بشكل `List<Order>` أو `Map<String, Price>`. القوسين دول اقراهم «بتاع»: list **بتاعة** orders. وساعات الخانة ليها شرط، زي «أي نوع ينفع يتقارن». وده interface و generic شغالين مع بعض.
+
+## الأسهم رايحة فين؟
+
+ارسم سهم من كل module للي هو محتاجه.
+
+<Sim name="flow" opts={{"h":230,"w":480,"nodes":[["m",240,35,"main"],["r",90,115,"receipt"],["s",390,115,"stock"],["p",240,195,"prices"]],"links":["m>r","m>s","r>p","s>p"],"steps":[{"on":["m"],"t":["main needs others. Nobody needs main.","الـ main محتاج غيره. ومحدش محتاج main."]},{"on":["m","r"],"go":"m>r","t":["main asks receipt for a ticket.","الـ main بيطلب تذكرة من receipt."]},{"on":["r","p"],"go":"r>p","t":["receipt asks prices what things cost.","الـ receipt بيسأل prices عن الأسعار."]},{"on":["p"],"t":["prices needs nobody. You can test it alone and use it anywhere.","الـ prices مش محتاج حد. تقدر تختبره لوحده وتستخدمه في أي حتة."]}]}} caption="امشي مع طلب واحد من فوق لتحت." />
+
+كل الأسهم نازلة لتحت. لو `prices` فجأة احتاج `receipt` هو كمان، بقى عندك **دايرة**: ولا واحد فيهم يتفهم ولا يتجرّب ولا يتحمّل من غير التاني. والحل غالبًا إنك تطلّع الحتة المشتركة في module تالت الاتنين يستخدموه.
+
+## أدراج الناس التانية
+
+مش لازم تكتب كل حاجة. الـ **library** (أو *package*) مجموعة modules عملها ناس تانية: تواريخ، صور، تشفير. والـ **package manager** زي pip أو npm أو cargo بيجيبها، ومعاها كل اللي *هي* محتاجاه.
+
+والنسخ شكلها `2.4.1`:
+
+- الـ **2** اسمه major: حاجة قديمة مبقتش شغالة زي الأول. اقرا قبل ما تحدّث.
+- الـ **4** اسمه minor: حاجة جديدة، والقديم زي ما هو.
+- الـ **1** اسمه patch: تصليح غلطات بس.
+
+وده وعد من اللي عاملينها، مش قانون طبيعة. والـ **lock file** بيسجّل النسخ بالظبط، عشان الفريق كله يبقى عنده نفس الحاجة.
+
+قبل ما تضيف library اسأل: لسه حد بيصينها؟ ناس كتير بتستخدمها؟ مش 10 سطور من عندي يكفّوا؟ كل library بتشتغل بكل صلاحيات برنامجك. ومع التشفير الإجابة دايمًا واحدة: خد الـ library المعروفة، وعمرك ما تكتب بتاعتك.
+
+## القواعد بالظبط
+
+<Rules of="modules" />
+
+## أعمق شوية: إيه اللي بيحصل بجد عند `import`؟
+
+الـ `import prices` شكلها ملحوظة للي بيقرا. لأ، ده أمر، وبيعمل شغل حقيقي. في Python و JavaScript اللي بيحصل:
+
+1. **يلاقي الملف.** بيدوّر على الاسم في كذا مكان بالترتيب: الفولدر ده، المكتبات المتسطّبة، modules اللغة نفسها.
+2. **متحمّل قبل كده؟** فيه كشف. لو `prices` فيه، بيعدّي خطوة 3.
+3. **يشغّله، مرة واحدة، من فوق لتحت.** الـ functions بتتخلق، والثوابت بتاخد قيمها. وأي `print` على برّه بتطبع دلوقتي.
+4. **يوصّل.** الملف اللي عمل import بياخد اسم للدرج الجاهز.
+
+يطلع من ده حاجتين. module عمله import عشر ملفات بيشتغل **مرة واحدة بس**، وكله بيشترك في نفس الدرج، بأي variable فيه. وأي كود على برّه بيشتغل وقت الـ import، عايزه أو مش عايزه. فالـ modules المفروض *تعرّف* حاجات وبس، والأوامر مكانها `main`.
+
+### الدايرة
+
+دلوقتي `prices` بيعمل import لـ `receipt`، و `receipt` بيعمل import لـ `prices`. امشي ورا الخطوات:
+
+```text
+main     imports prices
+prices   starts running, line 1: import receipt
+receipt  starts running, line 1: import prices   → already on the list, but half finished!
+receipt  uses prices.tea                         → does not exist yet: error
+```
+
+الرسالة بتقول `tea` مش موجود، وانت فاتح الملف وشايفه بعينك. تجنّن، لحد ما تعرف ترتيب الأحداث.
+
+3 مخارج، والأحسن الأول:
+
+1. **انقل اللي الاتنين محتاجينه لـ module تالت.** غالبًا كان فيه فكرة واضحة مستخبية ومحدش سمّاها.
+2. **ابعته argument.** الـ `receipt` مش محتاج يعرف `prices` لو حد إدّاله السعر.
+3. اعمل الـ import جوّه الـ function في آخر لحظة. بتشتغل، بس دي مسكّن مش علاج.
+
+### رقم الإصدار وعد
+
+مع أدراج الناس التانية الإصدار بيفرق. مشاريع كتير بتستخدم 3 أرقام، مثلًا **2.4.1**:
+
+| الرقم | بيزيد لما | أحدّث؟ |
+|---|---|---|
+| **2** major | حاجة قديمة مبقتش تشتغل | اقرا الملاحظات الأول |
+| **4** minor | حاجة جديدة اتضافت | آه، عادي |
+| **1** patch | غلطة اتصلّحت | آه |
+
+ده وعد من بني آدمين، مش قانون طبيعة. فمشروعك كمان بيحتفظ بـ **lock file** مكتوب فيه أنهي إصدار استخدمته بالظبط. كده البرنامج يبقى هو هو على جهازك، وجهاز زميلك، وبعد سنة.
+
+<Note kind="trap" title="غلطات بتتكرر">
+
+- **تقسيم بدري.** 200 سطر واضحين يقعدوا في ملف واحد مبسوطين.
+- **تقسيم بالنوع مش بالموضوع.** «كل الـ functions هنا وكل الـ classes هناك» يعني كل تغيير بيلمس كل الملفات.
+- **كله باين.** أي حاجة باينة حد هيستخدمها، وساعتها مش هتعرف تغيّرها.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ module المفروض يورّي إيه لبرّه؟", o: ["كل حاجة", "اللي غيره محتاجه بس", "ولا حاجة", "الـ variables بتاعته"], a: 1, why: "كل ما الباين أقل، كل ما تقدر تغيّر أكتر بعدين." },
+  { q: "library راحت من 1.9.2 لـ 2.0.0. ده بيقولك إيه؟", o: ["تصليحات بس", "ممكن حاجة قديمة تبطّل تشتغل", "بقت أسرع", "ولا حاجة"], a: 1, why: "أول رقم للتغييرات اللي بتكسر حاجات." },
+  { q: "الـ prices محتاج receipt، والـ receipt محتاج prices. ده إيه؟", o: ["cohesion كويس", "circular dependency", "namespace", "library"], a: 1, why: "طلّع المشترك في module تالت." }]} />
+
+<Exercise title="رتّب الأدراج">
+
+6 functions: `price_of` و `print_ticket` و `take_from_stock` و `raise_price` و `ticket_header` و `is_sold_out`. وزّعهم على modules، وقرّر مين يستخبى.
+
+<Fragment slot="solution">
+
+الـ **prices** فيه `price_of` و `raise_price`. والـ **stock** فيه `take_from_stock` و `is_sold_out`. والـ **receipt** فيه `print_ticket` و `ticket_header`. الـ header بيتستخدم وقت طباعة التذكرة بس، فيفضل مستخبي جوّه `receipt`. والباقي بيتطلب من برّه.
+
+</Fragment>
+</Exercise>

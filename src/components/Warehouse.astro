@@ -1,0 +1,19 @@
+---
+import { getCollection } from 'astro:content';
+import { districts, type Lang } from '../data/curriculum';
+import { parts } from '../data/build';
+import { href } from '../data/ui';
+// Nour's warehouse: one pallet per lesson.
+const { lang, only } = Astro.props as { lang: Lang; only?: string };
+const d = districts[2], written = new Set((await getCollection('lessons')).map((e) => e.id));
+---
+<svg class:list={['pc', 'shop', 'wh', { mini: only }]} viewBox="14 14 870 546" role={only ? 'img' : 'group'} aria-label={only ? parts[only]?.name[lang] : d.title[lang]}>
+  <path class="beam" d="M40 40h818M40 62h818M60 40v64M838 40v64" />
+  <rect class="case" x="66" y="104" width="766" height="406" rx="12" /><path class="case2" d="M36 530h826M100 510v20M798 510v20" />
+  {d.lessons.map((l, i) => {
+    const p = parts[l.slug], x = 84 + (i % 6) * 123, y = 120 + Math.floor(i / 6) * 78, body = `<rect class="frame" x="${x}" y="${y}" width="115" height="72" rx="8"/><path class="l" transform="translate(${x + 34} ${y + 12}) scale(1.05)" d="${p.icon}"/>`;
+    return only || !written.has(`${lang}/${l.slug}`)
+      ? <g class:list={['part', { here: only === l.slug }]} data-slug={l.slug} set:html={body} />
+      : <a class="part" data-slug={l.slug} href={href(`${lang}/${d.id}/${l.slug}/`)} aria-label={`${p.name[lang]}: ${l.title[lang]}`} set:html={body} />;
+  })}
+</svg>

@@ -1,0 +1,154 @@
+---
+summary: "الاسم ليه معنى جوّه منطقة معينة بس. اعرف مين شايف أنهي variable، وبيعيش قد إيه، وليه المشترك دايمًا بيجيب مشاكل."
+mission: "بقى عندنا كاشيرين، والبرنامجين بيستخدموا variable اسمه total. بعت حاجة واحدة على الكاشير التاني، فالأول بدأ يخرّف. ساعدني ندّي كل كاشير أوضة لوحده، عشان محدش يلمس أرقام التاني."
+minutes: 34
+needs: ["functions"]
+takeaways:
+  - "الـ variable اللي بيتعمل جوّه function اسمه local. مش باين من برّه، وبيختفي مع الـ return."
+  - "الكود يقدر يبص من الأوضة اللي جوّه على اللي برّه، والعكس لأ."
+  - "ابعت القيم ورجّعها، بدل ما تشاركوا في global variables."
+  - "الـ closure هي function محتفظة بالـ variables بتاعة المكان اللي اتعملت فيه."
+refs:
+  - { title: "Python tutorial: Scopes and namespaces", url: "https://docs.python.org/3/tutorial/classes.html#python-scopes-and-namespaces", note: "القواعد بالظبط في Python، ومعاها مثال صغير مشهور. بالإنجليزي." }
+  - { title: "MDN: Closures", url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Closures", note: "شرح واضح للـ functions اللي بتفتكر المكان اللي اتولدت فيه." }
+---
+
+## أوض إزازها من ناحية واحدة
+
+ممكن عيلتين في نفس العمارة وكل واحدة عندها عمر. جوّه الشقة لما تنادي «يا عمر» محدش بيتلخبط. الأسامي في البرامج كده: كل اسم تبع أوضة. والمنطقة اللي الاسم معروف فيها اسمها **scope**.
+
+- البرنامج الأساسي هو الصالة الكبيرة. والـ variables بتاعته اسمها **global**.
+- كل نداء لـ function بيبني أوضة صغيرة. والـ variables اللي جوّاها، ومنها الـ parameters، اسمها **local**.
+
+```text
+total = 100
+function add_sale(price):
+  total = price * 2
+  return total
+print(add_sale(10))
+print(total)
+```
+
+بيعرض 20 وبعدها **100**. السطر `total = price * 2` عمل `total` *جديد* جوّه أوضة الـ function. واللي برّه محدش لمسه.
+
+<Sim name="code" opts={{"programs": [{"name": "اتنين total", "src": "total = 100\nfunction add_sale(price):\n  total = price * 2\n  return total\nprint(add_sale(10))\nprint(total)"}]}} caption="وقت النداء فيه كارتين في الذاكرة، وكل واحد فيه total بتاعه." />
+
+## نبص لبرّه، مش لجوّه
+
+<Sim name="code" opts={{"programs": [{"name": "نبص لبرّه", "src": "tax = 14\nfunction with_tax(price):\n  return price + price * tax / 100\nprint(with_tax(100))"}, {"name": "نبص لجوّه", "src": "function count():\n  n = 1\n  return n\ncount()\nprint(n)"}]}} caption="الأول بيقرا tax من برّه. والتاني بيفشل: الـ n كانت في أوضة اتهدّت خلاص." />
+
+لما اسم يتستخدم، الكمبيوتر بيدوّر في أقرب أوضة الأول، وبعدها اللي حواليها، وفي الآخر الـ global. وأول واحد يلاقيه يكسب. ولو الاسم اللي جوّه زي اللي برّه، بيغطّي عليه. ده اسمه **shadowing**. قانوني، ويلخبط.
+
+ومحدش يقدر يبص *جوّه* function من برّه. ودي ميزة مش عيب. تقدر تسمّي اللي جوّه براحتك من غير ما تشيل هم باقي البرنامج.
+
+اللغات بتختلف في التفاصيل. في Python، وهنا، الـ functions بس اللي بتبني أوض. في JavaScript و Java و C كل بلوك بيبني أوضة، حتى الـ `if` والـ loop.
+
+## العمر
+
+الـ scope بيجاوب على «الاسم ده معروف فين؟». والـ **lifetime** بيجاوب على «القيمة دي عايشة لحد إمتى؟». الـ local بتتولد مع النداء وتروح بعد الـ return. نادي الـ function تاني تاخد واحدة جديدة، مش فاكرة أي حاجة من المرة اللي فاتت. والـ global عايشة طول عمر البرنامج.
+
+## ليه الـ global بتوجع
+
+الـ global اللي الكل بيغيّرها زي تلاجة سكن مشترك من غير أسامي على الأكل. مع اتنين ماشية. مع عشرين، اللبن دايمًا خلصان ومحدش عارف مين اللي شربه. لو المجموع طلع غلط، أي سطر في البرنامج ممكن يبقى المتهم.
+
+```text
+total = 100
+function add_sale(total, price):
+  return total + price
+total = add_sale(total, 10)
+total = add_sale(total, 5)
+print(total)
+```
+
+هنا القيم بتدخل من الباب وبتخرج بـ `return`. لو قريت الـ function دي لوحدها هتعرف كل اللي تقدر تعمله. **الثوابت ممكن تبقى global. اللي بيتغير لأ.**
+
+<Sim name="code" opts={{"programs": [{"name": "داخل وخارج", "src": "total = 100\nfunction add_sale(total, price):\n  return total + price\ntotal = add_sale(total, 10)\ntotal = add_sale(total, 5)\nprint(total)"}]}} caption="الـ function مبتغيّرش حاجة برّه. والبرنامج الأساسي هو اللي بيقرر يعمل إيه بالإجابة." />
+
+## Functions بتفتكر
+
+فاضل مفاجأة. ممكن function *تتعمل* جوّه function تانية، وتفضل محتفظة بالأوضة اللي اتولدت فيها:
+
+```text
+function make_discount(percent):
+  return price -> price - price * percent / 100
+student = make_discount(20)
+staff = make_discount(50)
+print(student(100), staff(100))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "قاعدتين خصم", "src": "function make_discount(percent):\n  return price -> price - price * percent / 100\nstudent = make_discount(20)\nstaff = make_discount(50)\nprint(student(100), staff(100))"}]}} caption="الـ make_discount خلصت، ومع ذلك الـ function اللي رجّعتها لسه فاكرة الـ percent بتاعها." />
+
+الـ `student` فاكرة 20 والـ `staff` فاكرة 50. الـ function اللي زي دي اسمها **closure**. وهتشوفها كتير في صفحات الويب: «لما الزرار ده يتداس، اعمل كذا مع العنصر *ده*».
+
+## القواعد بالظبط
+
+<Rules of="scope" />
+
+## أعمق شوية: بيدوّر فين بالظبط؟
+
+سطر بيستخدم الاسم `price`. ممكن يبقى فيه 4 variables بالاسم ده. المقصود مين؟ فيه خطوات محددة ومفيهاش اجتهاد:
+
+1. دوّر في الـ frame بتاع **الـ function الشغالة دلوقتي**.
+2. مش موجود؟ دوّر في الـ function اللي **حواليها في الكود المكتوب**، لو فيه.
+3. كمّل لبرّه لحد الأسامي الـ **global** اللي في أول الملف.
+4. برضه لأ؟ ممكن يبقى اسم **جاهز في اللغة** زي `print`.
+5. لسه مفيش: خطأ، «الاسم ده مش موجود».
+
+أول واحد يلاقيه بيكسب والتدوير يقف. والاسم الجوّاني بيغطّي على البرّاني اللي شبهه، وده اسمه **shadowing**.
+
+### اللي حواليها في الكتابة، مش في المكالمات
+
+خطوة 2 فيها فخ. خمّن ده هيطبع إيه:
+
+<Sim name="code" opts={{"programs": [{"name": "مين اللي بيسأل؟", "src": "price = 10\nfunction show():\n  print(\"price is\", price)\nfunction sale():\n  price = 5\n  show()\nsale()"}]}} caption="sale عندها price بتاعها بـ 5، وهي اللي بتنادي show." />
+
+هيقول **10**. الـ `show` اللي *بيناديها* هو `sale`، بس هي *مكتوبة* في أول الملف. التدوير ماشي على المكان اللي الـ function اتكتبت فيه، مش اللي اتنادت منه. ده اسمه **lexical scope**، وتقريبًا كل اللغات الحديثة كده.
+
+ودي نعمة كبيرة. تقدر تفهم function من الصفحة اللي هي مكتوبة فيها. لو اللي بينادي بيفرق، كنت هتحتاج تعرف كل مكان في الدنيا بيستخدمها. فيه كام لغة قديمة كانت كده، والـ `bash` لسه كده مع الـ `local`.
+
+### القراية بتطلع لبرّه، والكتابة بتفضل هنا
+
+لما تقرا اسم، التدوير بيطلع لبرّه. لما تكتب، الوضع مختلف: في Sahl السطر `price = 5` جوّه function **دايمًا** بيعمل أو يغيّر variable محلي. واللغات بتختلف هنا، فراجعها أول ما تتعلم لغة جديدة:
+
+| | الـ assignment جوّه function |
+|---|---|
+| Sahl | محلي دايمًا |
+| Python | محلي، إلا لو كتبت `global` أو `nonlocal` |
+| JavaScript | `let price = 5` محلي، و `price = 5` بتغيّر البرّاني |
+| Java و C | مع نوع (`int price = 5`) محلي، ومن غيره بيغيّر البرّاني |
+
+<Note kind="trap" title="غلطات بتتكرر">
+
+- **مستني الـ function تغيّر الـ variable بتاعك.** هي اشتغلت على بتاعها. استخدم اللي رجع: `total = add_sale(total, 10)`.
+- **استخدام اسم global جوّه بالغلط.** حاجتين مختلفتين بنفس الاسم هيلبّسوا اللي بيقرا في الحيط.
+- **نخلّي كله global «عشان أسهل».** هو أسهل فعلًا، لمدة أسبوع.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ parameter عايش فين؟", o: ["في البرنامج كله", "جوّه النداء بتاعه بس", "في الملف", "عند اللي نادى"], a: 1, why: "ده local variable خد قيمته من اللي نادى." },
+  { q: "فيه x جوّه و x برّه. الكود اللي جوّه شايف أنهي؟", o: ["اللي برّه", "اللي جوّه", "الاتنين", "ده خطأ"], a: 1, why: "التدوير بيبدأ من أقرب أوضة ويقف عند أول واحد." },
+  { q: "function فيها `n = 0` وبعدها `n = n + 1`. الـ n بكام بعد تالت نداء؟", o: ["3", "بـ 1 في كل نداء", "0", "2"], a: 1, why: "كل نداء بيبني أوضة جديدة فيها n جديدة." }]} />
+
+<Exercise title="كاشيرين">
+
+الشاي والعصير بيتباعوا على كاشيرين مختلفين. اكتب function واحدة اسمها `sell` الاتنين يستخدموها من غير ما يضايقوا بعض. 3 شاي بـ 10، و 2 عصير بـ 15.
+
+<Fragment slot="solution">
+
+```text
+tea_total = 0
+juice_total = 0
+function sell(total, price, how_many):
+  total = total + price * how_many
+  return total
+tea_total = sell(tea_total, 10, 3)
+juice_total = sell(juice_total, 15, 2)
+print(tea_total, juice_total)
+```
+
+30 و 30. الـ function عندها `total` محلي، ومتعرفش أصلًا هي شغالة على total مين.
+
+</Fragment>
+</Exercise>

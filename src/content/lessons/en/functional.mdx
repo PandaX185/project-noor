@@ -1,0 +1,146 @@
+---
+summary: "Say what you want instead of how to get it. Learn to pass functions around, to use map, filter and reduce, and to work without changing your data."
+mission: "At closing time the owner wants a report: only the large bills, minus the discount, added up. My version is a loop of thirty lines with five variables that never sit still. Let us build it like an assembly line, with three clear stations."
+minutes: 35
+needs: ["scope", "collections"]
+takeaways:
+  - "A function is a value, too. You can store it, pass it on and return it."
+  - "`map` changes every item, `filter` keeps some of them, and `reduce` makes one value out of all of them."
+  - "Pure functions that change nothing are easy to test and to combine."
+  - "Use a pipeline when it reads better. A plain loop is not a failure."
+refs:
+  - { title: "Python: Functional programming HOWTO", url: "https://docs.python.org/3/howto/functional.html", note: "The ideas in Python, from pure functions to iterators." }
+  - { title: "MDN: Array.prototype.map", url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map", note: "map in JavaScript with examples. filter and reduce are linked there." }
+---
+
+## An assembly line
+
+In a juice factory, the oranges pass several stations. One sorts out the bad ones. One presses them. One fills everything into a single tank. Each station knows only its own job, and none of them runs back to change the oranges on the tree.
+
+You can process data in the same way.
+
+## Functions as values
+
+A number can be stored in a variable and passed to a function. A function can, too:
+
+<Sim name="code" opts={{"programs": [{"name": "A function as a parameter", "src": "function twice(f, x):\n  return f(f(x))\nfunction add_tip(x):\n  return x + 5\nprint(twice(add_tip, 10))\nprint(twice(x -> x * 2, 10))"}]}} caption="twice does not know what f does. It just does it twice." />
+
+Note `add_tip` **without brackets**. We hand over the machine itself, and do not press its button. A function that accepts or returns other functions is a **higher-order function**.
+
+For small jobs there is a short form without a name, the **lambda**: `x -> x * 2`. Read it as “take x and give back x times 2”.
+
+## Map: change each one
+
+```text
+prices = [10, 15, 40]
+taxed = []
+for p in prices:
+  taxed.add(p * 1.5)
+print(taxed)
+print(map(prices, p -> p * 1.5))
+print(prices)
+```
+
+The loop says *how*: make an empty list, take one, calculate, append. `map` says *what*: each price, times 1.5. Both give the same result, and the original list stays **as it was**.
+
+<Sim name="code" opts={{"programs": [{"name": "Loop and map", "src": "prices = [10, 15, 40]\ntaxed = []\nfor p in prices:\n  taxed.add(p * 1.5)\nprint(taxed)\nprint(map(prices, p -> p * 1.5))\nprint(prices)"}]}} caption="Three items go in, three come out." />
+
+## Filter: keep some
+
+<Sim name="code" opts={{"programs": [{"name": "Large sales only", "src": "sales = [12, 45, 8, 60, 5]\nbig = filter(sales, s -> s >= 10)\nprint(big)\nprint(map(big, s -> s - 2))"}]}} caption="The function answers true or false for each. Only those with true pass." />
+
+`filter` never changes the items. It only decides who may pass. The result may have as many items as before, fewer, or none.
+
+## Reduce: make one out of many
+
+<Sim name="code" opts={{"programs": [{"name": "Total and largest", "src": "sales = [12, 45, 8]\ntotal = reduce(sales, (sum, s) -> sum + s, 0)\nprint(total)\nfunction larger(a, b):\n  if a > b:\n    return a\n  return b\nprint(reduce(sales, larger, 0))"}]}} caption="The running value goes into each step together with the next item." />
+
+`reduce` needs three things: the list, a function with two parameters (what we have **so far**, and the **next** item), and a starting value. This is the running total from the lesson on loops, packed into one word. In many languages it is called `fold`.
+
+## The whole line
+
+<Sim name="code" opts={{"programs": [{"name": "How much from tea?", "src": "sales = [{item: \"tea\", sum: 40}, {item: \"juice\", sum: 90}, {item: \"tea\", sum: 20}]\ntea = filter(sales, s -> s.item == \"tea\")\nsums = map(tea, s -> s.sum)\nprint(reduce(sums, (a, b) -> a + b, 0))"}]}} caption="Three stations: only tea, only the sums, add them up." />
+
+Read it aloud: “from the sales, keep the tea, take the sums, add them up”. The code is nearly the sentence. That is the attraction.
+
+## Changing nothing
+
+None of the three changes its input. Each gives back something **new**. Why is that so valuable?
+
+- **Nothing surprising happens far away.** The bug with Mona’s sugar cannot occur.
+- **The same input gives the same output.** One line is enough for a test.
+- **The work can be divided.** If no item depends on another, ten processors can each take a tenth. Large data systems work in exactly this way.
+
+What about the cost of all those new lists? It exists. For most programs it does not matter, and many languages avoid it by sending the items through one at a time.
+
+## Loop or pipeline?
+
+Pipelines shine when you transform data step by step. A loop is better when you want to stop early, when each step depends on the previous one in a complicated way, or when the reduce has become a puzzle. **Whichever a tired colleague understands faster is right.** Most languages offer both, and good programs mix them.
+
+## The exact rules
+
+<Rules of="functional" />
+
+## Going deeper: one tool behind the other two
+
+`map`, `filter` and `reduce` look like three separate inventions. In fact the third can build the other two:
+
+<Sim name="code" opts={{"programs": [{"name": "Everything from reduce", "src": "function myMap(list, f):\n  step = (done, x) -> done + [f(x)]\n  return reduce(list, step, [])\n\nfunction myFilter(list, ok):\n  function step(done, x):\n    if ok(x):\n      return done + [x]\n    return done\n  return reduce(list, step, [])\n\nbills = [40, 120, 200]\nbig = myFilter(bills, b -> b >= 100)\nprint(myMap(big, b -> b * 0.9))"}]}} caption="done is the result so far, and it starts as an empty list." />
+
+`reduce` carries a value along the line and lets each item change it. For a sum, that value is a number. Here it is a **list**, and each item decides what to add: `map` adds the changed item, `filter` adds the item or nothing. This is not how you should write it every day. But if you see it once, you understand what `reduce` really is: *a loop whose only variable is the result.*
+
+### What the order of the stations costs
+
+Both lines below give the same result. The second is better:
+
+```text
+filter(map(bills, addTax), isLarge)      # calculate all, then throw most away
+map(filter(bills, isLarge), addTax)      # throw away first, calculate the rest
+```
+
+**Sort out first, work afterwards.** But take care: that is allowed only if the test does not need the result of the work. If `isLarge` is meant to look at the price *including* tax, the two lines are different programs. Databases make this very swap for you, thousands of times a day, and check exactly that condition.
+
+### Do nothing until someone asks
+
+`map` over ten million items builds a list of ten million items, even if you want only the first three results. Many languages therefore have a **lazy** version. It builds nothing and remembers only what is to be done. When somebody asks for the first value, *one* item travels down the whole line, then the next:
+
+```text
+eager:   all through station 1, then all through station 2
+lazy:    item 1 through all stations, then item 2 through all stations
+```
+
+So the line can stop after three results, and it needs memory for only one item at a time. It even works with data that has no end, such as sensor readings. Python calls these *generators*, Java calls them *streams*, and Rust calls them *iterators*. The price is that work happens at an unexpected moment, and an error in station 1 shows up only when someone finally takes the result.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Calling instead of passing.** `map(prices, double())` calls double at once, without a value. Write `map(prices, double)`.
+- **Forgetting the result.** `filter(sales, …)` alone changes nothing. Store what comes back.
+- **Side effects in map.** If the function in it prints or saves, the reader is fooled. Use a loop for that.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "A list of 5 items goes through map. How many come out?", o: ["0 to 5", "5", "1", "10"], a: 1, why: "One result for each item." },
+  { q: "What does filter do to the items?", o: ["Changes them", "Keeps or drops them, unchanged", "Sorts them", "Adds them up"], a: 1, why: "Its function only says true or false." },
+  { q: "What is the starting value for a sum in reduce?", o: ["1", "0", "The first item twice", "nothing"], a: 1, why: "Adding to 0 changes nothing. For a product it would be 1." }]} />
+
+<Exercise title="the evening report">
+
+From the bills, keep those of at least 50, take off 10 percent, and add up what is left. Also say how many there were.
+
+<Fragment slot="solution">
+
+```text
+bills = [120, 35, 80, 300, 15]
+large = filter(bills, b -> b >= 50)
+after = map(large, b -> b - b / 10)
+total = reduce(after, (sum, b) -> sum + b, 0)
+print("Bills:", length(large))
+print("Total:", total)
+```
+
+Three bills, 450 in total: 108, 72 and 270. Each step has a name, so you can look at any of them if the number seems wrong.
+
+</Fragment>
+</Exercise>

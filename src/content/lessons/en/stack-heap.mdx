@@ -1,0 +1,139 @@
+---
+summary: "Your variables live in one of two places. Learn how the stack and the heap work, why one is quick and the other flexible, and what a memory leak is."
+mission: "In the morning our program is quick. By evening it is slow, and at night it stops with “out of memory”, exactly when I want to close. I read every line and nothing looks wrong. Draw a map of the memory with me, and let us find out who is keeping what."
+minutes: 35
+needs: ["recursion", "memory-circuits"]
+takeaways:
+  - "The stack holds one frame for each running call. The last one in is the first one out."
+  - "The heap holds things whose size or lifetime is not known in advance."
+  - "A variable on the stack often holds only a reference to something in the heap."
+  - "A garbage collector removes what can no longer be reached. A leak is something you forgot that you are still holding."
+refs:
+  - { title: "Rust Book: What is ownership?", url: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html", note: "The opening section explains the stack and the heap better than most textbooks." }
+  - { title: "MDN: Memory management", url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Memory_management", note: "How garbage collection decides what is no longer needed." }
+---
+
+## Two kinds of storage
+
+A busy kitchen has two places to put things. On the counter is a **pile of plates**: you add on top and take from the top, quickly and without thinking. Behind it is a **storeroom**: more space, anything of any size, but you must find a free shelf and remember where you put it.
+
+A running program has the same two: the **stack** and the **heap**. Both are ordinary RAM. The difference is in how they are used.
+
+## The stack
+
+You have been watching it all along. Every function call puts a **frame** on top of the pile. In it are the parameters, the local variables, and the place to return to. When the function returns, its frame is taken off.
+
+```text
+function tax(price):
+  t = price * 14 / 100
+  return t
+function bill(price):
+  total = price + tax(price)
+  return total
+print(bill(100))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Frames", "src": "function tax(price):\n  t = price * 14 / 100\n  return t\nfunction bill(price):\n  total = price + tax(price)\n  return total\nprint(bill(100))"}]}} caption="bill waits underneath while tax runs. The top one is always the one that is working." />
+
+- **It is quick.** “Making space” means moving one number, the position of the top.
+- **It cleans up by itself.** When the frame goes, all its variables go.
+- **It is limited.** A few megabytes are typical. Endless recursion fills it: *stack overflow*.
+- **It is strict.** A value in a frame cannot outlive its function.
+
+That last point is a problem. What if a function builds a list and wants to give it back?
+
+## The heap
+
+<Sim name="code" opts={{"programs": [{"name": "An order that survives", "src": "function new_order():\n  items = [\"tea\", \"mint\"]\n  count = 2\n  return items\norder = new_order()\nprint(order)"}], "heap": true}} caption="The frame of new_order vanishes, but the list lives on." />
+
+The list is not in the frame. It is in the heap, and the variable holds only a **reference**, a note saying “look at #1”. When the frame disappears, the note is copied to the caller, and the list has not moved at all.
+
+Things go to the heap when they may **grow**, when they are **large**, or when they must **outlive** the function that made them. In Python, JavaScript and Java that includes practically every list, object and longer text.
+
+| | Stack | Heap |
+|---|---|---|
+| Making space | instant | search for a free place |
+| Size | small, fixed | large, flexible |
+| Freed | at the return | when nobody needs it |
+| Typical mistake | overflow | leak |
+
+## Who cleans the heap?
+
+There are three answers, and they shape whole languages.
+
+1. **You do.** In C, you ask for memory with `malloc` and give it back with `free`. It is fast and dangerous. Forget it, and you have a leak. Do it too early, and someone reads a shelf that now belongs to somebody else.
+2. **A garbage collector does.** In Python, JavaScript, Java and Go, a helper finds everything that **can no longer be reached** from your variables and removes it. That is comfortable, and it costs some time.
+3. **The compiler does.** Rust works out, before the program runs, who owns each value and when it can go.
+
+<Sim name="code" opts={{"programs": [{"name": "Nobody is holding it", "src": "a = [1, 2, 3]\na = [9]\nb = [5, 6]\nb = nothing\nprint(a, b)"}], "heap": true}} caption="When a gets a new list, the old one has no note pointing at it. It disappears from the map." />
+
+## Leaks with a garbage collector
+
+“We have a garbage collector, so we cannot leak.” Sadly, you can:
+
+<Sim name="code" opts={{"programs": [{"name": "The evening problem", "src": "all_orders = []\nfor i in range(1, 5):\n  order = [\"order\", i]\n  all_orders.add(order)\nprint(length(all_orders))"}], "heap": true}} caption="Every order is added to a list that nobody ever empties. All of them can still be reached, so nothing may be removed." />
+
+That is the answer to the mystery of the kiosk. The collector removes what is **unreachable**, not what is **useless**. It cannot know that nobody will look at Monday’s orders again. The cure is to let go: write old orders to a file, then remove them from the list.
+
+## The exact rules
+
+<Rules of="stack-heap" />
+
+## Going deeper: how the heap finds a free place
+
+The stack has it easy: always on top. The heap must answer a harder question. Someone asks for 40 bytes. Where are 40 bytes free, side by side?
+
+The part of the system that does this is the **allocator**. It keeps a list of the gaps. When a request comes, it looks for a gap that is large enough, cuts off what it needs and keeps the rest in the list. When something is freed, it puts the gap back and joins it with free neighbours.
+
+That is why creating an object costs more than creating a local variable. On the stack, one register is changed. In the heap, somebody searches and keeps books.
+
+### Enough space, and still no space
+
+After a while the heap may look like this:
+
+```text
+[used 30][free 20][used 10][free 20][used 40][free 20]
+```
+
+60 bytes are free, and a request for 40 fails, because no single gap is big enough. This is **fragmentation**. You know it from the car park: six free half-spaces and nowhere to park. C and C++ cannot move objects, because the program holds their addresses in pointers. So good allocators keep separate areas for small, medium and large objects, where the gaps fit the next request better.
+
+Languages with a garbage collector often have another way out. The collector knows every reference, so it can **push the objects together** and update the addresses. Afterwards all the free space lies in one piece.
+
+### Why garbage collection is not as slow as it sounds
+
+Searching the whole heap again and again would be dreadful. But people measured real programs and found something useful: **most objects die young.** The text for one receipt lives for a millisecond. The list of products lives until closing time. There is little in between.
+
+So many collectors divide the heap into **generations**. New objects go into a small nursery. It fills up quickly and is cleaned often, and that is fast, because nearly everything in it is already dead and only the few survivors have to be moved. Whoever survives several cleanings moves to the large area for old objects, which is examined rarely.
+
+This also tells you what is expensive: not many short-lived objects, but objects that live **just long enough** to move up and then die.
+
+<Note kind="life" title="Where you notice it">
+
+A browser tab that has been open for a week and uses two gigabytes. Something in it keeps adding and never lets go. Closing the tab gives everything back at once, because the whole program ends.
+
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking the stack here is the same as the data structure.** It is one, in fact. The next stage has a lesson about it.
+- **Believing that `x = nothing` deletes the object.** It removes one note. If another variable still holds one, the object stays.
+- **Worrying too early.** Write clear code first, and look at memory when there is a real sign of trouble.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Where are a function’s local variables stored?", o: ["In the heap", "In its frame on the stack", "In the file", "On the drive"], a: 1, why: "They appear with the call and disappear with the return." },
+  { q: "Why must a list that a function returns live in the heap?", o: ["Lists are slow", "It must outlive the frame", "The stack cannot hold numbers", "It is shorter to write"], a: 1, why: "The frame is removed at the return." },
+  { q: "When may a garbage collector remove an object?", o: ["When it is old", "When it is large", "When nothing can reach it any more", "When the function ends"], a: 2, why: "It follows the references. What it cannot reach, the program cannot use either." }]} />
+
+<Exercise title="count the frames">
+
+In `bill(100)` above, how many frames are on the stack while `t` is being calculated? Which one is on top? And which variables have disappeared when the result is printed?
+
+<Fragment slot="solution">
+
+Three: the main program, `bill` and, on top, `tax`. At the moment of printing only the main program is left. `t`, `total` and both variables called `price` are gone. The number 114 survived because it was passed from hand to hand by `return`.
+
+</Fragment>
+</Exercise>

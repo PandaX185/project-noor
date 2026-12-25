@@ -1,0 +1,152 @@
+---
+summary: "One request, many ways to carry it out. Learn how different objects answer the same call, what inheritance does, and why building from parts is often better."
+mission: "Cash, cards, a phone wallet, and next week vouchers. For every new way to pay I open the till code and add another else if, and each time something old breaks. Help me build a machine that new ways to pay simply plug into."
+minutes: 35
+needs: ["objects"]
+takeaways:
+  - "Polymorphism means that the same call does the right thing for each kind of object."
+  - "An interface is a promise about which methods exist, not about how they work."
+  - "Inheritance takes over everything from a parent class and changes some of it."
+  - "Prefer combining objects to long family trees."
+refs:
+  - { title: "Python tutorial: Inheritance", url: "https://docs.python.org/3/tutorial/classes.html#inheritance", note: "How a class builds on another, and how a method is looked up." }
+  - { title: "Refactoring Guru: Strategy", url: "https://refactoring.guru/design-patterns/strategy", note: "The payment example from this lesson, as a famous design pattern." }
+---
+
+## The same socket
+
+A wall socket does not know what you plug in. Lamp, fridge, charger: each does its own thing with the same current. The house was finished long before your phone was invented, and it works anyway, because both sides keep to the shape of the plug.
+
+```text
+class Cash:
+  function pay(amount):
+    return "Put " + text(amount) + " in the drawer"
+class Card:
+  function pay(amount):
+    return "Ask the bank for " + text(amount)
+class Wallet:
+  function pay(amount):
+    return "Send a code for " + text(amount)
+for method in [Cash(), Card(), Wallet()]:
+  print(method.pay(25))
+```
+
+The loop says `method.pay(25)` and does not know or care which kind it has. Each object answers in its own way. That is **polymorphism**, Greek for “many shapes”.
+
+<Sim name="code" opts={{"programs": [{"name": "Three ways to pay", "src": "class Cash:\n  function pay(amount):\n    return \"Put \" + text(amount) + \" in the drawer\"\nclass Card:\n  function pay(amount):\n    return \"Ask the bank for \" + text(amount)\nclass Wallet:\n  function pay(amount):\n    return \"Send a code for \" + text(amount)\nfor method in [Cash(), Card(), Wallet()]:\n  print(method.pay(25))"}]}} caption="Same line, three different methods. The object decides which one runs." />
+
+## What it replaces
+
+<Sim name="code" opts={{"programs": [{"name": "The old way", "src": "function pay(kind, amount):\n  if kind == \"cash\":\n    return \"Put it in the drawer\"\n  else if kind == \"card\":\n    return \"Ask the bank\"\n  else if kind == \"wallet\":\n    return \"Send a code\"\n  throw \"Unknown: \" + kind\nprint(pay(\"card\", 25))\nprint(pay(\"voucher\", 25))"}]}} caption="Each new kind means another branch, here and everywhere else that asks for the kind." />
+
+One such chain is harmless. The trouble starts when the same chain stands in five places: paying, refunding, printing, reporting. With objects, a new payment type is **one new class**, and the till is not touched. Old code that is not opened cannot be broken.
+
+## The promise
+
+What must an object be able to do to be used at the till? Have a `pay` that accepts an amount. Such a promise is called an **interface**.
+
+- In Java, C# and Go, it is written down, and the compiler checks it.
+- In Python and here, it is enough if the method is there when it is called. “If it quacks like a duck…” This is **duck typing**.
+
+The promise is about more than the name. If one `pay` expects pounds and another expects piastres, both fit the socket, and one of them burns the house down.
+
+## Inheritance
+
+Sometimes a new class is nearly the same as an old one:
+
+<Sim name="code" opts={{"programs": [{"name": "An offer", "src": "class Product:\n  function new(name, price):\n    this.name = name\n    this.price = price\n  function cost():\n    return this.price\n  function label():\n    return this.name + \": \" + text(this.cost())\nclass Offer extends Product:\n  function cost():\n    return this.price / 2\nprint(Product(\"Tea\", 10).label())\nprint(Offer(\"Juice\", 16).label())"}], "heap": true}} caption="Offer takes everything from Product and replaces cost." />
+
+`Offer` **extends** `Product`: it has the same fields and methods, and it **overrides** one of them. Look closely at `label`. It is written in `Product`, but when it calls `this.cost()`, the version from `Offer` runs. The search always starts at the object’s own class and then moves up to the parent.
+
+If the child wants to add to the parent’s version rather than replace it, it uses `super`:
+
+<Sim name="code" opts={{"programs": [{"name": "Super", "src": "class Product:\n  function new(name):\n    this.name = name\n  function label():\n    return this.name\nclass Imported extends Product:\n  function new(name, country):\n    super.new(name)\n    this.country = country\n  function label():\n    return super.label() + \" from \" + this.country\nprint(Imported(\"Coffee\", \"Yemen\").label())"}], "heap": true}} caption="The child lets the parent do its part and adds its own." />
+
+## Family trees grow wild
+
+Inheritance is tempting, and it is often overused. You begin with `Product`, then `ImportedProduct`, then `DiscountedProduct`. And now a product that is both imported *and* discounted?
+
+Ask the **is-a** test: is an offer *a* product? Yes. Is an order *a* list? No, it **has** a list. And even when the answer is yes, a part you can swap is often better:
+
+<Sim name="code" opts={{"programs": [{"name": "A part to swap", "src": "class Order:\n  function new(items, discount):\n    this.sum = items\n    this.discount = discount\n  function total():\n    return this.discount.apply(this.sum)\nclass NoDiscount:\n  function apply(sum):\n    return sum\nclass Percent:\n  function new(p):\n    this.p = p\n  function apply(sum):\n    return sum - sum * this.p / 100\nprint(Order(200, NoDiscount()).total())\nprint(Order(200, Percent(10)).total())"}], "heap": true}} caption="The order does not inherit from a discount. It holds one." />
+
+A new kind of discount changes nothing about `Order`, and it could even be exchanged while the program is running. The saying goes: **prefer composition to inheritance.**
+
+## The exact rules
+
+<Rules of="polymorphism" />
+
+## Going deeper: how does the right method get found?
+
+The till says `method.pay(50)`. It does not know what `method` is. Who decides which `pay` runs?
+
+Each object carries an arrow to its class, and the class keeps a **table of its methods**. The call is carried out in three steps, while the program is running:
+
+1. Follow the object’s arrow to its class.
+2. Look for `pay` in that table. If it is not there, go to the parent class, then to the parent’s parent.
+3. Run the first one that was found, with the object as `this`.
+
+This is called **dynamic dispatch**. A chain of `else if` asks “what are you?” again and again. The table asks nothing. It simply follows an arrow, and so it costs the same with three ways to pay and with three hundred. C++ and Java copy the inherited entries into each class’s table when translating, so even step 2 is a single access. You may meet the name **vtable** for it.
+
+Step 2 also explains overriding. The class’s own table is asked first, so its own `pay` hides the inherited one, just as an inner variable hides an outer one.
+
+### When “is a” is a lie
+
+In mathematics, every square is a rectangle. So let `Square` inherit from `Rectangle`. What could go wrong?
+
+<Sim name="code" opts={{"programs": [{"name": "A square is a rectangle, isn’t it?", "src": "class Rectangle:\n  function new(w, h):\n    this.w = w\n    this.h = h\n  function setWidth(w):\n    this.w = w\n  function area():\n    return this.w * this.h\n\nclass Square extends Rectangle:\n  function setWidth(w):\n    this.w = w\n    this.h = w\n\nfunction widen(shape):\n  shape.setWidth(10)\n  return shape.area()\n\nprint(widen(Rectangle(4, 5)))\nprint(widen(Square(5, 5)))"}]}} caption="widen expects that only the width changes." />
+
+`widen` was written for rectangles: set the width to 10, the height stays 5, so the area is 50. The square answers **100**, because it has to change its height too. Nothing crashes. The code is grammatical, the types fit, and the result is wrong.
+
+The square kept the *method names* and broke the *promise*. The rule behind it is called the **Liskov substitution principle**, after the computer scientist Barbara Liskov: *wherever the parent works, the child must work too, without surprises.* So do not ask “is a square a rectangle?”. Ask: **“can it be used everywhere a rectangle is used?”**
+
+Here the answer is no. The clean solution is to let both offer `area()`, and not to let one inherit from the other.
+
+<Note kind="life" title="Where you have already used it">
+
+You press “print” and pick a printer, or “save as PDF”. The word processor makes the same call for each. Whoever wrote the printer driver kept the promise.
+
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Asking for the type and then deciding.** `if type(x) == …` in many places is a sign that a method is missing.
+- **A child that breaks the promise.** If `pay` in one class suddenly does nothing, everyone who relied on it is wrong.
+- **Inheriting just to reuse two lines.** A small function would do.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does the line `method.pay(25)` need to know?", o: ["The exact class", "That the object has a method called pay", "The price list", "The parent class"], a: 1, why: "The object itself determines which code runs." },
+  { q: "Offer overrides cost, and label exists only in Product. Which cost does label use for an offer?", o: ["Product’s", "Offer’s", "Both", "An error"], a: 1, why: "The search starts at the actual class of the object." },
+  { q: "A car and an engine: what fits?", o: ["A car is an engine", "A car has an engine", "An engine is a car", "Neither"], a: 1, why: "That is composition: one object holds another." }]} />
+
+<Exercise title="tea is ready">
+
+Messages should go to a screen, to a printer, or to both. Write it so that the code that sends the message does not know the difference.
+
+<Fragment slot="solution">
+
+```text
+class Screen:
+  function send(message):
+    print("[screen]", message)
+class Printer:
+  function send(message):
+    print("[paper]", message.upper())
+class Both:
+  function new(a, b):
+    this.a = a
+    this.b = b
+  function send(message):
+    this.a.send(message)
+    this.b.send(message)
+for out in [Screen(), Printer(), Both(Screen(), Printer())]:
+  out.send("Tea is ready")
+```
+
+`Both` keeps the same promise and passes the message on to two others. The loop treats it like any other output.
+
+</Fragment>
+</Exercise>

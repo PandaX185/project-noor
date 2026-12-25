@@ -1,0 +1,154 @@
+---
+summary: "A name means something only inside a certain area. Learn who can see which variable, how long it lives, and why shared variables cause trouble."
+mission: "We have two tills now, and both programs use a variable called total. I made one sale at the second till, and the first till began to show nonsense. Help me give each till its own room, so that they cannot touch each other’s numbers."
+minutes: 34
+needs: ["functions"]
+takeaways:
+  - "A variable made inside a function is local. It is invisible outside and disappears at the return."
+  - "Code can look outwards, from the inner room to the outer one, but never inwards."
+  - "Pass values in and return them, rather than sharing global variables."
+  - "A closure is a function that keeps the variables of the place where it was made."
+refs:
+  - { title: "Python tutorial: Scopes and namespaces", url: "https://docs.python.org/3/tutorial/classes.html#python-scopes-and-namespaces", note: "The exact rules in Python, with a famous small example." }
+  - { title: "MDN: Closures", url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Closures", note: "A clear explanation of functions that remember their surroundings." }
+---
+
+## Rooms with one-way glass
+
+Two families can each have a child called Omar. At home, “Omar” is clear. Names work like that in programs too: a name belongs to a room. The area where a name is known is its **scope**.
+
+- The main program is the big room. Its variables are **global**.
+- Each function call builds its own small room. Its variables, including the parameters, are **local**.
+
+```text
+total = 100
+function add_sale(price):
+  total = price * 2
+  return total
+print(add_sale(10))
+print(total)
+```
+
+It shows 20 and then **100**. The line `total = price * 2` made a *new* `total`, inside the room of the function. The one outside was not touched.
+
+<Sim name="code" opts={{"programs": [{"name": "Two totals", "src": "total = 100\nfunction add_sale(price):\n  total = price * 2\n  return total\nprint(add_sale(10))\nprint(total)"}]}} caption="During the call, there are two cards in memory, and each has its own total." />
+
+## Looking out, not in
+
+<Sim name="code" opts={{"programs": [{"name": "Looking out", "src": "tax = 14\nfunction with_tax(price):\n  return price + price * tax / 100\nprint(with_tax(100))"}, {"name": "Looking in", "src": "function count():\n  n = 1\n  return n\ncount()\nprint(n)"}]}} caption="The first reads tax from outside. The second fails: n was in a room that no longer exists." />
+
+When a name is used, the computer searches the innermost room first, then the one around it, and finally the global one. The first match wins. If an inner name is the same as an outer one, it hides it. That is called **shadowing**. It is legal, and it is confusing.
+
+Nobody can look *into* a function from outside. This is a gift, not a limitation. You can name things inside without worrying about the rest of the program.
+
+Languages differ in the details. In Python, as here, only functions build rooms. In JavaScript, Java and C, every block does, including the body of an `if` or a loop.
+
+## Lifetime
+
+Scope answers “where is this name known?” **Lifetime** answers “how long does the value exist?” Local variables are born at the call and are gone after the return. Call the function again and you get fresh ones, with no memory of last time. The global ones live as long as the program.
+
+## Why global variables hurt
+
+A global that everybody can change is like a shared fridge without labels. It works for two people. With twenty, the milk is always gone and nobody knows who took it. If a total is wrong, any line in the program could be guilty.
+
+```text
+total = 100
+function add_sale(total, price):
+  return total + price
+total = add_sale(total, 10)
+total = add_sale(total, 5)
+print(total)
+```
+
+Here the values go in through the front door and come out through `return`. Reading that function alone tells you everything it can do. **Constants may be global. Things that change should not be.**
+
+<Sim name="code" opts={{"programs": [{"name": "In and out", "src": "total = 100\nfunction add_sale(total, price):\n  return total + price\ntotal = add_sale(total, 10)\ntotal = add_sale(total, 5)\nprint(total)"}]}} caption="The function changes nothing outside. The main program decides what to do with the answer." />
+
+## Functions that remember
+
+One surprise remains. A function can be *made* inside another function, and it keeps the room in which it was born:
+
+```text
+function make_discount(percent):
+  return price -> price - price * percent / 100
+student = make_discount(20)
+staff = make_discount(50)
+print(student(100), staff(100))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two discount rules", "src": "function make_discount(percent):\n  return price -> price - price * percent / 100\nstudent = make_discount(20)\nstaff = make_discount(50)\nprint(student(100), staff(100))"}]}} caption="make_discount has finished, yet the function it returned still knows its percent." />
+
+`student` remembers 20 and `staff` remembers 50. Such a function is called a **closure**. You will see it often in web pages: “when this button is clicked, do this with *that* item”.
+
+## The exact rules
+
+<Rules of="scope" />
+
+## Going deeper: where exactly does it look?
+
+A line uses the name `price`. There may be four variables with that name. Which one is meant? There is an exact procedure, and it leaves no doubt:
+
+1. Look in the frame of the **function that is running now**.
+2. Not there? Look in the function **around it in the text**, if there is one.
+3. Go on outwards until you reach the **global** names at the top of the file.
+4. Not there either? Then it may be a **built-in** name such as `print`.
+5. Still nothing: error, “this name does not exist”.
+
+The first hit wins, and the search stops. An inner name hides an outer one with the same spelling, which is called **shadowing**.
+
+### Around it in the text, not on the stack
+
+Step 2 has a trap. Guess what this prints:
+
+<Sim name="code" opts={{"programs": [{"name": "Who is asking?", "src": "price = 10\nfunction show():\n  print(\"price is\", price)\nfunction sale():\n  price = 5\n  show()\nsale()"}]}} caption="sale has its own price of 5, and it is sale that calls show." />
+
+It says **10**. `show` is *called* by `sale`, but it is *written* at the top level of the file. The search follows the place where the function was written, not the place it was called from. This is called **lexical scope**, and nearly every modern language does it this way.
+
+It is a great blessing. You can understand a function by reading the page it stands on. If the caller mattered, you would have to know every place in the world that uses it. A few old languages worked like that, and `bash` still does with its `local` variables.
+
+### Reading goes outwards, writing stays here
+
+Looking up a name searches outwards. Assigning is different: in Sahl, `price = 5` inside a function **always** makes or changes a local variable. Languages differ here, so look it up when you learn a new one:
+
+| | An assignment inside a function |
+|---|---|
+| Sahl | always local |
+| Python | local, unless you write `global` or `nonlocal` |
+| JavaScript | `let price = 5` is local, `price = 5` changes the outer one |
+| Java, C | with a type (`int price = 5`) it is local, without one it changes the outer one |
+
+<Note kind="trap" title="Common mistakes">
+
+- **Expecting a function to change your variable.** It worked on its own one. Use the returned value: `total = add_sale(total, 10)`.
+- **Reusing a global name inside by accident.** Two different things with one name will trick the reader.
+- **Making everything global “to be easy”.** It is, for a week.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Where does a parameter live?", o: ["In the whole program", "Only inside its function call", "In the file", "In the caller"], a: 1, why: "It is a local variable that receives its value from the caller." },
+  { q: "An inner and an outer variable are both called x. Which one does the inner code see?", o: ["The outer", "The inner", "Both", "It is an error"], a: 1, why: "The search starts in the innermost room and stops at the first match." },
+  { q: "A function counts with a local variable `n = 0`, then `n = n + 1`. What is n after the third call?", o: ["3", "It is 1 in every call", "0", "2"], a: 1, why: "Each call builds a new room with a new n." }]} />
+
+<Exercise title="two tills">
+
+Tea and juice are sold at different tills. Write one function, `sell`, that both can use without disturbing each other. Three teas at 10, two juices at 15.
+
+<Fragment slot="solution">
+
+```text
+tea_total = 0
+juice_total = 0
+function sell(total, price, how_many):
+  total = total + price * how_many
+  return total
+tea_total = sell(tea_total, 10, 3)
+juice_total = sell(juice_total, 15, 2)
+print(tea_total, juice_total)
+```
+
+30 and 30. The function has a local `total`, and it never knows whose total it is working on.
+
+</Fragment>
+</Exercise>

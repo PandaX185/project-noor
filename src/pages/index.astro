@@ -1,0 +1,12 @@
+---
+import Base from '../layouts/Base.astro';
+import { href } from '../data/ui';
+---
+<Base lang="en" title="Nour" path="">
+  <script is:inline define:vars={{ root: href('') }}>
+    var l = navigator.language && navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+    try { l = localStorage.getItem('nour:lang') || l; } catch (e) {}
+    location.replace(root + l + '/');
+  </script>
+  <div class="wrap pick"><h1>Nour · نور</h1><div class="actions"><a class="btn primary" href={href('en/')}>English</a><a class="btn primary" lang="ar" href={href('ar/')}>عربي مصري</a></div></div>
+</Base>

@@ -1,0 +1,194 @@
+---
+summary: "الـ stack هي أبسط قاعدة لكوم: آخر حاجة حطيتها هي أول حاجة بتشيلها. شكلها صغير ومش مهم، لكنها شغّالة في زرار الـ undo وفي فحص الأقواس وفي كل استدعاء دالة في برامجك."
+mission: "الصناديق بتوصل أسرع مما أقدر أفرزها، فبرصّها جنب الباب. والقاعدة بسيطة: مسموحلي ألمس الصندوق اللي فوق بس. وريني ليه القاعدة الصغيرة دي مفيدة قوي، وهي مستخبية فين جوّه البرامج."
+minutes: 36
+needs: ["linked-lists", "recursion"]
+takeaways:
+  - "الـ stack بتمشي بقاعدة LIFO: آخر حاجة دخلت أول حاجة تطلع. مسموح تضيف (push) وتشيل (pop) من فوق بس."
+  - "الـ push والـ pop والـ peek كلهم O(1)، سواء الـ stack متبنية على array أو linked list."
+  - "الـ stacks هي الأداة الطبيعية للـ undo ومطابقة الأقواس وحساب المعادلات والرجوع على مسار."
+  - "كل برنامج شغّال ليه stack: الـ call stack بتاعة استدعاءات الدوال."
+refs:
+  - { title: "Python docs: Using lists as stacks", url: "https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-stacks", note: "كود حقيقي للـ push والـ pop في كام سطر." }
+  - { title: "VisuAlgo: Stack", url: "https://visualgo.net/en/list", note: "push وpop متحركين (اختار وضع الـ stack)." }
+---
+
+## القاعدة
+
+تخيّل برج صناديق جنب الباب. مينفعش تسحب صندوق من النص لأن البرج هيقع. تقدر بس **تحط صندوق فوق** أو **تاخد صندوق من فوق**. آخر صندوق ضفته هو أول واحد يمشي. ده اسمه **LIFO**: *last in, first out*.
+
+الـ **stack** مجموعة فيها تلات حركات بس:
+
+- **push** بتحط عنصر فوق،
+- **pop** بتشيل العنصر اللي فوق وتدهولك،
+- **peek** بتوريك العنصر اللي فوق من غير ما تشيله.
+
+جرّب البرج. اعمل push لكام صندوق وبعدين pop وشوف بيطلعوا بأنهي ترتيب.
+
+<Sim name="crates" opts={{"kind": "stack"}} caption="آخر صندوق اتحط هو دايمًا أول واحد بيتشال. لو عملت pop لـ stack فاضية هتقولك إن مفيش حاجة." />
+
+في لغتنا الـ list بتشتغل كـ stack. `add` بتحط عنصر جديد في الآخر (فوق)، و`pop` بتاخد آخر عنصر:
+
+```text
+stack = []
+stack.add("pens")
+stack.add("tape")
+stack.add("soap")
+print(stack)
+print(stack.pop())
+print(stack)
+print(stack[length(stack) - 1])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أقلام وشريط وصابون", "src": "stack = []\nstack.add(\"pens\")\nstack.add(\"tape\")\nstack.add(\"soap\")\nprint(stack)\nprint(stack.pop())\nprint(stack)\nprint(stack[length(stack) - 1])"}]}} caption="الصابون دخل آخر واحد وطلع أول واحد. والـ peek هي إنك تقرا آخر عنصر من غير ما تشيله." />
+
+## رخيصة لأنها صغيرة
+
+الـ push والـ pop بيلمسوا القمة بس. عمرهم ما بيبصّوا على اللي تحت، فبياخدوا **O(1)** مهما كان البرج طويل. تقدر تبني stack على dynamic array (القمة هي آخر الـ array) أو على linked list (القمة هي الـ head). الاتنين O(1). والقيد ده هو الفكرة كلها. لما بتوعد إنك هتستخدم القمة بس، بتاخد structure سريعة جدًا ويصعب تستخدمها غلط.
+
+## الـ stacks مستخبية فين
+
+### 1. الـ Undo
+
+كل تعديل بتعمله بيتعمله push على stack. والـ undo بيعمل pop لآخر واحد ويعكسه. آخر حاجة عملتها هي أول حاجة بتتلغي، وده بالظبط اللي متوقعه.
+
+### 2. مطابقة الأزواج
+
+هل `([])` صح، و`([)]` غلط؟ امسح من الشمال لليمين. اعمل push لكل قوس فاتح. ولما يجي قوس قافل، لازم آخر قوس فاتح (قمة الـ stack) يكون شريكه.
+
+```text
+function balanced(chars):
+  stack = []
+  for ch in chars:
+    if ch == "(" or ch == "[":
+      stack.add(ch)
+    else:
+      if length(stack) == 0:
+        return false
+      top = stack.pop()
+      if ch == ")" and top != "(":
+        return false
+      if ch == "]" and top != "[":
+        return false
+  return length(stack) == 0
+print(balanced(["(", "[", "]", ")"]))
+print(balanced(["(", "[", ")", "]"]))
+print(balanced(["(", "("]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "فاحص الأقواس", "src": "function balanced(chars):\n  stack = []\n  for ch in chars:\n    if ch == \"(\" or ch == \"[\":\n      stack.add(ch)\n    else:\n      if length(stack) == 0:\n        return false\n      top = stack.pop()\n      if ch == \")\" and top != \"(\":\n        return false\n      if ch == \"]\" and top != \"[\":\n        return false\n  return length(stack) == 0\nprint(balanced([\"(\", \"[\", \"]\", \")\"]))\nprint(balanced([\"(\", \"[\", \")\", \"]\"]))\nprint(balanced([\"(\", \"(\"]))"}]}} caption="السطر التاني بيفشل لأن `)` وصل والقمة `[`. والتالت بيفشل لأن قوس عمره ما اتقفل، فالـ stack مش فاضية في الآخر." />
+
+المترجمات والمحررات بتعمل كده آلاف المرات في اليوم. اللغات اللي بتستخدم الأقواس والـ braces وتاجات الـ HTML والمعادلات الرياضية كلها بتعتمد على الفكرة دي.
+
+### 3. العكس
+
+اعمل push للحروف وبعدين pop. هتطلع بالعكس، لأن الـ stack بتعكس أي حاجة بتعدّي عليها.
+
+```text
+word = ["N", "o", "u", "r"]
+stack = []
+for letter in word:
+  stack.add(letter)
+reversed = ""
+while length(stack) > 0:
+  reversed = reversed + stack.pop()
+print(reversed)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "عكس كلمة", "src": "word = [\"N\", \"o\", \"u\", \"r\"]\nstack = []\nfor letter in word:\n  stack.add(letter)\nreversed = \"\"\nwhile length(stack) > 0:\n  reversed = reversed + stack.pop()\nprint(reversed)"}]}} caption="الـ stack قلبت N وo وu وr لـ r وu وo وN." />
+
+### 4. الـ call stack
+
+افتكر درس **الـ Stack والـ heap**. لما دالة تنادي دالة تانية، الكمبيوتر بيعمل push لـ **frame** فيه متغيرات المنادي والمكان اللي هيرجع له. ولما الدالة ترجع الـ frame بيتعمله pop. عشان كده الـ recursion بتشتغل، وعشان كده الـ recursion اللي مبتقفش بتنتهي بـ **stack overflow**: البرج أطول من المساحة المحجوزة له.
+
+### 5. حساب المعادلات
+
+لو كتبت `3 + 4` العلامة في النص. في الكتابة الـ **postfix** العلامة بتيجي في الآخر: `3 4 +`. والـ stack بتحسبها من غير أقواس: اعمل push للأرقام، ولما علامة توصل اعمل pop لرقمين وطبّق العملية واعمل push للنتيجة.
+
+```text
+tokens = ["3", "4", "+", "2", "*"]
+stack = []
+for t in tokens:
+  if t == "+" or t == "*":
+    right = stack.pop()
+    left = stack.pop()
+    if t == "+":
+      stack.add(left + right)
+    else:
+      stack.add(left * right)
+  else:
+    stack.add(number(t))
+print(stack.pop())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Postfix: 3 4 + 2 *", "src": "tokens = [\"3\", \"4\", \"+\", \"2\", \"*\"]\nstack = []\nfor t in tokens:\n  if t == \"+\" or t == \"*\":\n    right = stack.pop()\n    left = stack.pop()\n    if t == \"+\":\n      stack.add(left + right)\n    else:\n      stack.add(left * right)\n  else:\n    stack.add(number(t))\nprint(stack.pop())"}]}} caption="(3 + 4) × 2 = 14. مفيش حاجة محتاجة أقواس. ترتيب الرموز هو اللي بيقول كل حاجة." />
+
+كده بتحسب آلات حاسبة كتير والـ virtual machines (بما فيها اللي بتشغّل Java وPython).
+
+## ندخل أعمق: الـ monotonic stack
+
+من أكتر أنماط الـ stack فايدة في المقابلات وفي الشغل الحقيقي، واسمه طويل. السؤال: لكل يوم، السعر اللي بعد كده اللي أعلى منه إيه؟ يعني **أول سعر أكبر** بعد كل يوم.
+
+الحل البطيء بيبص لقدّام من كل يوم: O(n²). الـ stack بتحلها في لفّة واحدة. احتفظ بـ stack فيها **الأيام اللي لسه مستنية** سعر أعلى. أسعار الأيام دي بتنزل من تحت لفوق (عشان كده اسمها *monotonic*). لما سعر جديد يوصل، هو الإجابة لكل يوم مستني سعره أقل، فاعمل pop وجاوب عليهم. وبعدين اليوم الجديد بيدخل في الـ stack.
+
+```text
+prices = [4, 5, 2, 10, 8]
+answer = []
+waiting = []
+for i in range(0, length(prices)):
+  answer.add(-1)
+for i in range(0, length(prices)):
+  while length(waiting) > 0 and prices[waiting[length(waiting) - 1]] < prices[i]:
+    answer[waiting.pop()] = prices[i]
+  waiting.add(i)
+print(answer)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أول سعر أعلى", "src": "prices = [4, 5, 2, 10, 8]\nanswer = []\nwaiting = []\nfor i in range(0, length(prices)):\n  answer.add(-1)\nfor i in range(0, length(prices)):\n  while length(waiting) > 0 and prices[waiting[length(waiting) - 1]] < prices[i]:\n    answer[waiting.pop()] = prices[i]\n  waiting.add(i)\nprint(answer)"}]}} caption="للأسعار 4 و5 و2 و10 و8 الإجابات 5 و10 و10 و−1 و−1. والـ −1 معناها إن مفيش سعر أعلى جه." />
+
+ليه O(n)؟ كل يوم بيتعمله push مرة واحدة وpop مرة واحدة على الأكتر. الـ `while` اللي جوّه شكلها loop جوّه loop، لكن في المجموع ممكن تعمل pop لـ n عنصر بالكتير. **عدّ الشغل الكلي، مش تداخل اللوبات.** ده نفس التفكير الـ amortized اللي شفته مع الـ arrays اللي بتكبر.
+
+### حدود الـ stack
+
+الـ stack بتديك القمة بس. لو محتاج العنصر اللي تحت خالص، أو أصغر عنصر، يبقى الـ stack أداة غلط. وحاجة تانية: لما الـ stack تتبني على array ثابتة الحجم، الـ push على واحدة مليانة بيبقى overflow، والـ pop على واحدة فاضية بيبقى **underflow**. افحص قبل ما تتصرف، أو خلّي الـ stack ترمي error واضح.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **عمل pop لـ stack فاضية.** افحص دايمًا إنها مش فاضية.
+- **تنسى الباقي.** في فحص الأقواس لازم الـ stack تبقى فاضية في الآخر. غير كده فيه حاجة عمرها ما اتقفلت.
+- **تقرا الطرف الغلط.** القمة هي آخر عنصر في الليستة. و`stack[0]` هو القاع.
+- **تستخدم stack والترتيب مطلوب بالعكس.** لو أول واحد دخل المفروض يبقى أول واحد يطلع، تحتاج queue (الدرس الجاي).
+
+</Note>
+
+<Note kind="life" title="الـ stacks حواليك">
+
+- كوم الأطباق في المطعم، وعلبة البرينجلز، وزرار الرجوع في المتصفح.
+- ترصّ هدوم في الشنطة وبعدين تفتحها: آخر حاجة حطيتها هي أول حاجة بتطلع.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "عملت push لـ A وB وC وبعدين pop مرتين. إيه اللي فضل؟", o: ["C", "B", "A", "ولا حاجة"], a: 2, why: "الـ pop بتدّي C وبعدين B. وA بيفضل في القاع." },
+  { q: "أنهي واحد من دول محتاج stack؟", o: ["خدمة الزباين بترتيب وصولهم", "الـ undo في محرر نصوص", "إيجاد أصغر عنصر", "دوّر على اسم في دليل التليفونات"], a: 1, why: "الـ undo بيعكس آخر حركة الأول، وده LIFO." },
+  { q: "`([)]` بتوضّح إيه في فحص الأقواس؟", o: ["صح", "الـ `)` القافلة قابلت `[` في القمة، فهي غلط", "الـ stack فاضية", "الأقواس قليلة"], a: 1, why: "قمة الـ stack لازم تكون دايمًا شريك القوس القافل." },
+  { q: "تكلفة الـ push والـ pop كام؟", o: ["O(n)", "O(log n)", "O(1)", "O(n²)"], a: 2, why: "هما بيلمسوا القمة بس." }]} />
+
+<Exercise title="الـ undo">
+
+محرر نصوص بيحتفظ بحركاته في list. اكتب الكود اللي يلغي آخر حركتين ويطبع الباقي. ابدأ من `["type A", "type B", "bold", "paste"]`.
+<Fragment slot="solution">
+
+```text
+actions = ["type A", "type B", "bold", "paste"]
+for i in range(0, 2):
+  undone = actions.pop()
+  print("undo:", undone)
+print(actions)
+```
+
+أول `pop` بيشيل "paste" والتاني بيشيل "bold". واللي فاضل `["type A", "type B"]`. كل pop هو `O(1)`. والمحرر الحقيقي بيحتفظ كمان بـ stack تانية للـ **redo**: كل حركة ملغية بتتعمل لها push هناك، وأي حركة جديدة بتفضّيها.
+
+</Fragment>
+</Exercise>

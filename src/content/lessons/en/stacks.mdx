@@ -1,0 +1,194 @@
+---
+summary: "A stack is the simplest rule for a pile: the last thing you put on is the first thing you take off. It sounds too small to matter, yet it runs undo buttons, bracket checkers and every function call in your programs."
+mission: "Crates arrive faster than I can sort them, so I stack them by the door. The rule is simple, and I can only touch the top one. Show me why this tiny rule is so useful, and where it hides inside programs."
+minutes: 36
+needs: ["linked-lists", "recursion"]
+takeaways:
+  - "A stack follows LIFO: last in, first out. You can only add (push) and remove (pop) at the top."
+  - "Push, pop and peek are all O(1), whether the stack is built on an array or on a linked list."
+  - "Stacks are the natural tool for undo, matching pairs of brackets, evaluating expressions and walking back through a path."
+  - "Every running program has a stack: the call stack of function calls."
+refs:
+  - { title: "Python docs: Using lists as stacks", url: "https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-stacks", note: "Real code for push and pop, in a few lines." }
+  - { title: "VisuAlgo: Stack", url: "https://visualgo.net/en/list", note: "Animated push and pop (choose the stack mode)." }
+---
+
+## The rule
+
+Imagine a tower of crates by the door. You cannot slide one out of the middle, because the tower would fall. You can only **put one on the top** or **take one from the top**. The crate you added last is the first one to leave. This is called **LIFO**: *last in, first out*.
+
+A **stack** is a collection with exactly three actions:
+
+- **push** puts an item on the top,
+- **pop** removes the item from the top and gives it to you,
+- **peek** shows the top item without removing it.
+
+Try the tower. Push a few crates, then pop them and see in which order they come out.
+
+<Sim name="crates" opts={{"kind": "stack"}} caption="The last crate pushed is always the first one popped. Pop an empty stack and the stack tells you that there is nothing there." />
+
+In our language a list works as a stack. `add` puts a new item at the end (the top), and `pop` takes the last item:
+
+```text
+stack = []
+stack.add("pens")
+stack.add("tape")
+stack.add("soap")
+print(stack)
+print(stack.pop())
+print(stack)
+print(stack[length(stack) - 1])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Pens, tape and soap", "src": "stack = []\nstack.add(\"pens\")\nstack.add(\"tape\")\nstack.add(\"soap\")\nprint(stack)\nprint(stack.pop())\nprint(stack)\nprint(stack[length(stack) - 1])"}]}} caption="The soap went in last, and it came out first. Peek is just reading the last item without removing it." />
+
+## It is cheap, because it is small
+
+Push and pop touch only the top. They never look at what is underneath, so they take **O(1)**, however tall the stack gets. You can build a stack on a dynamic array (the top is the end of the array) or on a linked list (the top is the head). Both give O(1). The restriction is the whole point. By promising to use only the top, you get a structure that is very fast and very hard to misuse.
+
+## Where stacks hide
+
+### 1. Undo
+
+Every edit you make is pushed onto a stack. Undo pops the most recent one and reverses it. The last thing you did is the first thing to be undone, which is exactly what you expect.
+
+### 2. Matching pairs
+
+Is `([])` correct, and is `([)]` wrong? Scan from left to right. Push every opening bracket. When a closing bracket arrives, the most recent opening one (the top of the stack) must be its partner.
+
+```text
+function balanced(chars):
+  stack = []
+  for ch in chars:
+    if ch == "(" or ch == "[":
+      stack.add(ch)
+    else:
+      if length(stack) == 0:
+        return false
+      top = stack.pop()
+      if ch == ")" and top != "(":
+        return false
+      if ch == "]" and top != "[":
+        return false
+  return length(stack) == 0
+print(balanced(["(", "[", "]", ")"]))
+print(balanced(["(", "[", ")", "]"]))
+print(balanced(["(", "("]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The bracket checker", "src": "function balanced(chars):\n  stack = []\n  for ch in chars:\n    if ch == \"(\" or ch == \"[\":\n      stack.add(ch)\n    else:\n      if length(stack) == 0:\n        return false\n      top = stack.pop()\n      if ch == \")\" and top != \"(\":\n        return false\n      if ch == \"]\" and top != \"[\":\n        return false\n  return length(stack) == 0\nprint(balanced([\"(\", \"[\", \"]\", \")\"]))\nprint(balanced([\"(\", \"[\", \")\", \"]\"]))\nprint(balanced([\"(\", \"(\"]))"}]}} caption="The second line fails because `)` arrives while `[` is on top. The third fails because one bracket is never closed, so the stack is not empty at the end." />
+
+Compilers and editors do this thousands of times a day. Languages that use braces and brackets, HTML tags and maths formulas all rely on the idea.
+
+### 3. Reversing
+
+Push the letters, then pop them. They come out in the opposite order, because a stack reverses whatever goes through it.
+
+```text
+word = ["N", "o", "u", "r"]
+stack = []
+for letter in word:
+  stack.add(letter)
+reversed = ""
+while length(stack) > 0:
+  reversed = reversed + stack.pop()
+print(reversed)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Reversing a word", "src": "word = [\"N\", \"o\", \"u\", \"r\"]\nstack = []\nfor letter in word:\n  stack.add(letter)\nreversed = \"\"\nwhile length(stack) > 0:\n  reversed = reversed + stack.pop()\nprint(reversed)"}]}} caption="The stack turns N, o, u, r into r, u, o, N." />
+
+### 4. The call stack
+
+Remember the **Stack and heap** lesson. When a function calls another function, the computer pushes a **frame** with the caller's variables and the place to come back to. When the function returns, the frame is popped. This is why recursion works, and why recursion that never stops ends with a **stack overflow**: the tower is taller than the space that was reserved for it.
+
+### 5. Evaluating expressions
+
+Write `3 + 4` and the operator is in the middle. In **postfix** notation the operator comes last: `3 4 +`. A stack evaluates it without any brackets: push numbers, and when an operator arrives, pop two numbers, apply it and push the result.
+
+```text
+tokens = ["3", "4", "+", "2", "*"]
+stack = []
+for t in tokens:
+  if t == "+" or t == "*":
+    right = stack.pop()
+    left = stack.pop()
+    if t == "+":
+      stack.add(left + right)
+    else:
+      stack.add(left * right)
+  else:
+    stack.add(number(t))
+print(stack.pop())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Postfix: 3 4 + 2 *", "src": "tokens = [\"3\", \"4\", \"+\", \"2\", \"*\"]\nstack = []\nfor t in tokens:\n  if t == \"+\" or t == \"*\":\n    right = stack.pop()\n    left = stack.pop()\n    if t == \"+\":\n      stack.add(left + right)\n    else:\n      stack.add(left * right)\n  else:\n    stack.add(number(t))\nprint(stack.pop())"}]}} caption="(3 + 4) × 2 = 14. The brackets are not needed. The order of the symbols says everything." />
+
+This is how many calculators and virtual machines (including the one that runs Java and Python) compute.
+
+## Going deeper: the monotonic stack
+
+One of the most useful stack patterns for interviews, and for real work, has a long name. Here is the question. For each day's price, how many days until a higher price arrives? Or simpler: what is the **next greater price** for each day?
+
+A slow solution looks forward from each day: O(n²). A stack does it in one pass. Keep a stack of **days that are still waiting** for a higher price. The prices of those days are decreasing from bottom to top (that is why it is called *monotonic*). When a new price arrives, it is the answer for every waiting day with a lower price, so pop and answer them. Then the new day joins the waiting stack.
+
+```text
+prices = [4, 5, 2, 10, 8]
+answer = []
+waiting = []
+for i in range(0, length(prices)):
+  answer.add(-1)
+for i in range(0, length(prices)):
+  while length(waiting) > 0 and prices[waiting[length(waiting) - 1]] < prices[i]:
+    answer[waiting.pop()] = prices[i]
+  waiting.add(i)
+print(answer)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Next higher price", "src": "prices = [4, 5, 2, 10, 8]\nanswer = []\nwaiting = []\nfor i in range(0, length(prices)):\n  answer.add(-1)\nfor i in range(0, length(prices)):\n  while length(waiting) > 0 and prices[waiting[length(waiting) - 1]] < prices[i]:\n    answer[waiting.pop()] = prices[i]\n  waiting.add(i)\nprint(answer)"}]}} caption="For prices 4, 5, 2, 10, 8 the answers are 5, 10, 10, −1, −1. The −1 means that no higher price ever came." />
+
+Why is it O(n)? Each day is pushed once and popped at most once. The inner `while` looks like a loop in a loop, but in total it can pop at most n items. **Count the total work, not the loop nesting.** This is the same amortized thinking that you saw with growing arrays.
+
+### Limits of a stack
+
+A stack gives you only the top. If you need the item at the bottom, or the smallest item, a stack is the wrong tool. Another point: when the stack is a fixed-size array, a push on a full one is an overflow, and a pop on an empty one is an **underflow**. Check before you act, or let the stack raise a clear error.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Popping an empty stack.** Always check that the stack is not empty first.
+- **Forgetting the leftovers.** For bracket checking, the stack must be empty at the end. Otherwise something was never closed.
+- **Reading the wrong end.** The top is the last item of the list. `stack[0]` is the bottom.
+- **Using a stack when order matters the other way.** If the first item in should be the first out, you want a queue (the next lesson).
+
+</Note>
+
+<Note kind="life" title="Stacks around you">
+
+- A pile of plates in a cafeteria, a Pringles tube, and the back button of a browser.
+- Folding clothes into a suitcase and then unpacking them: the last thing you put in is the first thing you take out.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "You push A, B, C and then pop twice. What is left?", o: ["C", "B", "A", "Nothing"], a: 2, why: "Pop gives C, then B. A stays at the bottom." },
+  { q: "Which of these needs a stack?", o: ["Serving customers in the order they arrived", "Undo in a text editor", "Finding the smallest item", "Looking up a name in a phone book"], a: 1, why: "Undo reverses the latest action first, and that is LIFO." },
+  { q: "What does `([)]` show about bracket checking?", o: ["It is correct", "The closing `)` meets `[` on top, so it is wrong", "The stack is empty", "There are too few brackets"], a: 1, why: "The top of the stack must always be the partner of the closing bracket." },
+  { q: "What is the cost of push and pop?", o: ["O(n)", "O(log n)", "O(1)", "O(n²)"], a: 2, why: "They only touch the top." }]} />
+
+<Exercise title="undo">
+
+A text editor keeps its actions in a list. Write the code that undoes the last two actions and prints what is left. Start from `["type A", "type B", "bold", "paste"]`.
+<Fragment slot="solution">
+
+```text
+actions = ["type A", "type B", "bold", "paste"]
+for i in range(0, 2):
+  undone = actions.pop()
+  print("undo:", undone)
+print(actions)
+```
+
+The first `pop` removes "paste" and the second removes "bold". What is left is `["type A", "type B"]`. Each pop is `O(1)`. A real editor also keeps a second stack for **redo**: every undone action is pushed there, and a new action clears it.
+
+</Fragment>
+</Exercise>

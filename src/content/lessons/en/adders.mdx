@@ -1,0 +1,193 @@
+---
+summary: "Addition is only a few decisions repeated. Follow a carry as it ripples through real gates, and see why speed depends on it."
+mission: "I set 6 on one row of switches and 7 on another. You and I both know that makes 13. The machine does not even know what “plus” means. Let us teach it, using nothing but the gates we have built."
+minutes: 33
+needs: ["logic-gates", "numbers"]
+takeaways:
+  - "The sum of two bits is XOR, and the carry is AND."
+  - "A full adder also accepts a carry coming in, so adders can be chained to any width."
+  - "With one row of XOR gates and one extra carry, the same circuit subtracts."
+  - "The carry travels through the chain, so a simple adder gets slower as it gets wider."
+refs:
+  - { title: "NandGame", url: "https://nandgame.com", note: "The half adder, full adder and multi-bit adder levels match this lesson exactly." }
+  - { title: "Ben Eater: Build an 8-bit computer", url: "https://eater.net/8bit", note: "Watch the arithmetic unit being wired by hand on breadboards." }
+---
+
+## What you did in primary school
+
+To add 47 and 38 on paper, you start from the right. 7 + 8 = 15, so you write 5 and carry 1. Then 4 + 3 + 1 = 8. The answer is 85.
+
+You never added “forty-seven” to “thirty-eight” in one go. You solved small columns, and passed a carry to the left. Binary addition is the same procedure, but the columns are much easier, because there are only four cases:
+
+```text
+0 + 0 = 00
+0 + 1 = 01
+1 + 0 = 01
+1 + 1 = 10     write 0, carry 1
+```
+
+## The half adder
+
+Separate that small table into two questions.
+
+| A | B | Carry | Sum |
+|---|---|---|---|
+| 0 | 0 | 0 | 0 |
+| 0 | 1 | 0 | 1 |
+| 1 | 0 | 0 | 1 |
+| 1 | 1 | 1 | 0 |
+
+You have seen both columns before. **Sum** is on when the inputs differ, so it is XOR. **Carry** is on only when both are on, so it is AND. Two gates, and you have a machine that adds. It is called a **half adder**.
+
+Why only half? Because it has no way to accept a carry from the column on its right. It can only do the first column.
+
+## The full adder
+
+Every other column adds **three** bits: A, B and the carry coming in. A **full adder** does it with two half adders:
+
+1. Add A and B.
+2. Add the incoming carry to that result.
+3. If *either* step produced a carry, send a carry out. That is an OR.
+
+<Sim name="fulladder" caption="Three inputs, five gates. Turn on one, two, then all three, and read the two outputs together as a binary number." />
+
+Read its outputs as a number and it becomes obvious: a full adder simply **counts how many of its inputs are on**, from 0 to 3, and writes the count in binary.
+
+Its carry output is on when at least two inputs are on. That is the majority vote you built in the last exercise, now doing arithmetic.
+
+## Chaining them together
+
+Now give each column its own full adder, and connect each carry out to the next carry in. That is a **ripple-carry adder**, and it is exactly your method from school, frozen into wires.
+
+<Sim name="adder" caption="This is your job: 6 + 7. Step through the columns, or change the bits and try your own numbers. The carry moves from right to left." />
+
+If a carry comes out of the last column, the result did not fit. For ordinary numbers, that is the overflow you met on the number wheel.
+
+## Subtracting for free
+
+There is no need for a subtraction circuit. You know that A − B is A + (−B), and that to negate you flip the bits and add 1. Both jobs are easy here:
+
+- **Flip B when needed.** Put an XOR on each bit of B, with a control wire called *subtract* on the other input. XOR with 0 leaves a bit alone. XOR with 1 flips it.
+- **Add the 1.** Feed the same *subtract* wire into the carry input of the first column.
+
+```text
+subtract = 0  →  A + B + 0          =  A + B
+subtract = 1  →  A + (NOT B) + 1    =  A - B
+```
+
+One wire now chooses between adding and subtracting. This is a big moment. **A bit is no longer only data. It is giving an order.** An instruction, as you will soon see, is a handful of bits like this one.
+
+## From adder to ALU
+
+Processors also need AND, OR, comparisons and shifts. The approach is direct: build all the circuits, run them all at once on the same inputs, and use a few control bits to select which result leaves the building.
+
+That block is the **ALU**, the arithmetic logic unit. Alongside its result it reports small facts called **flags**:
+
+- **Zero**: the result was 0.
+- **Negative**: the top bit was 1.
+- **Carry** and **overflow**: the result did not fit.
+
+Comparisons come straight from here. To ask “is A equal to B?”, subtract and look at the zero flag. Every `if` in every program ends up as something like this.
+
+## Why not everything is instant
+
+Think about `1111 + 0001`. The first column produces a carry, which changes the second, which changes the third, and so on. The last column cannot know its answer until the news has travelled the whole chain.
+
+With 64 columns that is a long wait, and the clock must be slow enough for the worst case. Fast processors therefore use **carry-lookahead** designs. For each column, they work out early whether it will:
+
+- **generate** a carry by itself (both bits are 1), or
+- **propagate** one that arrives (exactly one bit is 1).
+
+Groups of columns are combined like a knockout tournament, so doubling the width adds one more round instead of doubling the wait. It costs more gates and saves a great deal of time. You will meet this exchange, **space for speed**, throughout computing.
+
+## Going deeper: working out the carry without waiting
+
+The slow part of a chain of adders is the carry. Column 4 cannot finish before column 3, and column 3 waits for column 2. Is that necessary? Ask each column a question that it can answer **immediately**, without knowing any carry:
+
+- **Do you generate one?** If A and B are both 1, a carry comes out whatever arrives. Call it `G = A AND B`.
+- **Do you pass one on?** If exactly one is 1, then a carry comes out only if one comes in. Call it `P = A XOR B`.
+
+With these, a carry leaves column 0 if the column generates one, or if it passes on the one that came in:
+
+```text
+C1 = G0  OR  (P0 AND C0)
+```
+
+The same is true for column 1, and now comes the trick. We already have a formula for C1, so put it in:
+
+```text
+C2 = G1  OR  (P1 AND C1)
+   = G1  OR  (P1 AND G0)  OR  (P1 AND P0 AND C0)
+```
+
+C1 has disappeared! C2 now depends only on G, P and the very first carry, all of which are known from the start. In words: *a carry reaches column 2 if column 1 makes one, or if column 0 makes one and column 1 lets it through, or if one came in at the beginning and both let it through.*
+
+### Check it with 6 + 7
+
+| Column | A | B | G | P | Carry in | Sum = P XOR carry |
+|---|---|---|---|---|---|---|
+| 0 | 0 | 1 | 0 | 1 | 0 | **1** |
+| 1 | 1 | 1 | 1 | 0 | 0 | **0** |
+| 2 | 1 | 1 | 1 | 0 | 1 | **1** |
+| 3 | 0 | 0 | 0 | 0 | 1 | **1** |
+
+Read from the bottom up: `1101`, which is 13.
+
+### What it costs
+
+This design is called a **carry-lookahead adder**. It buys time with gates, because each formula is longer than the one before. So real adders do not do it for 64 columns at once. They form groups of four, then treat each group as one large column with its own G and P, and repeat. A chain of 64 full adders passes about 128 gates in a row. With groups of groups it is roughly a dozen.
+
+<Note title="What about multiplication?">
+Long multiplication in binary is pleasant, because each digit is 0 or 1. Every row is either nothing or a shifted copy of the number. So a multiplier is mostly a large, clever stack of adders. That is why multiplying takes a few times longer than adding, and division takes longer still.
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the carry in.** A half adder works for the first column only.
+- **Treating carry and overflow as the same thing.** Carry matters for unsigned numbers. Signed overflow happens when two numbers of the same sign give a result of the other sign.
+- **Thinking the gates take turns.** They all work all the time. What travels is the *correct* answer.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "A full adder has A = 1, B = 1 and carry in = 1. What comes out?", o: ["Carry 1, sum 0", "Carry 0, sum 1", "Carry 1, sum 1", "Carry 0, sum 0"], a: 2, why: "Three inputs are on, and 3 in binary is 11." },
+  { q: "Which two gates make a half adder?", o: ["AND and OR", "XOR and AND", "NAND and NOT", "XOR and OR"], a: 1, why: "XOR gives the sum and AND gives the carry." },
+  { q: "Why is a 64-bit ripple-carry adder slow?", o: ["It uses too much memory", "The last column may have to wait for a carry from the first", "XOR gates are slower than other gates", "It adds one number at a time"], a: 1, why: "In the worst case the carry crosses all 64 columns before the answer is settled." }
+]} />
+
+<Exercise title="trace it">
+
+Add `0101` and `0011` by hand, writing the carry out of every column. What are the two numbers and their sum?
+
+<Fragment slot="solution">
+
+From the right:
+
+- 1 + 1 = 10: write 0, carry 1.
+- 0 + 1 + 1 = 10: write 0, carry 1.
+- 1 + 0 + 1 = 10: write 0, carry 1.
+- 0 + 0 + 1 = 01: write 1, carry 0.
+
+The result is `1000`. That is 5 + 3 = 8.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="are they equal?">
+
+Design a circuit that outputs 1 when two 4-bit numbers are equal, without using an adder.
+
+<Fragment slot="solution">
+
+XOR each pair of bits. It gives 1 wherever they differ. The numbers are equal only if **none** of the four differ, so feed all four into a NOR:
+
+```text
+equal = NOT ( (A3 XOR B3) OR (A2 XOR B2) OR (A1 XOR B1) OR (A0 XOR B0) )
+```
+
+This is faster than subtracting, because no carry has to travel.
+
+</Fragment>
+</Exercise>

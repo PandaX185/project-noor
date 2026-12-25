@@ -1,0 +1,181 @@
+---
+summary: "Your processor spends its life waiting for memory. A small, clever copy of the right data changes everything, if your program cooperates."
+mission: "I put a stopwatch on the processor. Most of the time it stands still, waiting for numbers to walk over from the RAM on the other side of the board. I walked that distance too, and it is far when you are this small. Let us put a small shelf right beside it."
+minutes: 37
+needs: ["memory-circuits", "cpu-cycle"]
+takeaways:
+  - "A trip to RAM can cost a processor hundreds of cycles, so chips keep small fast copies close by."
+  - "Caches work because programs reuse recent data and its neighbours."
+  - "Memory moves in lines, usually 64 bytes, so reading in order is far cheaper than jumping about."
+  - "Two programs doing the same work can differ several times in speed because of access order alone."
+refs:
+  - { title: "What Every Programmer Should Know About Memory", url: "https://www.akkadia.org/drepper/cpumemory.pdf", note: "The deep reference on this subject, from cells to code." }
+  - { title: "Interactive latency numbers", url: "https://colin-scott.github.io/personal_website/research/interactive_latency.html", note: "See how these delays have changed over the years." }
+  - { title: "Computer Systems: A Programmer’s Perspective", url: "https://csapp.cs.cmu.edu", note: "The memory hierarchy chapter is the standard university treatment." }
+---
+
+## The desk, the shelf and the archive
+
+You are writing a report. The papers you are using right now are on your **desk**. Others are on a **shelf** beside you. Everything else is in an **archive** across town. You do not visit the archive for each sentence. You bring back a folder, and keep it on the desk while you need it.
+
+A computer has the same problem. A processor at 4 GHz ticks every 0.25 nanoseconds. A trip to main memory takes around 80 nanoseconds, which is more than **300 ticks** in which it could have been working.
+
+<Sim name="latency" caption="Typical round figures for a modern desktop computer. Exact values vary between machines, but the proportions are what matter. Switch to human time to feel them." />
+
+Why not build all memory as fast as registers? Because fast memory is large per bit, expensive and hot. Distance matters too: in 0.25 nanoseconds even light covers only about 7.5 cm. **Memory can be big or fast, not both.** So we build a little of the fast kind and a lot of the slow kind, and arrange them in layers.
+
+## The cache
+
+A **cache** is a small piece of fast SRAM that keeps copies of recently used memory. When the CPU wants an address, it looks there first:
+
+- **Hit**: the data is there. It takes a few cycles.
+- **Miss**: it is not. Fetch it from the next layer, and keep a copy in case it is needed again.
+
+Modern chips have three levels. Typical sizes are:
+
+| Level | Size | Belongs to |
+|---|---|---|
+| L1 | 32 to 64 KB, separate for code and data | one core |
+| L2 | 0.5 to 4 MB | usually one core |
+| L3 | tens of MB | shared by all cores |
+| RAM | gigabytes | the whole machine |
+
+Your program does not manage any of this. It asks for an address, and the hardware does the rest.
+
+## Why such a small cache works
+
+A 48 KB cache in front of 16 GB of memory is like a desk against a warehouse. It should almost never contain what you want. Yet in many programs over 90% of accesses hit L1. The reason is that programs have habits, called **locality**:
+
+- **Temporal locality**: what you used recently, you will probably use again. Think of the counter in a loop.
+- **Spatial locality**: what lies next to it, you will probably use soon. Think of the next element of an array.
+
+To exploit the second habit, memory never moves one byte at a time. It moves in blocks called **cache lines**, 64 bytes on most machines. Ask for one number and its neighbours come along for free.
+
+## Same work, different speed
+
+This is where it touches your code. Here is an 8 × 8 table of numbers. In memory there are no rows and columns, only one long line: row 0, then row 1, then row 2.
+
+Reading it row by row follows that line. Reading it column by column jumps eight places each time.
+
+<Sim name="cache" caption="A deliberately tiny cache with room for 4 lines. Run both orders and compare the totals. Every number is read exactly once in both cases." />
+
+By rows, one miss brings four numbers, and the next three are hits: 16 misses in total. By columns, each access lands on a different line, and by the time you return to a line it has been thrown out: 64 misses.
+
+The two versions differ only in which loop is on the outside:
+
+```text
+for each row                        for each column
+    for each column                     for each row
+        total = total + a[row][col]         total = total + a[row][col]
+```
+
+On a real computer with a large table, the second can easily be several times slower. **Nothing in the count of operations reveals this.** You have to know how memory moves.
+
+<Note title="Rows or columns?">
+C, Java and Python’s NumPy (by default) store row after row. Fortran, MATLAB and R store column after column. The rule is the same everywhere: let the innermost loop walk along whatever is contiguous.
+</Note>
+
+## Where does a line go?
+
+The cache must find an address in a few cycles, so it cannot search everywhere. It uses part of the address to decide the place:
+
+- **Direct mapped**: each line has exactly one possible place. Simple and fast, but two lines that share a place keep evicting each other. This is the kind in the simulation.
+- **Set associative**: each line may go in any of a few places, commonly 8. This is what real processors use.
+
+When all the places are taken, something must leave. A common choice is the line that has gone **unused for longest**, or an approximation of it.
+
+## When you write
+
+Writing has a subtlety. The cache now holds a newer value than main memory. Most caches simply mark the line **dirty** and copy it to memory later, when it is evicted. This is called *write-back*, and it saves many trips.
+
+With several cores it becomes delicate. If core 1 changes a value, core 2 may still hold the old copy. The hardware runs a **coherence protocol** in which cores announce their writes, and stale copies are invalidated.
+
+This leads to a famous trap, **false sharing**. Two threads update two *different* variables that happen to sit in the same 64-byte line. The line bounces between the cores and everything crawls, although the threads share nothing.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Believing that memory access has one price.** The same line of code may cost 4 cycles or 300.
+- **Assuming fewer operations always means faster.** A linked list that hops around memory often loses to an array that does more work in order.
+- **Optimizing too early.** Write clearly first and measure. Then look at the hot loop.
+
+</Note>
+
+## The same idea everywhere
+
+Keep a small copy of what is likely to be needed, close to where it is needed. Your browser caches images. A database keeps popular pages in RAM. A CDN keeps videos in a city near you. You will meet caching in every remaining stage, always with the same two questions: **what should be thrown out, and how do we know the copy is not stale?**
+
+## Going deeper: an address cut into three
+
+How does the cache know, within a few ticks, where to look? It does not search. It **cuts the address into three pieces**, and each piece answers one question. Take a cache with lines of 64 bytes and 64 places, and the address `0x1234`:
+
+```text
+0x1234  =       1   001000   110100
+              tag    index   offset
+                1        8       52
+```
+
+- **Offset**, 6 bits: which byte *inside* the line? 64 bytes need 6 bits. Here it is byte 52.
+- **Index**, 6 bits: which place in the cache? 64 places need 6 bits. Here it is place 8, and only there.
+- **Tag**, the rest: many addresses share place 8, so the cache keeps a label beside the line that says which one is there now.
+
+A lookup is then three small steps: go to place 8, compare the stored label with 1, and if they match, take byte 52. That is a decoder and a comparison, both of which you have built.
+
+### When two addresses fight
+
+`0x2234` gives offset 52, index 8 and tag **2**. It is the same place with a different label. If a program reads these two in turn, each one throws out the other. Every access is a miss, although the cache is nearly empty.
+
+So real caches give each index several places. With 8 of them, eight such lines can live side by side. 64 indexes × 8 places × 64 bytes makes **32 KB**, which is a very common size for an L1 cache. Now you know where that number comes from.
+
+### What a miss really costs
+
+Say a hit takes 4 cycles, and a trip to RAM costs 200 more. The average is:
+
+```text
+average  =  4  +  miss rate  ×  200
+```
+
+| Misses | Average |
+|---|---|
+| 1% | 6 cycles |
+| 5% | 14 cycles |
+| 10% | 24 cycles |
+
+Look at the first two rows. The hit rate went from 99% to 95%, which sounds like almost nothing, and memory became **more than twice as slow**. That is why programmers of fast software care so much about the order in which they walk through their data.
+
+## Check yourself
+
+<Quiz items={[
+  { q: "L1 takes 4 cycles, a miss costs 200 more, and 95% of accesses hit. What is the average cost?", o: ["4 cycles", "14 cycles", "102 cycles", "204 cycles"], a: 1, why: "4 + 5% × 200 = 14. Even 5% misses more than triple the average." },
+  { q: "Reading array elements in order is fast mainly because of:", o: ["Temporal locality", "Spatial locality", "Cache coherence", "A faster clock"], a: 1, why: "Each miss brings a whole line, so the following elements are already there." },
+  { q: "Two threads update two different counters that sit next to each other, and the program is mysteriously slow. Why?", o: ["The counters overflow", "Both counters share a cache line that bounces between cores", "Threads cannot write to memory", "L3 is full"], a: 1, why: "This is false sharing. Moving the counters onto separate lines fixes it." }
+]} />
+
+<Exercise title="how many misses?">
+
+An array holds 1,000,000 numbers of 4 bytes, and the lines are 64 bytes. Starting with an empty cache, how many misses happen when you read (a) every element in order, and (b) only every 16th element?
+
+<Fragment slot="solution">
+
+A line holds 64 / 4 = 16 numbers.
+
+**(a)** One miss for every 16 elements: 1,000,000 / 16 = 62,500.
+
+**(b)** You read 62,500 elements, and each is on a new line: again **62,500 misses**.
+
+You did one sixteenth of the work and touched memory just as often, so (b) may take nearly as long as (a). (In practice, both are helped by the *prefetcher*, hardware that notices regular patterns and fetches ahead.)
+
+</Fragment>
+</Exercise>
+
+<Exercise title="choose the layout">
+
+A game has 100,000 characters, each with a position, a name, an inventory and a biography, 512 bytes in total. Every frame it updates only the positions, 12 bytes each. How could you arrange the data to make this faster?
+
+<Fragment slot="solution">
+
+Keep all positions together in **their own array**, separate from the rest.
+
+With full records, each 512-byte character uses 8 lines and at least one is loaded for only 12 useful bytes. That is over 100,000 misses. With a separate array of positions, one line holds about 5 of them, so there are roughly 19,000 misses. Game engines call this “structure of arrays” or data-oriented design.
+
+</Fragment>
+</Exercise>

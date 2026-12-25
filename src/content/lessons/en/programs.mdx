@@ -1,0 +1,157 @@
+---
+summary: "A program is a list of small, exact orders. Write your first ones, watch them run, and learn to read an error calmly."
+mission: "I am back to my normal size, and I found us a job: a small kiosk on the corner. I have an apron and everything. But people walk straight past, because nothing says that we are open. Help me write our first program, a sign on the screen."
+minutes: 32
+needs: ["assembly", "boot"]
+takeaways:
+  - "A program is a text file with orders, carried out from top to bottom."
+  - "The computer does what you wrote, not what you meant."
+  - "A syntax error stops the program before it starts. A logic error lets it run and give a wrong result."
+  - "Programming languages exist for people. Something always translates them into machine orders."
+refs:
+  - { title: "Python tutorial: An informal introduction", url: "https://docs.python.org/3/tutorial/introduction.html", note: "The official first steps in a real language. After this lesson you will recognise nearly all of it." }
+  - { title: "Python Tutor", url: "https://pythontutor.com", note: "Paste real code and watch it run line by line, much like the stepper on this page." }
+  - { title: "CS50x", url: "https://cs50.harvard.edu/x/", note: "A complete, free university course for beginners, with excellent lectures." }
+---
+
+## A recipe for someone who never guesses
+
+You write “add some salt” in a recipe and a cook knows roughly how much. A computer has no “roughly”. It has a list of orders, and it carries out each one exactly. **That list is a program.**
+
+In the last stage you wrote such lists for the processor directly: `SET R0, 6`, then `ADD R0, R1`. It worked, but you had to think about registers rather than about your problem. A **programming language** lets you write closer to how people think:
+
+```text
+# A sign for the kiosk
+print("Welcome")
+print("Tea: 10")
+print("We are open")
+```
+
+Each line is a **statement**, one complete order. `print` is an order that already exists, and what you put between the brackets is what it should show. Words inside quotation marks are **text** and are shown exactly as they are. The line starting with `#` is a **comment**. The computer skips it. It is a note for whoever reads the code next, which is often you.
+
+<Sim name="code" opts={{"programs": [{"name": "The sign", "src": "# A sign for the kiosk\nprint(\"Welcome\")\nprint(\"Tea: 10\")\nprint(\"We are open\")"}, {"name": "Making tea", "src": "print(\"1. Boil water\")\nprint(\"2. Add tea\")\nprint(\"3. Pour\")"}]}} caption="Press “Next line” and watch the marker. The line that just ran is highlighted, and the screen shows what it did. Then press “Edit the code” and make the sign your own." />
+
+## Order matters
+
+The statements run from top to bottom, one after another. Swap two lines and the result changes, even though every line is still correct. This is called **sequence**, and it is the first of only three ways to arrange a program. The other two are choosing (`if`) and repeating (loops). Those three are enough to express any calculation at all.
+
+## Text or a calculation?
+
+Look closely at these two lines:
+
+```text
+print("Total:")
+print(10 + 15)
+print("10 + 15")
+```
+
+The second line shows **25**. The third shows **10 + 15**. Without quotation marks, the computer works out the value first and shows the answer. With them, it does not look inside at all. The quotation marks say “this is not code, just carry it”.
+
+<Sim name="code" opts={{"programs": [{"name": "Text or a sum", "src": "print(\"Total:\")\nprint(10 + 15)\nprint(\"10 + 15\")"}]}} caption="Guess the last line before you run it." />
+
+## When it goes wrong
+
+Every programmer sees errors all day long. They are not a verdict on you. They are the computer telling you where it got lost. There are two kinds, and they feel very different.
+
+### Syntax errors
+
+The **syntax** is the grammar of the language. Here a closing bracket is missing:
+
+```text
+print("Open")
+print("Closed"
+```
+
+The program does not start, not even its first line. The computer reads the whole text before it runs anything, and it could not finish reading. The message names a line. **Start at that line, and if it looks fine, look at the one just above it.**
+
+### Logic errors
+
+The grammar is perfect, the program runs, and the result is wrong: the sign says “Closed” in the morning. No message will ever appear, because the computer has no idea what you wanted. These are harder, and there is a whole lesson about hunting them.
+
+| | Syntax error | Logic error |
+|---|---|---|
+| Does it run? | No | Yes |
+| Who notices? | The computer | You, or a customer |
+| Example | missing bracket | adding instead of subtracting |
+
+## What have we been writing in?
+
+This language has a name: **Sahl**, which is Arabic for “easy”. It is a small teaching language, made for this site and very close to Python. The processor understands not one word of it, so something has to translate. Three things are worth knowing before you go on, and the next three lessons take them one at a time:
+
+1. **Who translates?** The compiler and the interpreter.
+2. **What exactly are the rules of Sahl,** and why do we use it and not a famous language?
+3. **What does the same program look like elsewhere?** In Python, JavaScript, Java and C.
+
+## The exact rules
+
+<Rules of="programs" />
+
+## Going deeper: read a line the way the computer does
+
+You see `print("Both:", 10 + 5 * 2)` and understand it at a glance. The computer has no glance. It works **from the inside out**: before an order can be carried out, everything between its brackets must be a finished value.
+
+| Step | What is left of the line |
+|---|---|
+| start | `print("Both:", 10 + 5 * 2)` |
+| `*` comes before `+`, as in school | `print("Both:", 10 + 10)` |
+| then the `+` | `print("Both:", 20)` |
+| now everything is finished, so `print` may begin | `Both: 20` |
+
+A small piece that turns into a value, such as `10 + 5 * 2`, is an **expression**. A complete order is a **statement**. An expression gives you something. A statement *does* something. Almost every line you will ever read is a statement with expressions inside.
+
+### Three moments when things can go wrong
+
+There is a third kind of error between the two you know. Run this:
+
+<Sim name="code" opts={{"programs": [{"name": "Halfway there", "src": "print(\"Tea: 10\")\nprint(100 / 0)\nprint(\"Biscuit: 5\")"}]}} caption="The first line works. Then something impossible is asked for." />
+
+The grammar is perfect, so the program starts. In the second line it meets an order that cannot be carried out, and it stops **there**. This is a **runtime error**. The first line has already happened, and the third never will.
+
+| Kind | When | What you see |
+|---|---|---|
+| Syntax error | while reading, before the start | a message, and nothing ran |
+| Runtime error | in the middle | some output, then a message |
+| Logic error | never noticed by the computer | a wrong result and no message |
+
+So when a program fails, ask first: **did anything run at all?** The answer alone tells you which kind it is, and where to look.
+
+<Note kind="life" title="Where you already meet programs">
+
+- The lift that decides which floor comes first.
+- The traffic light at the end of your street.
+- The page you are reading, which is a program in your browser.
+
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting a quotation mark.** `print(Welcome)` looks for something *named* Welcome and does not find it.
+- **Changing five things at once.** Change one, run, look. Then the next.
+- **Closing the error without reading it.** The line number alone often solves it.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does `print(\"2 + 2\")` show?", o: ["4", "2 + 2", "\"4\"", "An error"], a: 1, why: "The quotation marks make it text, so nothing is calculated." },
+  { q: "A program has a missing bracket on line 9. How many lines run?", o: ["8", "9", "None", "All of them"], a: 2, why: "The whole text must be readable before anything runs." },
+  { q: "A program runs without any message, but the total is wrong. What is it?", o: ["A syntax error", "A logic error", "A broken processor", "A comment"], a: 1, why: "The computer did exactly what was written. What was written was not what you wanted." }]} />
+
+<Exercise title="a price sign">
+
+Write a program that shows a greeting, the price of tea (10), the price of a biscuit (5), and then what both cost together. Let the computer do the adding.
+
+<Fragment slot="solution">
+
+```text
+print("Welcome to the kiosk")
+print("Tea: 10")
+print("Biscuit: 5")
+print("Both:")
+print(10 + 5)
+```
+
+The last line has no quotation marks, so it shows 15. If the price of tea changes, you must edit two places here. That small annoyance is the reason for the next lesson.
+
+</Fragment>
+</Exercise>

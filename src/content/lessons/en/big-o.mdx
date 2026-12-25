@@ -1,0 +1,210 @@
+---
+summary: "Before you choose a way to arrange a warehouse, you need a way to compare the choices. Big-O counts the work and tells you what happens when the warehouse grows a thousand times."
+mission: "A customer wants one parcel, and I walk past every shelf until I find it. With 10 parcels that is fine. The warehouse has a million. Teach me to measure work, so that I can tell which way of searching survives."
+minutes: 40
+needs: ["loops"]
+takeaways:
+  - "Count steps, not seconds. Seconds depend on the machine, and steps depend only on the method."
+  - "Big-O describes how the work grows when the input grows, and it ignores constants and small terms."
+  - "The common growths, from best to worst, are O(1), O(log n), O(n), O(n log n), O(n²) and O(2ⁿ)."
+  - "Always ask for the worst case, and ask how much extra memory the method needs too."
+refs:
+  - { title: "Big-O Cheat Sheet", url: "https://www.bigocheatsheet.com", note: "One page that lists the growth of the usual structures and sorts. Good for quick checks." }
+  - { title: "MIT 6.006: Introduction to Algorithms", url: "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/", note: "The full university course, with free lectures and notes. The first lecture covers this topic." }
+---
+
+## Why not just use a stopwatch?
+
+Suppose you write two ways of finding a parcel and time them. The first takes 3 milliseconds and the second 5. Which one is better? You cannot tell. A faster computer changes both numbers. A different language changes them again. Even a song playing in the background changes them.
+
+So we count something that does not change: **steps**. A step is one small, simple thing, such as comparing two values, reading one item or adding two numbers. The method itself decides how many steps it needs. The machine decides only how long each step takes.
+
+Here is a warehouse worker who walks along a shelf and looks for a parcel. Every look is one step, and the function counts them.
+
+```text
+function find(items, target):
+  steps = 0
+  for item in items:
+    steps = steps + 1
+    if item == target:
+      return steps
+  return steps
+shelf = [7, 3, 9, 1, 5, 8, 2, 6]
+print(find(shelf, 7))
+print(find(shelf, 6))
+print(find(shelf, 4))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Looking along the shelf", "src": "function find(items, target):\n  steps = 0\n  for item in items:\n    steps = steps + 1\n    if item == target:\n      return steps\n  return steps\nshelf = [7, 3, 9, 1, 5, 8, 2, 6]\nprint(find(shelf, 7))\nprint(find(shelf, 6))\nprint(find(shelf, 4))"}]}} caption="Parcel 7 is first, 6 is last, and 4 is not there at all. Count the steps in each case." />
+
+The same worker needed 1 step, then 8 steps, then 8 steps again, with the same method. That already tells us something important: **the work depends on the input**.
+
+## The size of the problem
+
+Call the number of items **n**. Here n is 8. The interesting question is never "how many steps for this one list?" It is "**what happens to the steps when n gets bigger?**" If the shelf holds 8 parcels, you walk at most 8 steps. If it holds a million, you walk at most a million steps. The work grows in a straight line with n. That is the idea behind the name **linear**.
+
+### Best case, worst case
+
+Look at the three results above. If the parcel is first, you are lucky (1 step). If it is last or missing, you are unlucky (n steps). We call these the **best case** and the **worst case**. There is also an **average case**, which needs some statistics and some guessing about what customers ask for.
+
+When people say "this is O(n)" they almost always mean the **worst case**. The reason is practical: a promise is useful only if it holds on the bad day. A delivery company that says "usually 2 days" is less helpful than one that says "never more than 5".
+
+## Big-O: the shape of the growth
+
+**Big-O notation** is a short way to write how the worst-case work grows with n. We write `O(n)` and read it "order n". Two rules turn a messy step count into a clean one.
+
+### Rule 1: ignore constants
+
+Suppose you walk the shelf twice, once to count and once to find something.
+
+```text
+items = [4, 8, 1, 9, 3]
+steps = 0
+for x in items:
+  steps = steps + 1
+for x in items:
+  steps = steps + 1
+print(steps)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two passes", "src": "items = [4, 8, 1, 9, 3]\nsteps = 0\nfor x in items:\n  steps = steps + 1\nfor x in items:\n  steps = steps + 1\nprint(steps)"}]}} caption="Two trips along the shelf is 2n steps. It is still a straight line." />
+
+2n steps is not the same as n steps, but when the shelf grows from 1,000 to 1,000,000 items, both versions grow a thousand times. They have the same **shape**, and the shape is what Big-O keeps. So `2n`, `5n` and `100n` are all just `O(n)`.
+
+### Rule 2: keep only the biggest part
+
+If a method needs n² + 10n + 7 steps, look at n = 1,000: that is 1,000,000 + 10,000 + 7. The n² part is 99% of everything. The rest is noise. So the method is `O(n²)`.
+
+Both rules rest on the same idea: Big-O describes what happens when n is **large**, because small problems are fast whatever you do.
+
+## The usual suspects
+
+Here are the growths that you will meet again and again, from the happiest to the saddest.
+
+| Name | Written | Example in the warehouse |
+| --- | --- | --- |
+| Constant | `O(1)` | Grab the parcel from shelf slot 5, no matter how big the warehouse is |
+| Logarithmic | `O(log n)` | Open a sorted catalogue in the middle, then halve the search again and again |
+| Linear | `O(n)` | Walk the whole shelf once |
+| Linearithmic | `O(n log n)` | Sort the parcels with a good method |
+| Quadratic | `O(n²)` | Compare every parcel with every other parcel |
+| Exponential | `O(2ⁿ)` | Try every possible combination of parcels in a truck |
+
+Play with the curves. Move the slider to a larger n and watch which ones run away.
+
+<Sim name="growth" opts={{"start": 10}} caption="Pick a growth and push n up. At the end of the slider, the last two curves are no longer useful for real work." />
+
+The last line of the sentence under the chart is the real lesson: for the quadratic curve, a million items already means about a trillion steps (a quarter of an hour), and for the doubling curve, even 100 items need longer than the age of the universe.
+
+### Where do the curves come from?
+
+**Linear** you have seen. **Quadratic** is what happens when you have a loop inside a loop:
+
+```text
+names = ["Ana", "Omar", "Sara", "Ali", "Mona"]
+checks = 0
+for a in names:
+  for b in names:
+    checks = checks + 1
+print(checks)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Every name against every name", "src": "names = [\"Ana\", \"Omar\", \"Sara\", \"Ali\", \"Mona\"]\nchecks = 0\nfor a in names:\n  for b in names:\n    checks = checks + 1\nprint(checks)"}]}} caption="5 names produce 5 × 5 = 25 checks. 1,000 names would produce 1,000,000." />
+
+A **logarithm** is the opposite of doubling. It answers the question "how many times can I cut this in half before only one is left?"
+
+```text
+n = 1000
+rounds = 0
+while n > 1:
+  n = n // 2
+  rounds = rounds + 1
+print(rounds)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Halving 1,000", "src": "n = 1000\nrounds = 0\nwhile n > 1:\n  n = n // 2\n  rounds = rounds + 1\nprint(rounds)"}]}} caption="Only 9 rounds. Doubling the warehouse to 2,000 adds one round, and one million items need just 19." />
+
+That is why `O(log n)` feels almost magical. A phone book of a billion names needs only about 30 halvings. Whenever you can throw away half of the possibilities in one step, you are in logarithm land. You will use it in **binary search**, **trees** and **heaps** later in this warehouse.
+
+## Counting loops like a pro
+
+You can read the Big-O of most code by looking at its shape:
+
+- A single loop over n items: `O(n)`.
+- A loop inside a loop, both over n: `O(n²)`.
+- One loop after another: add them (`O(n) + O(n)` is still `O(n)`).
+- A loop that halves what is left each round: `O(log n)`.
+- A single step that does not depend on n, such as `items[3]`: `O(1)`.
+
+One more example, a triangle. The inner loop starts at `i`, so it gets shorter each time.
+
+```text
+n = 10
+steps = 0
+for i in range(0, n):
+  for j in range(i, n):
+    steps = steps + 1
+print(steps)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The triangle", "src": "n = 10\nsteps = 0\nfor i in range(0, n):\n  for j in range(i, n):\n    steps = steps + 1\nprint(steps)"}]}} caption="10 + 9 + 8 + … + 1 = 55 steps. That is about n²/2, and the constant 1/2 disappears. It is `O(n²)`." />
+
+## Memory counts too
+
+Time is not the only thing a method uses. It also needs **space**: extra memory beyond the input. A method that copies the whole shelf needs `O(n)` extra space. A method that only keeps a few variables needs `O(1)`. Sometimes you can buy speed with memory (you will do exactly that with hash tables), and sometimes it is the other way around. Always ask both questions.
+
+## Going deeper: what O(n) really means
+
+So far we used Big-O as a feeling. Here is the exact statement, because it removes a lot of confusion.
+
+We say `f(n)` is `O(g(n))` if there are two numbers, a constant **c** and a starting point **n₀**, such that for every n bigger than n₀, `f(n) ≤ c · g(n)`. In words: *from some size onward, f never grows faster than a fixed multiple of g.*
+
+Take f(n) = 3n + 20. Choose c = 4 and n₀ = 20. For n = 20: f = 80 and 4n = 80. For n = 21: f = 83 and 4n = 84. After that 4n is always bigger. So `3n + 20` is `O(n)`. The two rules from before are just this definition in disguise.
+
+Three consequences are worth knowing:
+
+1. **Big-O is an upper bound.** A method that takes n steps is also `O(n²)`, since n² is bigger. By convention we give the **tightest** bound we can prove. If you want to say "grows at least this fast" you use **Ω** (omega), and when the upper and lower bounds meet, you write **Θ** (theta). In daily talk people say Big-O when they mean Θ.
+2. **Big-O hides constants, and constants can win.** A method with `100n` steps beats one with `n²` steps only when n > 100. For a shelf of 20 items, the "worse" method can be faster. This is why some real libraries switch to a simple method for small inputs.
+3. **Average and amortized cost.** Sometimes one operation is occasionally very expensive but cheap on average over a long series. Adding items to a growing array is the classic case, and you will meet it in the next lesson. The word for this is **amortized** cost.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Measuring time instead of steps.** One lucky run on your laptop proves nothing.
+- **Counting only the loops you can see.** A function call inside a loop may hide its own loop.
+- **Believing O(n) is always faster than O(n²).** It is faster for large n. For tiny inputs, the constants decide.
+- **Forgetting the worst case.** "It found it first try" is not a guarantee.
+
+</Note>
+
+<Note kind="life" title="Big-O around you">
+
+- Looking for a name in an unsorted pile of papers is `O(n)`. Looking in a sorted dictionary by opening in the middle is `O(log n)`.
+- Everyone in a room of n people shaking hands with everyone else is `O(n²)`: 100 people means 4,950 handshakes.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "A method takes 5n + 100 steps. Which Big-O is it?", o: ["O(100)", "O(n)", "O(n²)", "O(5)"], a: 1, why: "Drop the constant 100 and the multiplier 5. What is left grows in a straight line." },
+  { q: "You double the number of items. A method that is O(n²) now needs about...", o: ["twice as long", "four times as long", "the same time", "one more step"], a: 1, why: "n² becomes (2n)² = 4n². Doubling n quadruples the work." },
+  { q: "Which growth is best for large n?", o: ["O(n)", "O(n²)", "O(log n)", "O(2ⁿ)"], a: 2, why: "Logarithmic growth barely moves, even when n grows a million times." },
+  { q: "Why do we usually quote the worst case?", o: ["It is the most common case", "It is a promise that holds on the bad day too", "It is the easiest to compute", "Best cases never happen"], a: 1, why: "Only a worst-case guarantee is useful when you must plan." }]} />
+
+<Exercise title="the handshakes">
+
+Run the code below for n = 10 and then for n = 20. Explain what you see, and then write the Big-O.
+<Fragment slot="solution">
+
+```text
+n = 10
+shakes = 0
+for i in range(0, n):
+  for j in range(i + 1, n):
+    shakes = shakes + 1
+print(shakes)
+```
+
+For n = 10 it prints 45, and for n = 20 it prints 190. Doubling n made the work more than four times bigger, which is the sign of n². The exact count is n × (n − 1) / 2, and after we drop the constant and the small term, the method is `O(n²)`.
+
+</Fragment>
+</Exercise>

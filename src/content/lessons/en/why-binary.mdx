@@ -1,0 +1,165 @@
+---
+summary: "A computer is billions of tiny switches. This lesson shows how switches can hold numbers, and why two states beat ten."
+mission: "I shrank myself to the size of a pea and climbed into this empty PC case. It smells of dust, and nothing works. The case cannot see or hear us, so before we build anything we need a way to tell it something. I found a box of ordinary switches. Help me build a panel that gives this machine a number."
+minutes: 30
+takeaways:
+  - "A bit is one choice between two states. Everything a computer stores is made of bits."
+  - "Each place in binary is worth twice the place to its right, so n bits give 2ⁿ patterns."
+  - "Two states are used because they stay readable when the signal is noisy."
+  - "Hexadecimal is a shorter way to write bits: one digit for every four."
+refs:
+  - { title: "Code, by Charles Petzold", url: "https://codehiddenlanguage.com", note: "A gentle book that builds a computer from a torch and some wire. The best companion to this whole stage." }
+  - { title: "SparkFun: Binary", url: "https://learn.sparkfun.com/tutorials/binary/all", note: "A short practical guide with conversions and bit operations." }
+---
+
+## Start with a light switch
+
+A light switch has two positions. If you and a friend agree that *up* means “I’m home” and *down* means “I’m out”, that switch now carries a message. It is one tiny piece of information, and it has a name: a **bit**.
+
+One bit answers one yes-or-no question. Two bits can be set in four ways: 00, 01, 10 and 11. Three bits give eight. Each switch you add **doubles** the number of patterns, because everything you could say before can now be said with the new switch off, and again with it on.
+
+| Bits | Patterns | Enough for |
+|---|---|---|
+| 1 | 2 | yes or no |
+| 3 | 8 | the days of the week |
+| 8 | 256 | one basic Latin character |
+| 16 | 65,536 | one sample of CD-quality sound |
+| 32 | about 4.3 billion | one IPv4 internet address |
+
+Eight bits travel together so often that they have their own name, a **byte**.
+
+## From switches to numbers
+
+You already know how this works, because our everyday numbers use the same idea. In 253, the 2 does not mean two. It means two *hundreds*, because of where it stands:
+
+```text
+253 = 2 × 100  +  5 × 10  +  3 × 1
+```
+
+Each place is worth ten times the one to its right, because we have ten digits. A switch has only two “digits”, so each place is worth **two** times the one to its right: 1, 2, 4, 8, 16, 32, 64, 128.
+
+To read a binary number, add up the places that are on. Nothing else is needed.
+
+<Sim name="bits" caption="Click a switch to flip it. The number above each one is what it adds to the total. Try to make 42, then press Play and watch how the switches count." />
+
+Watch the counting closely. The rightmost bit flips every time, the next one every second time, the next every fourth. When a bit is already 1 and you add one more, it goes back to 0 and passes a 1 to its left, exactly like 9 turning into 10.
+
+### Going the other way
+
+To turn a decimal number into binary, start with the biggest place and ask “does it fit?” each time. Take 42:
+
+1. 128 and 64 are too big, so they stay off.
+2. 32 fits. Turn it on, and 10 is left.
+3. 16 does not fit in 10. Off.
+4. 8 fits. On, and 2 is left.
+5. 4 does not fit. 2 fits, and 0 is left. 1 stays off.
+
+The result is `00101010`. Check it: 32 + 8 + 2 = 42.
+
+## Why not ten levels?
+
+This is the question most courses skip. A wire can carry any voltage. Why not use ten levels, one per digit, and send far more information on each wire?
+
+Because the real world is **noisy**. Wires pick up interference from their neighbours, parts warm up, and no two components are identical. A value sent as 0.70 volts may arrive as 0.63. With ten levels packed close together, that is a different digit. With only two levels far apart, it is still obviously “high”.
+
+<Sim name="noise" caption="The grey line is what arrives at the far end of the wire. Raise the noise in both modes and see which one breaks first." />
+
+There is a second benefit. Every circuit that receives a slightly damaged 1 sends out a **clean, fresh 1**. Errors are wiped away at each step instead of piling up. That is why a file can be copied a thousand times and the last copy is identical to the first, while a photocopy of a photocopy slowly turns to mush.
+
+<Note title="Is it always two levels?">
+No. The rule is about reliability, not magic. Many SSDs store three or four bits in one cell by using 8 or 16 levels of charge, and fast network links use several levels per pulse. They pay for it with slower, more careful reading and with error correction. For the logic inside a processor, two levels remain the best deal.
+</Note>
+
+## Hex: binary for tired eyes
+
+Long rows of 0 and 1 are easy for circuits and miserable for people. Programmers therefore write bits in **hexadecimal**, which has sixteen digits: 0 to 9, then A to F for ten to fifteen.
+
+Sixteen is chosen because it is exactly 2⁴. **One hex digit is always four bits**, so you can translate piece by piece without any arithmetic:
+
+```text
+binary   1010 1111
+hex         A    F      written 0xAF, which is 175
+```
+
+You meet hex in colours (`#FFC24B` is three bytes: red, green, blue), in memory addresses and in error codes. Decimal does not line up with bits like this, which is why it is rarely used for them.
+
+## The same bits can mean anything
+
+Here is the most important idea in this lesson. The pattern `01000001` is not “really” the number 65. It is eight switches. Read as a number, it is 65. Read as text, it is the letter A. Read as brightness in a picture, it is a dark grey.
+
+**Bits have no meaning until someone agrees how to read them.** The next two lessons are about the most common of those agreements.
+
+## Going deeper: how many bits do I need?
+
+Doubling looks harmless and is not. Follow it for a while:
+
+| Bits | Patterns | |
+|---|---|---|
+| 1 | 2 | |
+| 2 | 2 × 2 = 4 | |
+| 5 | 32 | |
+| 10 | 1,024 | about a thousand |
+| 20 | 1,048,576 | about a million |
+| 30 | 1,073,741,824 | about a billion |
+
+**Ten more bits means a thousand times more patterns.** With that one fact you can estimate any power of two in your head.
+
+In practice the question usually comes the other way round: *I have this many things. How many bits do I need?* Take the smallest number of bits whose patterns are enough for all of them.
+
+- The Arabic alphabet has 28 letters. Four bits give 16, which is too few. Five give 32, so **5 bits**, with 4 patterns left over.
+- A school has 1,000 students. Nine bits give 512. Ten give 1,024, so **10 bits**.
+
+Mathematicians call this number the *base-2 logarithm*, rounded up. It simply asks “how many times must I double 1 to get there?” It will return in the DSA story, where the same question decides how fast you can search.
+
+### The highest number is one less
+
+Eight bits give 256 patterns, but the highest number is **255**. Nothing went missing. Zero uses one of the patterns. In general, *n* bits count from 0 to 2ⁿ − 1.
+
+### Why a new 1 TB drive shows only 931
+
+A thousand and 1,024 are close enough to be confused, and the industry does confuse them:
+
+| Name | Exactly | Used by |
+|---|---|---|
+| kilobyte, **KB** | 1,000 bytes | drive makers, network speeds |
+| kibibyte, **KiB** | 1,024 bytes | memory, and Windows, which writes it as “KB” |
+
+At one kilobyte the difference is 2.4%, and it grows with every step. A drive of 1,000,000,000,000 bytes divided by 1,024 three times gives **931**. Nobody stole anything. Two people measured the same drive with two different rulers.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Mixing up patterns and the biggest number.** Eight bits give 256 patterns, but the largest value is 255, because 0 takes one of them.
+- **Reading “10” in binary as ten.** It is two. Say “one-zero” out loud.
+- **Confusing Mb and MB.** A small *b* is bits, a capital *B* is bytes. A 100 Mb/s connection moves at most 12.5 megabytes each second.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "What number is 00010110?", o: ["16", "22", "26", "110"], a: 1, why: "The places that are on are 16, 4 and 2. Together they make 22." },
+  { q: "You have 5 bits. How many different things can you label?", o: ["10", "25", "31", "32"], a: 3, why: "Each bit doubles the count: 2 × 2 × 2 × 2 × 2 = 32. The largest number is 31, but 0 is a label too." },
+  { q: "What is the main reason digital circuits use two levels?", o: ["Two levels are easy to tell apart even with noise", "Electricity can only be on or off", "Binary numbers are shorter", "Mathematics requires it"], a: 0, why: "Voltage can take any value. Two levels far apart leave plenty of room for error." }
+]} />
+
+<Exercise title="tickets for the stadium">
+
+A stadium has 60,000 seats. How many bits does each seat number need?
+
+<Fragment slot="solution">
+
+Find the first power of two that is at least 60,000. 2¹⁵ is 32,768, which is too few. 2¹⁶ is 65,536, which is enough. Each seat number needs **16 bits**, or two bytes, with 5,536 patterns to spare.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="read the colour">
+
+A web colour is written `#0080FF`. How much red, green and blue does it contain, from 0 to 255?
+
+<Fragment slot="solution">
+
+Split it into bytes: `00`, `80` and `FF`. Red is 0. Green is 8 × 16 + 0 = 128, which is about half. Blue is 15 × 16 + 15 = 255, the maximum. The result is a bright sky blue.
+
+</Fragment>
+</Exercise>

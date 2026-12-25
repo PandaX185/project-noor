@@ -1,0 +1,190 @@
+---
+summary: "Wire switches together and they start following rules: both, either, not, different. Every decision a computer makes is built from these."
+mission: "Somebody opened the side door while I was working, and I nearly blew away. I want a siren. It must sound if either of the two side doors is open, but only while the PC is running. The PC cannot think yet, so the wires must make this decision by themselves."
+minutes: 35
+needs: ["transistors"]
+takeaways:
+  - "Switches in series behave like AND. Switches in parallel behave like OR."
+  - "A truth table lists every possible input, so it describes a gate completely."
+  - "NAND alone is enough to build every other gate."
+  - "Any rule you can write as a truth table can be turned into gates."
+refs:
+  - { title: "NandGame", url: "https://nandgame.com", note: "Build a computer from NAND gates, one puzzle at a time. The best practice for this lesson and the next three." }
+  - { title: "Nand to Tetris", url: "https://www.nand2tetris.org", note: "A free course that starts with one gate and ends with a working computer and its software." }
+---
+
+## Two switches, two rules
+
+Put two switches and a lamp in a loop. How you arrange the switches decides the rule the lamp follows.
+
+**One after the other**, the current must pass through both, so the lamp lights only if A **and** B are closed. **Side by side**, the current needs only one open road, so it lights if A **or** B is closed.
+
+<Sim name="switches" caption="Try all four combinations in each arrangement. You are wiring the words “and” and “or”." />
+
+Look at what just happened. There is no intelligence in that wire, yet the lamp follows a rule about two facts. **Logic is not something we add to the circuit. It is the shape of the circuit.**
+
+Replace the fingers with transistors and you get **logic gates**: small circuits that take bits in and give one bit out.
+
+## The gates
+
+A gate is fully described by its **truth table**, a list of every input and the output it gives. With two inputs there are only four rows, so nothing can hide.
+
+<Sim name="gates" caption="Choose a gate, flip its inputs, and follow the highlighted row in its truth table." />
+
+| Gate | In words | You meet it in |
+|---|---|---|
+| **NOT** | the opposite | “if not logged in” |
+| **AND** | both | card inserted *and* PIN correct |
+| **OR** | at least one | front door *or* back door open |
+| **XOR** | exactly one | two switches for one staircase lamp |
+| **NAND** | not both | the cheapest gate to build |
+| **NOR** | neither | the memory circuits coming soon |
+
+XOR deserves a second look. In English, “tea or coffee?” usually means one of them, which is XOR. In logic, plain **OR includes both**. XOR also answers the question “are these two bits different?”, which makes it essential for adding, comparing and encrypting.
+
+## Combining gates
+
+The output of one gate can feed the input of another, so gates combine into any rule you like. The siren that Nour asked for needs:
+
+```text
+siren = (doorA OR doorB) AND running
+```
+
+One OR gate and one AND gate. To check a design, build its truth table column by column:
+
+| doorA | doorB | running | doorA OR doorB | siren |
+|---|---|---|---|---|
+| 0 | 0 | 1 | 0 | 0 |
+| 1 | 0 | 0 | 1 | 0 |
+| 1 | 0 | 1 | 1 | **1** |
+| 1 | 1 | 1 | 1 | **1** |
+
+(Four of the eight rows are shown. Three inputs always give 2³ = 8.)
+
+### Rules for simplifying
+
+Fewer gates mean a smaller, cooler and faster chip. This small algebra was worked out by George Boole in the 1840s and 1850s, long before anyone had a circuit to use it on:
+
+```text
+A AND 1 = A             A OR 0 = A
+A AND 0 = 0             A OR 1 = 1
+A AND A = A             A OR A = A
+A AND (NOT A) = 0       A OR (NOT A) = 1
+```
+
+The most useful pair are **De Morgan’s laws**. They tell you how “not” moves through brackets:
+
+```text
+NOT (A AND B)  =  (NOT A) OR  (NOT B)
+NOT (A OR B)   =  (NOT A) AND (NOT B)
+```
+
+In words: “not both at home” means at least one of them is out. “Neither is at home” means both are out. You will use these for the rest of your life in `if` statements.
+
+## One gate to build them all
+
+In the last lesson’s exercise you saw that NAND needs only four transistors. An AND gate is actually a NAND followed by a NOT, so it costs six. NAND is the natural product of CMOS.
+
+The surprise is that **NAND can build everything else**. Tie its two inputs together and it becomes NOT. Follow it with that NOT and it becomes AND. Invert both inputs first and, by De Morgan, it becomes OR.
+
+<Sim name="nand" caption="Every gate here is made only of NAND. Follow the lit wires and check a row or two of the truth table." />
+
+This property is called being **universal**. NOR has it too. It means a factory that could make only one kind of gate could still make any computer.
+
+## From any rule to a circuit
+
+Here is a recipe that never fails. Suppose you have a truth table and no idea which gates to use:
+
+1. Find each row where the output is 1.
+2. For each such row, write an AND that is true for that row alone. Use NOT on the inputs that are 0.
+3. OR all of them together.
+
+For XOR, the output is 1 in the rows 01 and 10, so:
+
+```text
+XOR = (NOT A AND B)  OR  (A AND NOT B)
+```
+
+The result is not always the smallest circuit, but it is always correct. That is a remarkable promise: **any decision that can be listed can be built.**
+
+## Going deeper: XOR from four identical gates
+
+You have read that NAND can build everything. Do not believe it. Check it, with the hardest of the small gates.
+
+The recipe from the truth table was `(NOT A AND B) OR (A AND NOT B)`. Translated piece by piece, it needs more gates than necessary. Four NANDs are enough:
+
+```text
+M   = NAND(A, B)
+P   = NAND(A, M)
+Q   = NAND(B, M)
+OUT = NAND(P, Q)
+```
+
+Remember the single rule of NAND: the output is 0 **only when both inputs are 1**. Now fill in the table, one column after another:
+
+| A | B | M | P | Q | OUT |
+|---|---|---|---|---|---|
+| 0 | 0 | 1 | 1 | 1 | **0** |
+| 0 | 1 | 1 | 1 | 0 | **1** |
+| 1 | 0 | 1 | 0 | 1 | **1** |
+| 1 | 1 | 0 | 1 | 1 | **0** |
+
+The last column is XOR. That table is not an example, it is a **proof**. Two inputs have only four combinations, you have tried them all, and nothing is left that could go wrong. In programming you will miss this comfort, because there the combinations are endless.
+
+### Why it works
+
+M asks “are they not both on?” In the first three rows M is 1, and NAND with 1 simply inverts the other input. So P is “not A” and Q is “not B”, and the last gate gives 1 as soon as one of them is 0. In the fourth row M is 0. That forces both P and Q to 1, and the output falls to 0. M is the part that says “but not both”.
+
+### What it costs
+
+A NAND takes 4 transistors, so this XOR takes 16. There is a price in time too. The longest path passes through three gates (M, then P or Q, then OUT), and each needs a moment to settle. Every circuit has these two prices, **how many gates** and **how many in a row**. The next lesson depends entirely on the second one.
+
+<Note title="Gates take time">
+A gate’s output does not change instantly. It needs a few picoseconds for charge to move. Along a chain of gates the delays add up, and the slowest chain in a processor limits how fast its clock can tick. You will see this delay with your own eyes in the next lesson.
+</Note>
+
+<Note kind="trap" title="Common mistakes">
+
+- **Reading OR as “one or the other, but not both”.** That is XOR.
+- **Moving NOT inside brackets without swapping the gate.** NOT (A AND B) is not the same as (NOT A) AND (NOT B). Try A = 1, B = 0.
+- **Checking only a few rows.** A truth table proves something only when it is complete.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[
+  { q: "A XOR B is 1. What do you know?", o: ["Both are 1", "Both are 0", "They are different", "At least one is 1, maybe both"], a: 2, why: "XOR is on exactly when the inputs differ." },
+  { q: "Which is the same as NOT (A OR B)?", o: ["(NOT A) OR (NOT B)", "(NOT A) AND (NOT B)", "A AND B", "NOT A OR B"], a: 1, why: "De Morgan: the NOT goes to each input, and OR becomes AND. “Neither” means both are off." },
+  { q: "How many rows does the truth table of a gate with 4 inputs have?", o: ["4", "8", "16", "32"], a: 2, why: "Each input doubles the rows: 2⁴ = 16." }
+]} />
+
+<Exercise title="the staircase lamp">
+
+A lamp has a switch at the bottom of the stairs and another at the top. Flipping either one must always change the lamp. Which gate is this, and why?
+
+<Fragment slot="solution">
+
+**XOR.** Changing one input of an XOR always changes its output, whatever the other input is. With both switches down (0, 0) the lamp is off. Flip one and they differ, so it is on. Flip the other and they match again, so it is off.
+
+AND and OR fail. With OR, if the top switch is on, the bottom one does nothing.
+
+</Fragment>
+</Exercise>
+
+<Exercise title="majority vote">
+
+Three sensors vote on whether there is a fire. The alarm must sound if at least two agree. Write the rule using AND and OR.
+
+<Fragment slot="solution">
+
+At least two agree if any *pair* agrees:
+
+```text
+alarm = (A AND B) OR (A AND C) OR (B AND C)
+```
+
+If all three are on, every pair is on, so that case is covered as well. One faulty sensor can neither raise nor block the alarm. Aircraft use the same idea with three computers. Remember this circuit: it returns in the next lesson under another name.
+
+</Fragment>
+</Exercise>

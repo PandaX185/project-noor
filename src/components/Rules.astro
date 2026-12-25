@@ -1,0 +1,16 @@
+---
+// The exact rules of the teaching language for one lesson, and the same thing in four real languages.
+import { rules, langs } from '../data/rules';
+import { t, href } from '../data/ui';
+import type { Lang } from '../data/curriculum';
+const { of, link = true } = Astro.props as { of: string; link?: boolean };
+const lang = Astro.params.lang as Lang, u = t(lang), l = lang === 'ar' ? 1 : 0, set = rules[of];
+if (!set) throw new Error(`No rules for ${of}`);
+---
+{set.map((r) => <section class="rule">
+  <h4>{r.name[l]}</h4>
+  {r.form && <pre class="form"><code>{r.form}</code></pre>}
+  <ol>{r.rules.map((x) => <li set:html={x[l].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/`([^`]+)`/g, '<code>$1</code>')} />)}</ol>
+  {r.same && <details><summary>{u.sameIn}</summary><div class="same">{langs.map((n, i) => r.same![i] && <figure><figcaption>{n}</figcaption><pre><code>{r.same![i]}</code></pre></figure>)}</div></details>}
+</section>)}
+{link && <p class="rulelink"><a href={href(`${lang}/language/`)}>{u.allRules}</a></p>}

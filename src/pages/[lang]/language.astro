@@ -1,0 +1,42 @@
+---
+import Base from '../../layouts/Base.astro';
+import Rules from '../../components/Rules.astro';
+import Robot from '../../components/Robot.astro';
+import Sim from '../../components/Sim.astro';
+import { t } from '../../data/ui';
+import { findLesson, type Lang } from '../../data/curriculum';
+import { pageOrder, keywords, grammar, builtins } from '../../data/rules';
+export const getStaticPaths = () => [{ params: { lang: 'en' } }, { params: { lang: 'ar' } }];
+const lang = Astro.params.lang as Lang, u = t(lang), w = u.lang, l = lang === 'ar' ? 1 : 0;
+const demo = 'prices = {tea: 10, juice: 15}\n\nfunction bill(order):\n  total = 0\n  for item in order:\n    total = total + prices[item]\n  return total\n\nprint("To pay:", bill(["tea", "tea", "juice"]))';
+const ranks = [['A(…)   A[…]   A.B', w.r[0]], ['-A', w.r[1]], ['*   /   //   %', w.r[2]], ['+   -', w.r[3]], ['==  !=  <  >  <=  >=  is  in', w.r[4]], ['not', w.r[5]], ['and', w.r[6]], ['or', w.r[7]]];
+---
+<Base lang={lang} title={w.title} description={w.text} path="language/" current="language" district="programming">
+  <div class="wrap">
+    <header class="pagehead withbot"><div><h1>{w.title}</h1><p>{w.text}</p></div><Robot story="programming" mood="happy" /></header>
+    <div class="body langpage" data-pagefind-body>
+      <h2>{w.why}</h2>
+      <ul>{w.reasons.map((x) => <li>{x}</li>)}</ul>
+      <p>{w.honest}</p>
+      <h2>{w.try}</h2>
+      <Sim name="code" opts={{ programs: [{ name: 'bill', src: demo }], heap: true }} caption={w.tryCap} />
+      <h2>{w.read}</h2>
+      <p>{w.readText}</p>
+      <pre class="form"><code>{'NAME = EXPRESSION\ntotal = 10 + 5'}</code></pre>
+      <h2>{w.words}</h2>
+      <p>{w.wordsText}</p>
+      <p class="words" dir="ltr">{keywords.map((k) => <code>{k}</code>)}</p>
+      {pageOrder.map((k) => <><h2 id={k}>{findLesson(k)!.title[lang]}</h2><Rules of={k} link={false} /></>)}
+      <h2 id="precedence">{w.prec}</h2>
+      <p>{w.precText}</p>
+      <table><thead><tr><th>{w.op}</th><th>{w.mean}</th></tr></thead><tbody>{ranks.map(([a, b]) => <tr><td><code>{a}</code></td><td>{b}</td></tr>)}</tbody></table>
+      <h2 id="builtins">{w.built}</h2>
+      <table><thead><tr><th>{w.call}</th><th>{w.does}</th><th>{w.gives}</th></tr></thead><tbody>{builtins.map(([a, b, c]) => <tr><td><code>{a}</code></td><td>{b[l]}</td><td><code>{c}</code></td></tr>)}</tbody></table>
+      <h2 id="missing">{w.missing}</h2>
+      <p>{w.missingText}</p>
+      <h2 id="grammar">{w.gram}</h2>
+      <p>{w.gramText}</p>
+      <pre class="form"><code>{grammar}</code></pre>
+    </div>
+  </div>
+</Base>

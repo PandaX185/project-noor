@@ -1,0 +1,162 @@
+---
+summary: "الـ object بيلمّ البيانات مع الأفعال اللي تخصها. اعرف الـ classes والـ objects والـ methods، وليه من الحكمة إننا نخبّي اللي جوّه."
+mission: "كل صنف ليه اسم وسعر وكمية. والكود اللي بيغيّرهم متبعتر في كل حتة، وامبارح لقيت رصيد الشاي سالب 4. دوّرت عليهم فعلًا. تعالى نعمل كارت لكل صنف ياخد باله من أرقامه بنفسه."
+minutes: 39
+needs: ["references", "functions", "collections"]
+takeaways:
+  - "الـ class هو الرسمة. والـ object حاجة اتبنت منها."
+  - "الـ `this` هي الـ object اللي الـ method اتنادت عليه."
+  - "كل object ليه بياناته، وكلهم بيشتركوا في الـ methods."
+  - "سيب الـ object يحمي قواعده، واطلب منه بدل ما تمد إيدك جوّاه."
+refs:
+  - { title: "Python tutorial: Classes", url: "https://docs.python.org/3/tutorial/classes.html", note: "الـ classes والـ objects في Python خطوة بخطوة. بالإنجليزي." }
+  - { title: "MDN: Object-oriented programming", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Advanced_JavaScript_objects/Object-oriented_programming", note: "الأفكار الأساسية بكلام بسيط، ومش مربوطة بلغة واحدة." }
+---
+
+## بيانات بتعرف تتصرف
+
+لحد دلوقتي البيانات في ناحية (records و lists) والـ functions في ناحية. ومع برنامج صغير ده تمام. لما يكبر بييجي السؤال: مين مسموحله يغيّر الـ record ده؟ والإجابة في العادة «كله، ومش عارفين مين فيهم بيعملها».
+
+الـ **object** بيجمعهم: كام قيمة، ومعاهم الأفعال اللي بتشتغل عليهم. فكّر في مكنة الحاجة الساقعة. مش هتمد إيدك تاخد علبة. بتدوس زرار، والمكنة بتتأكد من الفلوس، وتنزّل العلبة، وتظبط العداد بتاعها.
+
+## الـ Class والـ object
+
+المهندس بيرسم رسمة واحدة، وبيتبني منها عمارات كتير. ادهن واحدة أزرق، والباقي زي ما هو.
+
+```text
+class Product:
+  function new(name, price):
+    this.name = name
+    this.price = price
+  function label():
+    return this.name + ": " + text(this.price)
+tea = Product("Tea", 10)
+juice = Product("Juice", 15)
+print(tea.label())
+print(juice.label())
+```
+
+- الـ **`class Product`** هو الرسمة. لوحده مبيعملش حاجة.
+- الـ **`Product("Tea", 10)`** بتبني object. والـ function اللي اسمها `new` بتجهّزه، واسمها **constructor**.
+- الـ **`this.name`** اسمها **field**، قيمة جوّه الـ object.
+- الـ **`label`** اسمها **method**، يعني function تبع الـ object.
+
+<Sim name="code" opts={{"programs": [{"name": "صنفين", "src": "class Product:\n  function new(name, price):\n    this.name = name\n    this.price = price\n  function label():\n    return this.name + \": \" + text(this.price)\ntea = Product(\"Tea\", 10)\njuice = Product(\"Juice\", 15)\nprint(tea.label())\nprint(juice.label())"}], "heap": true}} caption="class واحد، واتنين objects في الـ heap. كل واحد ليه اسمه وسعره." />
+
+## إيه حكاية `this`؟
+
+الـ `label` مكتوبة مرة واحدة. تعرف منين تستخدم اسم مين؟ بص على النداء: `tea.label()`. اللي **قبل النقطة** هو اللي بيبقى `this` جوّه. ومع `juice.label()` الـ `this` هي العصير.
+
+وده كل الموضوع: الـ `this` parameter زيادة، بيتبعت من قدام النقطة. وفي Python بيتكتب عيني عينك باسم `self`.
+
+<Sim name="code" opts={{"programs": [{"name": "كاشيرين", "src": "class Till:\n  function new():\n    this.total = 0\n  function add(price):\n    this.total = this.total + price\na = Till()\nb = Till()\na.add(10)\na.add(15)\nb.add(12)\nprint(a.total, b.total)"}], "heap": true}} caption="نفس الـ method، ومع كل نداء this مختلفة." />
+
+## حراسة القواعد
+
+الرصيد عمره ما ينفع يبقى سالب. دي قاعدة لازم تفضل صح على طول، واسمها **invariant**. لو أي حد يقدر يكتب `tea.stock = -4` يبقى دي أمنية مش قاعدة. أما لو التغيير بيحصل في مكان واحد، المكان ده يقدر يتأكد:
+
+<Sim name="code" opts={{"programs": [{"name": "بياخد باله من نفسه", "src": "class Product:\n  function new(name, stock):\n    this.name = name\n    this.stock = stock\n  function sell(amount):\n    if amount > this.stock:\n      throw \"Only \" + text(this.stock) + \" left\"\n    this.stock = this.stock - amount\ntea = Product(\"Tea\", 5)\ntea.sell(2)\nprint(tea.stock)\ntry:\n  tea.sell(9)\ncatch e:\n  print(e)"}], "heap": true}} caption="بيع 9 اترفض، والرصيد فضل مظبوط." />
+
+ده اسمه **encapsulation**: خبّي اللي جوّه، وقدّم كام فعل واضحين. ولغات كتير بتساعدك بكلمة `private`. وده بيكسّبك حاجتين:
+
+- الرصيد الغلط مصدره الوحيد هو الـ class *ده*. عارف تدوّر فين.
+- ممكن بعدين تغيّر شغل الجوّه كله، ومحدش برّه يحس.
+
+> اطلب، متسألش. بدل «هات رصيدك، أنا هحسب، خد الرقم الجديد»، قول «بيع اتنين».
+
+## Objects من objects
+
+<Sim name="code" opts={{"programs": [{"name": "طلب", "src": "class Line:\n  function new(name, price, amount):\n    this.name = name\n    this.price = price\n    this.amount = amount\n  function cost():\n    return this.price * this.amount\nclass Order:\n  function new():\n    this.lines = []\n  function add(name, price, amount):\n    this.lines.add(Line(name, price, amount))\n  function total():\n    sum = 0\n    for line in this.lines:\n      sum = sum + line.cost()\n    return sum\norder = Order()\norder.add(\"tea\", 10, 2)\norder.add(\"juice\", 15, 1)\nprint(order.total())"}], "heap": true}} caption="الطلب فيه list من سطور، وكل سطر بيعرف يحسب تمنه." />
+
+كل class صغير وليه شغلانة واحدة. الـ `Order` ميعرفش السطر بيحسب تمنه إزاي، ومش فارق معاه. إنك تبني الكبير من صغيرين اسمه **composition**، ودي أنفع فكرة في الدرس كله.
+
+## محتاج class إمتى؟
+
+مش دايمًا. لو الحاجة بيانات وبس، record كفاية. لو بتحسب وبس، function كفاية. الـ class بيستاهل لما يبقى فيه **بيانات بتتغير وليها قواعد لازم تتحترم**.
+
+## القواعد بالظبط
+
+<Rules of="objects" />
+
+## أعمق شوية: الـ object شكله إيه في الذاكرة؟
+
+عندك class اسمه `Product` فيه خانتين و method واحدة، وعملت 100 صنف. فيه كام نسخة من `sell`؟
+
+<Sim name="code" opts={{"programs": [{"name": "اتنين objects و method واحدة", "src": "class Product:\n  function new(name, stock):\n    this.name = name\n    this.stock = stock\n  function sell(n):\n    this.stock = this.stock - n\n\ntea = Product(\"tea\", 20)\njuice = Product(\"juice\", 8)\ntea.sell(3)\nprint(tea.stock, juice.stock)"}], "heap": true}} caption="بص على الـ heap. الـ objects فيها أرقام وأسامي، ومفيهاش كود." />
+
+**واحدة.** كل object شايل خاناته هو بس. وكود الـ method متخزّن مرة واحدة، مع الـ class. وخانة `class` سهم، ورايح لنفس المكان عند الاتنين:
+
+```text
+tea                   juice                    class Product
++-----------------+   +-----------------+      +-----------------+
+| class: Product  |   | class: Product  |  --> | new:  code ...  |
+| name:  "tea"    |   | name:  "juice"  |      | sell: code ...  |
+| stock: 17       |   | stock: 8        |      +-----------------+
++-----------------+   +-----------------+
+```
+
+يعني method مكتوبة مرة بتخدم أي عدد objects. طب الكود المشترك ده بيعرف ينقّص stock **مين** منين؟
+
+### الـ parameter السري
+
+الـ object اللي قبل النقطة بيتبعت كأول parameter مستخبي. المترجم بيحوّل اللي على الشمال لحاجة شبه اللي على اليمين:
+
+```text
+tea.sell(3)       →    Product.sell(tea, 3)
+```
+
+وجوّه، الـ parameter المستخبي ده اسمه `this`. مفيش أي سحر. وفي Python انت بتشوفه بعينك، لأنك بتكتبه بنفسك: `def sell(self, n):`.
+
+كده كذا حاجة بتفسّر نفسها:
+
+- الـ `this` قيمته مختلفة في كل مكالمة. ده parameter.
+- object بعشر methods مش أكبر من واحد من غير ولا method.
+- لما تصلّح غلطة في `sell`، كل الأصناف الموجودة بتتصرف صح فورًا، لأنهم عمرهم ما كان معاهم نسخة.
+
+### والخانات قاعدة جنب بعض
+
+في لغات زي Java و C++، المترجم بيقرر إن `stock` دايمًا على بعد 16 byte مثلًا من أول الـ object. فـ `tea.stock` تبقى جمعة واحدة ومشوار واحد، بنفس سرعة `list[i]`. ولغات زي Python بتدوّر على الاسم في dictionary صغير. ده أبطأ، بس تقدر تزوّد خانات جديدة في أي وقت.
+
+<Note kind="trap" title="غلطات بتتكرر">
+
+- **نسيان `this`.** `total = total + 1` جوّه method بتعمل local variable بيختفي مع الـ return.
+- **الـ class اللي بيعمل كله.** `KioskManager` فيه 60 method، ده الكركبة القديمة بس عليها غطا.
+- **getter و setter لكل field.** كده كله بقى مكشوف تاني، بس بكتابة أطول.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه العلاقة بين class و object؟", o: ["نفس الحاجة", "الرسمة وحاجة اتبنت منها", "list وعناصرها", "اتنين objects"], a: 1, why: "الـ class الواحد ممكن يطلع منه أي عدد objects." },
+  { q: "في `juice.sell(2)` الـ `this` هي مين؟", o: ["الـ class", "juice", "2", "البرنامج الأساسي"], a: 1, why: "هي اللي قبل النقطة." },
+  { q: "ليه الرصيد يتغير من sell بس؟", o: ["أسرع", "القاعدة بتتراجع في مكان واحد", "بيوفّر ذاكرة", "اللغة بتجبرك"], a: 1, why: "محدش هيعرف يلف من ورا الاختبار." }]} />
+
+<Exercise title="كارت الزباين">
+
+مع كل تالت ختم الزبون بياخد شاي ببلاش والكارت يبدأ من جديد. وكل زبون ليه كارت بتاعه.
+
+<Fragment slot="solution">
+
+```text
+class Card:
+  function new(owner):
+    this.owner = owner
+    this.stamps = 0
+  function stamp():
+    this.stamps = this.stamps + 1
+    if this.stamps == 3:
+      this.stamps = 0
+      return "Free tea for " + this.owner
+    return text(3 - this.stamps) + " to go"
+mona = Card("Mona")
+karim = Card("Karim")
+mona.stamp()
+print(mona.stamp())
+print(karim.stamp())
+print(mona.stamp())
+```
+
+بيعرض «1 to go» وبعدها «2 to go» وبعدها «Free tea for Mona». وكارت كريم متأثرش بأختام منى.
+
+</Fragment>
+</Exercise>

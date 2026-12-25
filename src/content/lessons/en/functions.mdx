@@ -1,0 +1,141 @@
+---
+summary: "A function is a small program with a name. Learn to define one, pass values in, get an answer back, and break a big problem into pieces."
+mission: "I work out change for every customer, and I have copied the same four lines into nine places. Yesterday we fixed a mistake in eight of them. Guess where the queue was today. Let us write it once, give it a name, and use it everywhere."
+minutes: 39
+needs: ["loops"]
+takeaways:
+  - "Defining a function runs nothing. Calling it does."
+  - "Parameters are the names inside. Arguments are the values you pass."
+  - "`return` ends the function and hands one value back. `print` only shows something on a screen."
+  - "A good function does one thing, and its name says what."
+refs:
+  - { title: "Python tutorial: Defining functions", url: "https://docs.python.org/3/tutorial/controlflow.html#defining-functions", note: "How a real language writes them, with default values and more." }
+  - { title: "Composing Programs: Defining new functions", url: "https://www.composingprograms.com/pages/13-defining-new-functions.html", note: "A slower, deeper explanation from a university textbook that is free online." }
+---
+
+## A machine with a name
+
+A coffee machine has a button. You press it, beans and water go in, coffee comes out. You need not know what happens inside, and you do not build a new machine for every cup. A **function** is that, for code.
+
+```text
+function change(paid, price):
+  return paid - price
+print(change(20, 15))
+print(change(50, 12))
+```
+
+- Lines 1 and 2 **define** it. The computer only remembers them. Nothing is calculated yet.
+- `change(20, 15)` **calls** it. The values go in, the body runs, and the answer takes the place of the call.
+- `paid` and `price` are **parameters**, names that exist inside. `20` and `15` are **arguments**, the values for this call.
+
+<Sim name="code" opts={{"programs": [{"name": "Give change", "src": "function change(paid, price):\n  return paid - price\nprint(change(20, 15))\nprint(change(50, 12))"}, {"name": "Greeting", "src": "function greet(name):\n  print(\"Welcome, \" + name)\ngreet(\"Mona\")\ngreet(\"Karim\")"}]}} caption="Watch a new card appear in memory when the function is called, and disappear when it returns." />
+
+## Return is not print
+
+This confuses nearly everyone at first, so take a moment over it.
+
+- **`return`** hands a value back *to the program*. It can be stored, added or passed on.
+- **`print`** shows something *to a person*. The program itself receives nothing.
+
+<Sim name="code" opts={{"programs": [{"name": "Return a value", "src": "function double(n):\n  return n * 2\nanswer = double(double(5))\nprint(answer)"}, {"name": "Only print", "src": "function shout(word):\n  print(word.upper())\nresult = shout(\"open\")\nprint(result)"}]}} caption="In the second one, shout shows a word but gives nothing back. So result holds “nothing”." />
+
+A useful habit: let functions **calculate and return**, and print in one place at the end. A function that returns can be tested and reused. One that prints can only be watched.
+
+## Return also means leave
+
+```text
+function find(items, wanted):
+  for item in items:
+    if item == wanted:
+      return true
+  return false
+print(find(["tea", "mint"], "tea"))
+print(find(["tea", "mint"], "milk"))
+```
+
+As soon as a `return` runs, the function is over, even in the middle of a loop. Here that saves work: when the tea is found, there is no reason to look further. Notice the position of `return false`. It is **after** the loop, because you can only say “not there” once you have looked at everything.
+
+<Sim name="code" opts={{"programs": [{"name": "Is it on the shelf?", "src": "function find(items, wanted):\n  for item in items:\n    if item == wanted:\n      return true\n  return false\nprint(find([\"tea\", \"mint\"], \"tea\"))\nprint(find([\"tea\", \"mint\"], \"milk\"))"}]}} caption="The first call leaves early. The second looks at every item." />
+
+## Why bother?
+
+1. **Fix it once.** One definition, one place to correct.
+2. **Read less.** `change(paid, price)` tells you what happens. You look inside only if you want to know how.
+3. **Think smaller.** “Run a kiosk” is too big. “Calculate the change” is not. Splitting a problem until each piece is easy is most of the skill of programming.
+
+If you are about to paste some code for the third time, stop. That is a function asking to be born.
+
+### What makes a good one
+
+- It does **one thing**. If you need “and” to describe it, it is probably two.
+- Its name is a verb: `calculate_change`, `find_item`, `is_open`.
+- It takes what it needs through its parameters, instead of reaching out for values that happen to be lying around. The next lesson is about that.
+
+## Pure functions
+
+`change(20, 15)` is 5 today, tomorrow and on any computer. It depends only on its inputs and changes nothing else. We call this **pure**. `greet` is not pure, because it does something to the outside world: it writes on the screen. That is a **side effect**. Programs need both kinds. Keeping them apart makes the first kind wonderfully easy to trust.
+
+## The exact rules
+
+<Rules of="functions" />
+
+## Going deeper: six steps of a single call
+
+What exactly happens in `change(50, 30 + 5) + tip`? Step through it slowly and watch the frames appear and disappear:
+
+<Sim name="code" opts={{"programs": [{"name": "One call, slowly", "src": "function change(paid, price):\n  rest = paid - price\n  return rest\n\ntip = 2\nprint(change(50, 30 + 5) + tip)"}], "heap": true}} caption="Turn on your slow-motion eyes: press Next one line at a time." />
+
+1. **Work out the arguments.** `50` is finished, `30 + 5` becomes 35. The function never learns that there was a sum.
+2. **Make a new frame.** An empty sheet of paper for this one call.
+3. **Fill in the parameters.** `paid = 50`, `price = 35`, in the order in which they were written.
+4. **Remember the way back.** Line 6 is half finished. Its place goes on the stack.
+5. **Run the body** until a `return`. Here `rest` becomes 15 and is handed back.
+6. **Throw the sheet away and continue.** The value takes the place of the whole call. The line now reads `print(15 + tip)`.
+
+Step 6 is the one to remember: **a call is an expression, and it is replaced by its result.** So you may put it anywhere a value may stand, even inside another call. In `max(change(50, 35), 10)` the inner one is worked out first.
+
+### Parameter or argument?
+
+The two words are often mixed up. The **parameter** is the empty field on the form: `price`. The **argument** is what you write into it this time: `35`. One function has fixed parameters and gets different arguments with each call.
+
+### What the machine does
+
+You met all of this without the pretty names. The arguments go into registers. The way back is the value of the program counter, saved on the stack. `return` puts the result into an agreed register and jumps to the saved address. These agreements are called the **calling convention**. They are the reason why a program in Python can use a library written in C: both sides know where the values will be lying.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the brackets.** `change` is the machine itself. `change(20, 15)` presses the button.
+- **Mixing up the order.** `change(15, 20)` gives −5. The computer matches values by position.
+- **Forgetting to return.** The function does the work and then throws the answer away.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "A program defines a function and never calls it. What happens?", o: ["It runs once", "Nothing runs inside it", "An error appears", "It runs at the end"], a: 1, why: "A definition is only remembered." },
+  { q: "In `double(double(5))`, what is calculated first?", o: ["The outer call", "The inner call", "Both together", "Neither"], a: 1, why: "The outer one needs its argument first, and that is the result of the inner one." },
+  { q: "A function has no return. What does `x = f()` put in x?", o: ["0", "\"\"", "nothing", "The last value printed"], a: 2, why: "Without return, no value comes back." }]} />
+
+<Exercise title="the change calculator">
+
+Write `change(paid, price)`, which returns “not enough” if the customer has not paid enough, and the change otherwise. Then use a second function to say how many ten-pound notes fit into the change.
+
+<Fragment slot="solution">
+
+```text
+function change(paid, price):
+  if paid < price:
+    return "not enough"
+  return paid - price
+function notes(amount, size):
+  return amount // size
+back = change(100, 35)
+print("Change:", back)
+print("Tens:", notes(back, 10))
+print("Ones:", back % 10)
+```
+
+The change is 65: six tens and 5 ones. The special case is dealt with first and leaves early.
+
+</Fragment>
+</Exercise>

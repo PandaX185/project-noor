@@ -1,0 +1,184 @@
+---
+summary: "The simplest way to store many things is to put them in a row with numbers. Learn why finding slot 5 is instant, why inserting at the front is slow, and how an array grows when it runs out of room."
+mission: "Nour starts at the shelves. Everything on them is in a row with a number on each slot, and a customer asks for slot 5. Show me why that costs one step, and what it costs when someone wants a new crate pushed in at the front."
+minutes: 40
+needs: ["big-o", "collections"]
+takeaways:
+  - "An array stores items next to each other in memory, and the index tells you where an item is: start + index × size."
+  - "Reading or writing a slot by its index is O(1). Searching, inserting in the middle and removing are O(n)."
+  - "A dynamic array doubles its space when it is full, so adding at the end is O(1) on average."
+  - "Indexes start at 0, so the last valid index is length − 1."
+refs:
+  - { title: "Python docs: Lists", url: "https://docs.python.org/3/tutorial/datastructures.html#more-on-lists", note: "How a real language names the operations of a dynamic array." }
+  - { title: "VisuAlgo: List and array", url: "https://visualgo.net/en/list", note: "Animated insert, remove and search that you can step through." }
+---
+
+## A shelf with numbered slots
+
+Picture one long shelf. Every slot has the same width, and a number painted above it: 0, 1, 2, 3 and so on. The first slot is **0**, not 1. That is the first thing everybody trips over, so let us explain it. The number is not a count, it is the **distance from the start**. The first slot is zero slots away from the start.
+
+This is exactly how an **array** lives in the computer. You met memory in the Machine story: a very long row of cells, each with an address. An array asks for a block of cells *next to each other*, and puts one item in each.
+
+```text
+shelf = ["tea", "mint", "sugar", "salt"]
+print(shelf[0])
+print(shelf[length(shelf) - 1])
+shelf[1] = "coffee"
+print(shelf)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Reading and writing slots", "src": "shelf = [\"tea\", \"mint\", \"sugar\", \"salt\"]\nprint(shelf[0])\nprint(shelf[length(shelf) - 1])\nshelf[1] = \"coffee\"\nprint(shelf)"}]}} caption="Slot 0 is the first and length − 1 is the last. Writing to slot 1 replaces what was there." />
+
+## Why finding slot 5 is instant
+
+Suppose the shelf starts at address 1000 and each item takes 4 cells. Where is slot 5? You do not walk. You calculate:
+
+`address = start + index × item size = 1000 + 5 × 4 = 1020`
+
+One multiplication and one addition, and the machine can read address 1020 directly. It makes no difference whether the array has 10 items or 10 million: that is the same two operations. In Big-O, reading or writing by index is **O(1)**, also called **random access**.
+
+This is the superpower of arrays, and it comes from one rule: **the items are packed together without gaps**. Everything else in this lesson, the good and the bad, follows from that rule.
+
+### Going too far
+
+What happens if you ask for slot 3 on a shelf with three items? The slots are 0, 1 and 2. In many languages you get an error, and in some low-level ones you silently read whatever is stored next door, which is much worse.
+
+```text
+shelf = ["tea", "mint", "sugar"]
+try:
+  print(shelf[3])
+catch problem:
+  print("There is no slot 3.")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A slot that does not exist", "src": "shelf = [\"tea\", \"mint\", \"sugar\"]\ntry:\n  print(shelf[3])\ncatch problem:\n  print(\"There is no slot 3.\")"}]}} caption="The program catches the problem instead of crashing. Slot 3 is the fourth one, and there are only three." />
+
+## The price of the packed row
+
+Because there are no gaps, putting a crate **in the middle** has a cost. To insert at slot 0, every crate has to move one place to the right to make room. Removing the first one makes every other crate move one place left to fill the hole. Play with it, and watch the work counter.
+
+<Sim name="listops" opts={{"kind": "array"}} caption="Add at the front and then add at the end. The front costs one move for every crate on the shelf. The end costs almost nothing." />
+
+So the cost table of an array is:
+
+| Operation | Cost | Why |
+| --- | --- | --- |
+| Read or write slot i | `O(1)` | Calculate the address |
+| Add at the end | `O(1)` on average | If there is room, put it there |
+| Add or remove at the front or middle | `O(n)` | Everything after it must move |
+| Search for a value | `O(n)` | Look at the slots one by one (unless sorted, see Binary search) |
+
+## When the shelf is full
+
+A real array has a fixed size. You asked for 8 slots, and the next slot already belongs to somebody else. A **dynamic array** (called a list in Python and an `ArrayList` in Java, and the thing you used as a list in Sahl) hides this problem. It keeps some spare room. When the spare room is gone, it:
+
+1. asks for a **new, bigger shelf** (usually twice the size),
+2. **copies** every item over,
+3. throws the old shelf away.
+
+Copying is expensive: n steps. But look at how rarely it happens.
+
+```text
+capacity = 1
+size = 0
+copies = 0
+for i in range(0, 16):
+  if size == capacity:
+    copies = copies + size
+    capacity = capacity * 2
+  size = size + 1
+print("size", size, "capacity", capacity, "copies", copies)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Adding 16 items one by one", "src": "capacity = 1\nsize = 0\ncopies = 0\nfor i in range(0, 16):\n  if size == capacity:\n    copies = copies + size\n    capacity = capacity * 2\n  size = size + 1\nprint(\"size\", size, \"capacity\", capacity, \"copies\", copies)"}]}} caption="Only 15 items were copied in total, for 16 additions. That is less than one copy per addition." />
+
+The copies happen at sizes 1, 2, 4, 8 and so on. They add up to less than 2n in total. Spread over n additions that is **less than 2 copies per addition**, a constant. So adding to the end of a dynamic array is **O(1) amortized**: sometimes slow, but cheap on average. If the array had grown by a fixed amount (say 10 slots) instead of doubling, the copies would add up to about n²/20, which is much worse. **Doubling is what makes it work.**
+
+## Rows of rows
+
+A table is an array whose items are arrays. `grid[1][2]` means row 1, column 2. Underneath, the computer often keeps it as one long row and calculates the position: `row × columns + column`.
+
+```text
+grid = [[1, 2, 3], [4, 5, 6]]
+print(grid[1][2])
+flat = [1, 2, 3, 4, 5, 6]
+columns = 3
+print(flat[1 * columns + 2])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A grid", "src": "grid = [[1, 2, 3], [4, 5, 6]]\nprint(grid[1][2])\nflat = [1, 2, 3, 4, 5, 6]\ncolumns = 3\nprint(flat[1 * columns + 2])"}]}} caption="Both ways reach the same value 6." />
+
+## Going deeper: why arrays are fast in real life
+
+Big-O says that reading an array item and reading a linked-list item are both cheap in some situations. In practice arrays win by a large margin, and the reason lies in the Machine story: **caches**. When the processor reads address 1000, it also pulls the neighbouring cells (1001, 1002, …) into its cache in the same trip. If your next read is the neighbour, it is already there. A loop over an array is a series of neighbours, so almost every read hits the cache. That is **locality of reference**.
+
+A few more facts that will save you trouble:
+
+- **Strings are arrays of characters.** Reading the 4th character is O(1), but in many languages strings cannot be changed in place, so "changing one letter" builds a new string, an O(n) step.
+- **Growth factor.** Doubling wastes up to half the memory. Some libraries grow by 1.5 times to reuse freed memory. The principle stays the same: multiply, never add a constant.
+- **Shrinking.** Some arrays shrink when they are mostly empty. They wait until they are only a quarter full, otherwise adding and removing around the boundary would copy over and over.
+- **Sorted arrays are special.** If the items are in order, you can find one by halving, in O(log n). That is the **binary search** lesson, and it works *because* of random access.
+
+### Working with two indexes
+
+Many array problems are solved with an index at each end that move toward each other. Here is the classic one: reverse an array **in place**, without a second shelf.
+
+```text
+items = [1, 2, 3, 4, 5]
+i = 0
+j = length(items) - 1
+while i < j:
+  tmp = items[i]
+  items[i] = items[j]
+  items[j] = tmp
+  i = i + 1
+  j = j - 1
+print(items)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Swapping from both ends", "src": "items = [1, 2, 3, 4, 5]\ni = 0\nj = length(items) - 1\nwhile i < j:\n  tmp = items[i]\n  items[i] = items[j]\n  items[j] = tmp\n  i = i + 1\n  j = j - 1\nprint(items)"}]}} caption="Pairs from the outside are swapped until the two indexes meet. It takes n/2 swaps, so it is O(n), and the extra memory is O(1)." />
+
+You will use this "two ends" idea again in the **two pointers** lesson.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Off by one.** The valid slots are 0 to length − 1. Writing `range(0, length)` is right. Going up to `length` is a slot too far.
+- **Inserting into an array in a loop.** Each insert at the front costs n, so n of them cost n². Add at the end and reverse once, or choose another structure.
+- **Removing items while looping over the same array.** The items move under your feet and you skip some.
+- **Assuming that append is always cheap.** It is cheap on average. The occasional resize is a pause that real-time programs must plan for.
+
+</Note>
+
+<Note kind="life" title="Arrays around you">
+
+- An egg box, a row of mailboxes and a train with numbered seats are all arrays. Seat 12 is found without walking through seats 1 to 11.
+- Pixels in a picture, samples of a song and the characters of this sentence are stored as arrays.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "The shelf starts at address 200 and each item takes 8 cells. Where is index 3?", o: ["203", "211", "224", "232"], a: 2, why: "200 + 3 × 8 = 224." },
+  { q: "Which operation is O(n) on an array?", o: ["Read item 100", "Write item 100", "Insert at the front", "Read the last item"], a: 2, why: "Everything after the new item must move one place." },
+  { q: "Why is adding to a dynamic array O(1) on average?", o: ["It never copies", "It copies every time", "It doubles, so copies are rare and add up to less than 2n", "It uses a linked list inside"], a: 2, why: "The expensive copies happen at sizes 1, 2, 4, 8… and their total is small." },
+  { q: "A list has 6 items. What is the last valid index?", o: ["6", "7", "5", "0"], a: 2, why: "Counting starts at 0, so the indexes are 0 to 5." }]} />
+
+<Exercise title="the biggest gap">
+
+A list of numbers is in increasing order, such as `[2, 5, 11, 12, 20]`. Find the biggest difference between two neighbours. For this list the answer is 8, between 12 and 20.
+<Fragment slot="solution">
+
+```text
+items = [2, 5, 11, 12, 20]
+biggest = 0
+for i in range(1, length(items)):
+  gap = items[i] - items[i - 1]
+  if gap > biggest:
+    biggest = gap
+print(biggest)
+```
+
+The loop starts at 1, because each item is compared with the one **before** it, and item 0 has none. It reads each slot once, so it is `O(n)`, and it keeps a single extra number, so the extra memory is `O(1)`.
+
+</Fragment>
+</Exercise>

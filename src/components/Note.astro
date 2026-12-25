@@ -1,0 +1,4 @@
+---
+const { kind = 'life', title } = Astro.props as { kind?: 'life' | 'trap'; title: string };
+---
+<aside class={`note ${kind}`}><h3>{title}</h3><slot /></aside>
