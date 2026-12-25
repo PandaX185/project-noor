@@ -1,0 +1,156 @@
+---
+summary: "إيه لو جهاز واحد يقدر يتظاهر إنه كذا جهاز؟ الـ virtual machine بتشغّل نظام تشغيل كامل على هاردوير متخيّل. والـ container بيدّي برنامج رؤية خاصة بيه لـ kernel مشتركة. هتتعلم الاتنين بيشتغلوا إزاي، وكل واحد بيكلّف قد إيه، وإزاي بيشغّلوا الـ cloud."
+mission: "المطار صغير على كل شركات الطيران. بدل ما أبني عشر مطارات، بعمل عشر أقسام مقفولة جوّه المطار اللي عندي. في كل قسم شركة طيران فاكرة إنها مالكة المطار كله. لازم أفهم طريقتين لبناء الأقسام دي: مطار متخيّل (virtual machine)، ومنطقة متسيّجة من المطار الحقيقي (container)."
+minutes: 34
+needs: ["processes", "address-spaces", "permissions"]
+takeaways:
+  - "الـ virtual machine (VM) بتحاكي كمبيوتر كامل. والـ hypervisor بيقسّم الهاردوير الحقيقي بين الـ VMs، وكل واحدة بتشغّل kernel خاصة بيها."
+  - "الـ container مجرد مجموعة processes عادية، الـ kernel بتاعة الـ host بتعزلها بـ namespaces (اللي بتشوفه) وcgroups (اللي تقدر تستخدمه)."
+  - "الـ VMs عزلها أقوى وأتقل. والـ containers أخف وأسرع في البدء، لكن بتتشارك kernel واحدة."
+  - "دعم الهاردوير (VT-x وAMD-V) بيخلّي كود الـ guest يشتغل بسرعة قريبة من الكاملة، وtrap-and-emulate بيتعامل مع الأجزاء الحساسة."
+refs:
+  - { title: "Docker: Get started", url: "https://docs.docker.com/get-started/", note: "مقدمة عملية للـ containers." }
+  - { title: "Linux man page: namespaces(7)", url: "https://man7.org/linux/man-pages/man7/namespaces.7.html", note: "ميزة الـ kernel اللي بتدّي الـ container رؤيته الخاصة للنظام." }
+---
+
+## أجهزة متخيّلة
+
+السيرفر ممكن يقعد تقريبًا فاضي، ومع ذلك بيكلّف مبلغ ثابت. لو جهاز فعلي واحد يقدر يبقى كذا جهاز، كنا نحط عملاء كتير عليه، أو نشغّل نظام قديم على جديد، أو نجرّب حاجة خطيرة بأمان. ده **virtualization**: إدّي السوفتوير وهم مورد كامل. إنت قابلت الفكرة قبل كده: الذاكرة الافتراضية بتدّي كل process ذاكرة متخيّلة. دلوقتي بنتخيّل جهاز كامل، أو نظام كامل.
+
+## الـ Virtual machines
+
+الـ **virtual machine** كمبيوتر كامل في سوفتوير. جواها بيشتغل نظام تشغيل **guest** بـ kernel خاصة بيه، فاكرة إنها بتتحكم في هاردوير حقيقي. البرنامج اللي بيعمل الأوهام دي هو الـ **hypervisor** (أو VMM).
+
+- **Type 1** (bare metal): الـ hypervisor بيشتغل مباشرة على الهاردوير، وهو البرج فوق كل الأبراج. أمثلة: Xen وـ**KVM** (جوّه Linux) وHyper-V وVMware ESXi.
+- **Type 2** (hosted): برنامج عادي فوق OS عادي. أمثلة: VirtualBox وVMware Workstation وParallels.
+
+### الـ guest بيشتغل سريع إزاي
+
+معظم تعليمات الـ guest مش خطيرة (`add` و`compare`)، وتقدر تشتغل **مباشرة** على المعالج الحقيقي. التعليمات **الحساسة** بس (لمس جهاز، تغيير خريطة الذاكرة) هي الخطيرة. المعالجات الحديثة فيها دعم خاص (**VT-x** في Intel وـ**AMD-V**) فلما الـ guest يحاول تعليمة حساسة، الهاردوير **بيعمل trap** للـ hypervisor. والـ hypervisor **بيحاكيها** وبيكمّل الـ guest. ده **trap and emulate**.
+
+```text
+function guest_instruction(op):
+  if op == "add":
+    return "runs directly"
+  return "trap to the hypervisor, which emulates " + op
+for op in ["add", "io_out", "add", "halt"]:
+  print(op, ":", guest_instruction(op))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مباشر أو trap", "src": "function guest_instruction(op):\n  if op == \"add\":\n    return \"runs directly\"\n  return \"trap to the hypervisor, which emulates \" + op\nfor op in [\"add\", \"io_out\", \"add\", \"halt\"]:\n  print(op, \":\", guest_instruction(op))"}]}} caption="التعليمات العادية بتشتغل على المعالج نفسه. الحساسة بس هي اللي بتعمل trap. ولأن معظمها عادي، الـ guest بيشتغل بسرعة قريبة من الكاملة." />
+
+الـ hypervisor كمان بيدّي الـ guest **أجهزة افتراضية**: disk افتراضي (ملف على الـ host) وكارت شبكة افتراضي. والذاكرة بتتترجم مرتين (guest virtual لـ guest physical لـ physical حقيقي)، والهاردوير بيدعم ده (**nested paging**).
+
+## الـ Containers
+
+الـ VM تقيلة: kernel كاملة لكل برنامج. لو كل البرامج ممكن تستخدم **نفس الـ kernel**، نقدر نعمل حاجة أخف بكتير. الـ **container** مش جهاز خالص. هو **process عادية (أو مجموعة)** الـ kernel **بتسيّجها**، بميزتين:
+
+- **Namespaces** بتغيّر **اللي الـ process تقدر تشوفه**. في PID namespace خاصة بيها الـ process فاكرة إنها process رقم 1. وممكن يبقى لها شبكتها وشجرة ملفاتها واسم جهازها ومستخدميها.
+- **Control groups (cgroups)** بتحدد **اللي تقدر تستخدمه**: ذاكرة ووقت معالج وسرعة disk.
+
+```text
+function make_namespace():
+  return {next_pid: 1, procs: []}
+function start(ns, name):
+  p = {pid: ns["next_pid"], name: name}
+  ns["next_pid"] = ns["next_pid"] + 1
+  ns["procs"].add(p)
+  return p["pid"]
+host = make_namespace()
+box = make_namespace()
+start(host, "systemd")
+start(host, "browser")
+print(start(box, "app"))
+print(start(host, "editor"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "عالمين ترقيم", "src": "function make_namespace():\n  return {next_pid: 1, procs: []}\nfunction start(ns, name):\n  p = {pid: ns[\"next_pid\"], name: name}\n  ns[\"next_pid\"] = ns[\"next_pid\"] + 1\n  ns[\"procs\"].add(p)\n  return p[\"pid\"]\nhost = make_namespace()\nbox = make_namespace()\nstart(host, \"systemd\")\nstart(host, \"browser\")\nprint(start(box, \"app\"))\nprint(start(host, \"editor\"))"}]}} caption="جوّه الصندوق التطبيق هو process رقم 1، وعلى الـ host نفس الجهاز كان هيسمّي process جديدة رقم 3. نفس الـ kernel، ورؤيتين." />
+
+```text
+group = {limit: 100, used: 0}
+function allocate(n):
+  if group["used"] + n > group["limit"]:
+    return "denied"
+  group["used"] = group["used"] + n
+  return "ok"
+print(allocate(60))
+print(allocate(30))
+print(allocate(20))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "حد للذاكرة", "src": "group = {limit: 100, used: 0}\nfunction allocate(n):\n  if group[\"used\"] + n > group[\"limit\"]:\n    return \"denied\"\n  group[\"used\"] = group[\"used\"] + n\n  return \"ok\"\nprint(allocate(60))\nprint(allocate(30))\nprint(allocate(20))"}]}} caption="المجموعة تقدر تستخدم 100 وحدة في المجموع. الطلب اللي هيعدّي الحد بيترفض، فـ container واحدة مبتقدرش تاكل الجهاز كله." />
+
+الـ container بتبدأ في ملّي ثواني، لأن مفيش kernel guest تعمل boot، وبتستخدم ذاكرة قليلة. والـ **image** بتغلّف برنامج بكل مكتباته، فبيشتغل زي بعض في كل مكان ("اشتغل على جهازي" بقت "اشتغل في الـ image دي"). **Docker** سهّل ده، وـ**Kubernetes** بيشغّل آلاف الـ containers على أجهزة كتير.
+
+## VM ولا container؟
+
+| | Virtual machine | Container |
+| --- | --- | --- |
+| فيها إيه | OS كامل بـ kernel بتاعته | برنامج ومكتباته |
+| وقت البدء | ثواني لدقايق | ملّي ثواني لثواني |
+| الوزن | Gigabytes | Megabytes |
+| العزل | **قوي**: kernel منفصلة | **أضعف**: kernel واحدة مشتركة، فـ bug في الـ kernel ممكن يهرب منها |
+| OS مختلف جوّاها | أيوه (Windows على Linux) | لأ: نفس عيلة الـ kernel |
+
+الـ clouds غالبًا بتجمع الاتنين: containers جوّه VMs، فبتاخد العزل والسرعة. و"**micro-VMs**" صغيرة (Firecracker) بتعمل boot في جزء من الثانية.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| الـ Hypervisor | **KVM**، module بتحوّل Linux لـ hypervisor من النوع 1 | **Hypervisor.framework**، بتستخدمه Parallels وUTM وغيرهم | **Hyper-V**، hypervisor من النوع 1 تحت Windows نفسها |
+| الـ Containers | الموطن الأصلي: **namespaces + cgroups**، بتستخدمهم Docker وPodman | مفيش أصلًا. Docker Desktop بيشغّل **VM مخفية بـ Linux** | Windows containers (بتشارك kernel بتاعة Windows) وـ**WSL 2**، بتشغّل Linux kernel حقيقية في VM خفيفة |
+| المحاكاة | **QEMU** | QEMU، وـ**Rosetta 2** اللي بتترجم كود Intel لمعالجات Apple | محاكاة لـ Arm، وWindows Subsystem for Android في بعض النسخ |
+
+**ليه؟** الـ namespaces والـ cgroups ميزات Linux، فLinux هي اللي اتولدت فيها الـ containers، وعشان كده الـ cloud بتشتغل عليها غالبًا. والـ container **مش** نظام تشغيل مختلف: بتستخدم kernel بتاعة الـ host، فعلى Mac أو Windows الـ container بتاعة Linux محتاجة Linux kernel في VM صغيرة. وWindows خلّت Hyper-V هي الأساس، فحتى Windows نفسها بتشتغل فوق hypervisor لما الـ virtualization تكون شغّالة.
+
+## ندخل أعمق: الـ cloud والأمان والمحاكاة
+
+- **الـ cloud** إلى حد كبير virtualization: بتأجّر حصة من جهاز كبير كـ VM أو container، وبتدفع على اللي بتستخدمه.
+- **الهروب:** bug في الـ hypervisor أو الـ kernel المشتركة ممكن يخلّي كود يخرج من صندوقه. مزودو الـ cloud بيستثمروا كتير هنا.
+- **المحاكاة (Emulation)** بتترجم تعليمات معالج مختلف في سوفتوير (QEMU وRosetta). أبطأ من الـ virtualization، اللي محتاجة نفس نوع المعالج.
+- **Unikernels وWebAssembly** طرق أخف كمان لتشغيل برنامج في sandbox.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن الـ container هي VM صغيرة.** هي بتشارك kernel الـ host، ومشكلة في الـ kernel بتأثر على كل الـ containers.
+- **تشغّل container كـ root.** الـ root جوّه الـ container ممكن يبقى قوي على الـ host لو السياج سرّب.
+- **تعتبر الـ VM backup.** هي ملف ممكن يضيع زي أي ملف.
+
+</Note>
+
+<Note kind="life" title="الـ virtualization حواليك">
+
+- مول: كل محل منفصل، لكنهم بيتشاركوا المبنى والكهربا والجراج (containers).
+- عمارة مبنية من شقق مقفولة كل واحدة بمطبخها (VMs).
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ hypervisor بيعمل إيه؟", o: ["بيسرّع الـ CPU", "بيقسّم الهاردوير الحقيقي بين كذا virtual machine", "بيترجم برامج", "بيخزّن ملفات"], a: 1, why: "كل guest فاكرة إن عندها كمبيوتر كامل." },
+  { q: "إيه الصح عن الـ containers؟", o: ["كل واحدة ليها kernel", "هي processes عادية في kernel الـ host، متسيّجة بـ namespaces وcgroups", "محتاجة hypervisor", "أبطأ من الـ VMs"], a: 1, why: "بتتشارك الـ kernel." },
+  { q: "الـ cgroups بتتحكم في إيه؟", o: ["اللي الـ process بتشوفه", "قد إيه ذاكرة وCPU وهكذا المجموعة تقدر تستخدمه", "أسامي الملفات", "الباسوردات"], a: 1, why: "هي الحد على الموارد." },
+  { q: "ليه Docker على Mac بيستخدم VM بـ Linux؟", o: ["عشان يشتغل أبطأ", "containers بتاعة Linux محتاجة Linux kernel، وmacOS معندهاش", "Mac بتمنع الـ containers", "لتقارير أمان"], a: 1, why: "الـ container مش kernel بتاعتها." }]} />
+
+<Exercise title="حد تاني">
+
+اعمل group بحد 50، وحاول تخصص 20 و20 و20. أنهي طلبات بتترفض؟
+<Fragment slot="solution">
+
+```text
+group = {limit: 50, used: 0}
+function allocate(n):
+  if group["used"] + n > group["limit"]:
+    return "denied"
+  group["used"] = group["used"] + n
+  return "ok"
+print(allocate(20))
+print(allocate(20))
+print(allocate(20))
+```
+
+أول اتنين بيستخدموا 40 وبينجحوا. والتالت كان هيوصل 60، فوق الحد 50، فبيترفض. الـ container بتتوقف من الـ kernel قبل ما تاخد أكتر من نصيبها.
+
+</Fragment>
+</Exercise>

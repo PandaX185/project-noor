@@ -1,0 +1,147 @@
+---
+summary: "One database server is one point of failure, and one machine's limit on reads. Replication keeps copies on several servers. Learn leaders and followers, synchronous against asynchronous, replication lag and its odd effects, failover, and what each real product does by default."
+mission: "The records office has a single copy of every file, in a single building. If the building floods, everything is gone, and the queue at the one desk grows every day. The solution is copies: sister offices that receive every change. Copies bring new questions: how fresh are they, and who decides when the main office is gone?"
+minutes: 28
+needs: ["recovery"]
+takeaways:
+  - "**Replication** = the same data kept on several servers. It gives **availability** (a copy takes over) and **read scaling** (readers use the copies)."
+  - "The common design: one **leader** takes the writes, and **followers** copy its log."
+  - "**Asynchronous** replication is fast but can lose the last writes on failover. **Synchronous** waits for a copy, and is safer but slower."
+  - "Followers can be **stale** (replication lag). Applications must tolerate it, or read from the leader when freshness matters."
+refs:
+  - { title: "Designing Data-Intensive Applications, ch. 5 (Kleppmann)", url: "https://dataintensive.net", note: "The clearest book chapter on replication and lag." }
+  - { title: "PostgreSQL: High availability and replication", url: "https://www.postgresql.org/docs/current/high-availability.html", note: "The options for standbys, sync and async." }
+---
+
+## Leader and followers
+
+```text
+leader = {x: 1}
+follower = {x: 1}
+pending = []
+function write(k, v):
+  leader[k] = v
+  pending.add({k: k, v: v})
+write("x", 2)
+print("right after the write: leader", leader["x"], "| follower", follower["x"])
+for p in pending:
+  follower[p["k"]] = p["v"]
+print("after catching up: follower", follower["x"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A stale read", "src": "leader = {x: 1}\nfollower = {x: 1}\npending = []\nfunction write(k, v):\n  leader[k] = v\n  pending.add({k: k, v: v})\nwrite(\"x\", 2)\nprint(\"right after the write: leader\", leader[\"x\"], \"| follower\", follower[\"x\"])\nfor p in pending:\n  follower[p[\"k\"]] = p[\"v\"]\nprint(\"after catching up: follower\", follower[\"x\"])"}]}} caption="Right after the write, the leader says 2 but the follower still says 1. The change travels as a stream of log records, and takes a moment to arrive. A user who reads from the follower at that moment sees old data. This gap is **replication lag**: usually milliseconds, sometimes minutes under load." />
+
+The leader writes each change to its log (the same log as the recovery lesson), and the followers **read that log and apply it in order**. That is why replicas stay identical in the end: they repeat the same history.
+
+## Synchronous or asynchronous?
+
+| | Asynchronous | Synchronous |
+| --- | --- | --- |
+| The leader replies... | immediately | after at least one follower confirms |
+| Speed | Fast | Slower (a network round trip) |
+| If the leader dies | The latest writes **can be lost** | No confirmed write is lost |
+| If a follower dies | No effect | Writes may **stall** |
+| Common compromise | | **Semi-synchronous**: wait for one follower, not all |
+
+```text
+leader = {x: 1}
+follower = {x: 1}
+pending = []
+function write(k, v):
+  leader[k] = v
+  pending.add({k: k, v: v})
+function replicate():
+  for p in pending:
+    follower[p["k"]] = p["v"]
+  while length(pending) > 0:
+    pending.pop()
+write("x", 2)
+replicate()
+write("x", 3)
+print("the leader dies. The promoted follower says x =", follower["x"], "but the client was told x = 3 was saved")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A write that was lost", "src": "leader = {x: 1}\nfollower = {x: 1}\npending = []\nfunction write(k, v):\n  leader[k] = v\n  pending.add({k: k, v: v})\nfunction replicate():\n  for p in pending:\n    follower[p[\"k\"]] = p[\"v\"]\n  while length(pending) > 0:\n    pending.pop()\nwrite(\"x\", 2)\nreplicate()\nwrite(\"x\", 3)\nprint(\"the leader dies. The promoted follower says x =\", follower[\"x\"], \"but the client was told x = 3 was saved\")"}]}} caption="The client was told “saved” for x = 3, but the follower had not received it yet. When the leader died and the follower was promoted, **x = 3 was gone**. This is the price of asynchronous replication, and many systems accept it for speed." />
+
+## Failover
+
+When a leader dies, someone must take over:
+
+1. **Detect** the failure (no heartbeat for some seconds).
+2. **Choose** a new leader, usually the most up-to-date follower. (Consensus protocols like **Raft** and **Paxos** do this safely.)
+3. **Reconfigure** clients and the other followers to use it.
+4. Beware **split brain**: the old leader returns and also thinks it is the leader. Two leaders accepting writes means conflicting data. Systems use **fencing** to stop the old one.
+
+## Odd effects of lag, and fixes
+
+- **Read-your-writes:** you post a comment, refresh, and it is not there (you read an old follower). *Fix:* read your own recent changes from the leader.
+- **Monotonic reads:** you refresh twice and see newer data, then older data (two different followers). *Fix:* keep each user on the same follower.
+- **Reading an answer before the question:** two related writes arrive at a follower in the wrong order. *Fix:* keep related writes together.
+
+## Other shapes
+
+- **Multi-leader:** a leader in each region, each accepting writes. Fast locally, but two regions can change the same row, so **conflicts** must be resolved (last write wins, merge, or ask the user).
+- **Leaderless** (Dynamo-style, Cassandra): any node takes writes, using **quorums** (the CAP lesson).
+- **Logical or physical:** physical copies the bytes of the log. Logical copies the row changes, so versions can differ and one can feed other systems (search, caches, warehouses).
+
+## Real products
+
+| | Default behaviour | Notes |
+| --- | --- | --- |
+| **PostgreSQL** | Streaming replication, **asynchronous** | Synchronous is a setting. Logical replication exists too |
+| **MySQL** | Binlog, asynchronous (semi-sync optional) | **Group Replication** and InnoDB Cluster add automatic failover |
+| **SQL Server** | **Always On availability groups** | Sync or async per replica |
+| **SQLite** | None built in | Tools like Litestream and LiteFS copy the WAL file elsewhere |
+| **MongoDB** | **Replica set**: elects a primary by itself | Writes can require "majority" acknowledgement |
+| **Redis** | Asynchronous replicas | Sentinel or Cluster handle failover |
+
+**Why do they differ?** Every product picks a point on the same line between **speed** and **never losing a confirmed write**. MongoDB and Postgres cluster managers aim at automatic failover, and older systems left failover to a person. Classic MySQL wanted simple, fast web workloads. The "right" answer depends on what a lost write would cost you.
+
+## Going deeper: replication is not backup
+
+A follower copies the mistakes at once: a `DELETE` with no WHERE reaches every replica in milliseconds. Keep **backups** (the recovery lesson) and consider a **delayed replica** that deliberately applies changes an hour late, as a safety net.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Reading from followers for everything**, then confusing users with stale data.
+- **Calling replicas "backups".** They copy disasters.
+- **Never rehearsing a failover.** The first real one is not the time to learn.
+- **Automatic failover without fencing.** Two leaders is worse than none.
+
+</Note>
+
+<Note kind="life" title="Replication around you">
+
+- A news agency sending the same story to many newspapers: some print a few minutes late.
+- Your photos synced to a cloud and a second phone, with a short delay.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is replication lag?", o: ["A slow query", "The delay before a follower applies a change", "A lost disk", "A network name"], a: 1, why: "Followers trail the leader." },
+  { q: "What is the risk of asynchronous replication?", o: ["It is slow", "The latest confirmed writes can be lost on failover", "It needs more disks", "It breaks SQL"], a: 1, why: "The follower had not received them." },
+  { q: "What is split brain?", o: ["A broken log", "Two nodes both acting as the leader", "A big table", "A slow join"], a: 1, why: "Conflicting writes follow." },
+  { q: "Why are replicas not backups?", o: ["They are too small", "Mistakes such as a bad DELETE are copied too", "They are encrypted", "They are read-only"], a: 1, why: "Keep real backups." }]} />
+
+<Exercise title="a lag simulator">
+
+The leader writes `y = 7` and a follower is behind. Print the follower value before and after the follower applies the pending change.
+<Fragment slot="solution">
+
+```text
+leader = {y: 1}
+follower = {y: 1}
+pending = []
+leader["y"] = 7
+pending.add({k: "y", v: 7})
+print("before", follower["y"])
+for p in pending:
+  follower[p["k"]] = p["v"]
+print("after", follower["y"])
+```
+
+It prints `before 1` and then `after 7`: the follower is stale until it catches up.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,144 @@
+---
+summary: "الكمبيوترات بتقع، والـ disks بتفقد الكهربا في نص الكتابة، والـ database لسه بتوعد إن الشغل المتعمل له commit بينجو. الحيلة هي log بيتكتب قبل البيانات. هتتعلم write-ahead logging، والـ replay والـ undo، والـ checkpoints، والـ backups والـ point-in-time recovery، وfsync بيضمن إيه فعلًا."
+mission: "النور بيرفّ وبيقطع في مكتب السجلات. لما يرجع، الموظفين لازم يعرفوا بالظبط إيه اللي خلص وإيه اللي لأ، من غير تخمين. سرّهم يومية: قبل ما يلمسوا أي ملف، بيكتبوا الخطة في اليومية. بعد القطع بيقروا اليومية وبيظبّطوا كل حاجة."
+minutes: 30
+needs: ["transactions", "storage-engine"]
+takeaways:
+  - "**Write-ahead logging (WAL):** اكتب التغيير في log متسلسل **الأول**، وبعدين بس في pages البيانات."
+  - "بعد crash، **أعد (redo)** التغييرات اللي اتعمل لها commit ومحصلتش البيانات، و**الغي (undo)** اللي مفيش لها commit."
+  - "الـ **Checkpoints** بتحدد قد إيه من الـ log لازم يتعاد."
+  - "الـ log بيحمي من الـ crashes. والـ **Backups** (والـ replicas) بتحمي من الكوارث والأخطاء."
+refs:
+  - { title: "SQLite: Write-Ahead Logging", url: "https://www.sqlite.org/wal.html", note: "وصف مقروء لإزاي الـ log بيحمي البيانات." }
+  - { title: "PostgreSQL: Reliability and the Write-Ahead Log", url: "https://www.postgresql.org/docs/current/wal-intro.html", note: "ليه الـ log بيتكتب الأول." }
+---
+
+## المشكلة
+
+كتابة pages البيانات (أماكن كتير عشوائية على الـ disk) بطيئة، فالـ engine بيحتفظ بالـ pages المتغيّرة في الذاكرة وبيكتبها بعدين. لكن لو الكهربا راحت قبل كده، التغييرات دي بتروح، رغم إن العميل اتقاله "تم الـ commit". الـ database وعدت بالـ **durability**. إزاي تحافظ على الوعد؟
+
+## الـ write-ahead log
+
+القاعدة: **قبل ما page بيانات تتغيّر على الـ disk، سجل الـ log اللي بيوصف التغيير لازم يكون على الـ disk بأمان.** الـ log بيتكتب **بتسلسل** في آخر ملف، وده سريع جدًا، والـ commit محتاج الـ log يتعمله flush بس.
+
+```text
+log = []
+db = {x: 1, y: 2}
+function write(key, value):
+  log.add({key: key, value: value})
+write("x", 10)
+write("y", 20)
+print("after crash:", db)
+for entry in log:
+  db[entry["key"]] = entry["value"]
+print("after replay:", db)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "يومية بتنقذ اليوم", "src": "log = []\ndb = {x: 1, y: 2}\nfunction write(key, value):\n  log.add({key: key, value: value})\nwrite(\"x\", 10)\nwrite(\"y\", 20)\nprint(\"after crash:\", db)\nfor entry in log:\n  db[entry[\"key\"]] = entry[\"value\"]\nprint(\"after replay:\", db)"}]}} caption="البيانات فضلت قديمة بعد الـ “crash”، لأن التغييرات كانت في الـ log بس. إعادة تشغيل اليومية جابت البيانات لـ x=10 وy=20. مفيش حاجة متعمل لها commit ضاعت." />
+
+## Redo وundo
+
+سجل الـ log عادةً فيه اللي محتاجه عشان **يعيد** التغيير (القيمة الجديدة) و**يلغيه** (القيمة القديمة).
+
+عند إعادة التشغيل، الـ **recovery** بتشتغل في تلات مراحل (طريقة **ARIES** اللي كتير من الـ engines بتستخدمها):
+
+1. **Analysis:** اقرا الـ log من آخر checkpoint، ولاقي أنهي transactions كانت شغالة.
+2. **Redo:** كرّر التاريخ، بإعادة كل التغييرات المسجلة، عشان توصل للحالة لحظة الـ crash.
+3. **Undo:** رجّع الـ transactions اللي **مخلصتش commit أبدًا**.
+
+```text
+log = [{tx: 1, key: "x", value: 10}, {tx: 1, commit: true}, {tx: 2, key: "y", value: 99}]
+db = {x: 1, y: 2}
+committed = []
+for e in log:
+  if "commit" in e:
+    committed.add(e["tx"])
+for e in log:
+  if "key" in e and e["tx"] in committed:
+    db[e["key"]] = e["value"]
+print(db, "committed transactions:", committed)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الشغل المتعمل له commit بس هو اللي بينجو", "src": "log = [{tx: 1, key: \"x\", value: 10}, {tx: 1, commit: true}, {tx: 2, key: \"y\", value: 99}]\ndb = {x: 1, y: 2}\ncommitted = []\nfor e in log:\n  if \"commit\" in e:\n    committed.add(e[\"tx\"])\nfor e in log:\n  if \"key\" in e and e[\"tx\"] in committed:\n    db[e[\"key\"]] = e[\"value\"]\nprint(db, \"committed transactions:\", committed)"}]}} caption="Transaction 1 كان عندها سجل commit، فتغييرها اتطبّق. وTransaction 2 مخلصتش commit، فتغييرها في `y` **اتتجاهل**. سجل الـ commit هو نقطة اللا رجوع." />
+
+## الـ Checkpoints
+
+لو الـ log فضل يكبر للأبد، الـ recovery هتعيد سنين من التاريخ. الـ **checkpoint** بيجبر الـ pages المتغيّرة تروح الـ disk وبيكتب "كل حاجة قبل هنا آمنة". والـ recovery بتبدأ من آخر checkpoint، والـ log الأقدم ممكن يتعاد استخدامه أو يتأرشف.
+
+## الجزء الصريح: fsync
+
+الكتابة في ملف غالبًا بتروح **cache نظام التشغيل**. `fsync` (أو المعادل) هو بس اللي بيطلب من الـ OS والـ disk يخزنوها فعلًا. والـ database بتناديه عند الـ commit. الـ disks الرخيصة وبعض الـ drivers **بتكدب** إنها خزّنت، وقطع الكهربا وقتها بيضيّع بيانات "متعمل لها commit". إعدادات زي `synchronous=OFF` (في SQLite) أو `fsync=off` (في PostgreSQL) بتبادل الأمان بالسرعة، ومناسبة لبيانات تقدر تخسرها بس.
+
+## منتجات حقيقية
+
+| | الـ log | ملاحظات |
+| --- | --- | --- |
+| **SQLite** | Rollback journal، أو وضع WAL (`PRAGMA journal_mode=WAL`) | الـ WAL بيخلّي القرّاء يكملوا وكاتب واحد بيكتب |
+| **PostgreSQL** | WAL في `pg_wal` | نفس الـ WAL بيتبعت للـ replicas، وبيتيح point-in-time recovery |
+| **MySQL (InnoDB)** | **Redo log** (crash recovery) و**undo log** (rollback ونسخ قديمة)، وكمان **binlog** (replication) | تلات logs، بشغل مختلف |
+| **SQL Server** | الـ **transaction log** (`.ldf`) | backups الـ log بتتيح point-in-time restore |
+| **MongoDB** | الـ **journal** (WiredTiger) | بيتعمله flush كل حوالي 100 ms افتراضيًا، فـ crash ممكن يخسّر الفترة دي إلا لو الكتابة طلبت الـ journal |
+| **Redis** | AOF (append-only file) وsnapshots | اختار كل قد إيه تعمل fsync: كل كتابة، كل ثانية، أو أبدًا |
+
+**ليه مختلفين؟** كلهم بيستخدموا نفس الفكرة، لأنها الطريقة الوحيدة المعروفة عشان تبقى سريع وآمن مع بعض. بيختلفوا في كل قد إيه بيعملوا flush (قرص السرعة قدام الأمان)، وفي إزاي نفس الـ log **بيتعاد استخدامه**: للـ replication، وللنسخ، وللسفر في الزمن.
+
+## الـ Backups: النص التاني
+
+الـ log مش هينقذك من `DROP TABLE` (هي كمان بتتسجّل)، ولا من bug بيكتب بيانات وحشة، ولا disk اتمسح، ولا data centre اتحرق. دول محتاجين:
+
+- **Backups:** نسخ كاملة، زائد الـ log من وقتها، عشان ترجع لـ **أي لحظة** (**point-in-time recovery**): "الحالة الساعة 14:59، دقيقة قبل الغلطة".
+- **Replicas** في أماكن تانية (الدرس الجاي)، لكنها بتنسخ الأخطاء كمان.
+- **Restores متجرّبة.** backup عمرك ما رجّعته أمل، مش backup.
+- **قاعدة 3-2-1:** 3 نسخ، على نوعين تخزين، واحدة منهم في مكان تاني.
+
+رقمين تقرر فيهم: **RPO** (قد إيه من البيانات ممكن تخسره، بالوقت) و**RTO** (قد إيه ممكن تفضل واقع).
+
+## ندخل أعمق: group commit
+
+عمل flush للـ log لكل commit لوحده هيحدّ النظام بمعدل flush الـ disk (كام ألف في الثانية للـ SSD). الـ engines بتستخدم **group commit**: الـ transactions اللي بتعمل commit في نفس اللحظة تقريبًا بتشارك **flush** واحد. الـ throughput بيزيد كتير، وكل commit بيستنى أكتر شوية بس.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تقفل fsync "للسرعة"** على بيانات مهمة.
+- **متجرّبش restore أبدًا.**
+- **Backups على نفس الـ disk** بتاع الـ database.
+- **تنسى إن الـ replicas بتنسخ الأخطاء.** الـ `DELETE` بتتكرر في ملّي ثواني.
+
+</Note>
+
+<Note kind="life" title="الـ recovery حواليك">
+
+- محرر نصوص بيعرض يسترجع مستندك بعد crash: كان محتفظ بـ log.
+- سجل سفينة، بيتكتب فيه المسار قبل المناورة.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "ليه الـ log بيتكتب قبل البيانات؟", o: ["أحلى", "عشان crash يتصلّح بإعادة تشغيله", "أصغر", "مشفّر"], a: 1, why: "متسلسل وآمن وكفاية لإعادة البناء." },
+  { q: "إيه اللي بيحصل لـ transaction مفيش لها commit بعد crash؟", o: ["بتتحفظ", "بتتلغي", "بتتعمل لها commit", "بتتنسخ"], a: 1, why: "مفيش سجل commit، يبقى لأ." },
+  { q: "الـ checkpoint بيعمل إيه؟", o: ["بيمسح الـ database", "بيعمل flush للـ pages فالـ recovery تبدأ منه", "بيشفّر البيانات", "بيبدأ replica"], a: 1, why: "بيحدد وقت الـ replay." },
+  { q: "الـ log **مش** هيحميك من إيه؟", o: ["قطع الكهربا", "تشغيل DROP TABLE بالغلط", "crash في نص الكتابة", "restart"], a: 1, why: "ده محتاج backup." }]} />
+
+<Exercise title="مين ينجو؟">
+
+الـ log فيه: tx 1 بتكتب `a=5`، وtx 1 commit، وtx 2 بتكتب `b=9` (من غير commit). ابدأ من `a=0, b=0`، وأعد الشغل المتعمل له commit بس، واطبع النتيجة.
+<Fragment slot="solution">
+
+```text
+log = [{tx: 1, key: "a", value: 5}, {tx: 1, commit: true}, {tx: 2, key: "b", value: 9}]
+db = {a: 0, b: 0}
+committed = []
+for e in log:
+  if "commit" in e:
+    committed.add(e["tx"])
+for e in log:
+  if "key" in e and e["tx"] in committed:
+    db[e["key"]] = e["value"]
+print(db)
+```
+
+النتيجة `{a: 5, b: 0}`: الـ transaction 1 اتعادت، والـ transaction 2 اتتجاهلت.
+
+</Fragment>
+</Exercise>

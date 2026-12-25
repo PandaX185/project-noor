@@ -1,0 +1,168 @@
+---
+summary: "Wi-Fi is Ethernet with the cable removed, and that one change breaks many assumptions: the air is shared, noisy and everyone can listen. Learn how devices take turns on a channel, how radio bands and standards differ, how a phone joins a network, and how WPA keeps your traffic private."
+mission: "The post office has a counter with no walls: everyone shouts their letters across the same open room. Nobody can talk and listen at the same time, a thick door muffles the voice, and strangers can hear everything. I want to learn the manners that make a noisy room work."
+minutes: 28
+needs: ["ethernet"]
+takeaways:
+  - "Wi-Fi (the IEEE **802.11** family) is a wireless link layer. Above it, IP and everything else are unchanged."
+  - "The radio channel is **shared**: only one device can usefully speak at a time near each other, so devices **listen first**, and add a random wait (**CSMA/CA**)."
+  - "Radio is lossy, so every frame is **acknowledged** and re-sent if lost. Speed falls with distance and walls."
+  - "**WPA2/WPA3** encrypt the air. An open network, or WEP, is not safe."
+refs:
+  - { title: "Wi-Fi Alliance: Discover Wi-Fi", url: "https://www.wi-fi.org/discover-wi-fi", note: "Generations and features, in plain language." }
+  - { title: "Cloudflare: What is Wi-Fi?", url: "https://www.cloudflare.com/learning/network-layer/", note: "How wireless networks share the air." }
+---
+
+## Same idea, new problems
+
+Wi-Fi carries the same kind of frames as Ethernet, with a MAC address and a payload. What changes is the **medium**:
+
+| Cable | Air |
+| --- | --- |
+| Private to the two ends | **Shared** by everyone in range |
+| Few errors | Many errors: walls, other Wi-Fi, microwaves, Bluetooth |
+| A device can hear a collision while sending | It cannot listen while it transmits |
+| Safe to read from outside | Anyone nearby can listen |
+
+## Taking turns: CSMA/CA
+
+On Ethernet a sender detects a collision. On radio it cannot, since its own signal drowns everything. So Wi-Fi **avoids** collisions:
+
+1. **Listen** to the channel.
+2. If busy, wait. If free, wait a short random **backoff** (a number of idle slots).
+3. Transmit. The receiver replies with an **acknowledgement (ACK)**.
+4. **No ACK** means a collision or a loss, so wait a longer random time and retry.
+
+```text
+channels = [1, 6, 11]
+crowd = [0, 0, 0]
+for n in [1, 6, 6, 11, 6, 1]:
+  for i in range(0, 3):
+    if channels[i] == n:
+      crowd[i] = crowd[i] + 1
+best = 0
+for i in range(1, 3):
+  if crowd[i] < crowd[best]:
+    best = i
+print("neighbours on channels", channels, "=", crowd, "-> pick channel", channels[best])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The shortest wait goes first", "src": "channels = [1, 6, 11]\ncrowd = [0, 0, 0]\nfor n in [1, 6, 6, 11, 6, 1]:\n  for i in range(0, 3):\n    if channels[i] == n:\n      crowd[i] = crowd[i] + 1\nbest = 0\nfor i in range(1, 3):\n  if crowd[i] < crowd[best]:\n    best = i\nprint(\"neighbours on channels\", channels, \"=\", crowd, \"-> pick channel\", channels[best])"}]}} caption="Three devices drew random waits of 5, 2 and 9 slots. The phone's 2 expired first, so it spoke while the others heard the channel go busy and **froze** their counters. The randomness is what stops them all speaking at the same instant. When two draw the same number, they collide and draw again, over a wider range." />
+
+This is why Wi-Fi slows down with **many devices**: the air time is divided, and every device spends part of it waiting.
+
+## Bands, channels and standards
+
+| Marketing name | Standard | Bands | Notes |
+| --- | --- | --- | --- |
+| **Wi-Fi 4** | 802.11n | 2.4 and 5 GHz | Up to ~600 Mbps |
+| **Wi-Fi 5** | 802.11ac | 5 GHz | Up to several Gbps in theory |
+| **Wi-Fi 6 / 6E** | 802.11ax | 2.4, 5 and (6E) **6 GHz** | Better with many devices (OFDMA) |
+| **Wi-Fi 7** | 802.11be | 2.4, 5, 6 GHz | Combines bands, very high peak speed |
+
+| Band | Range through walls | Speed | Crowding |
+| --- | --- | --- | --- |
+| **2.4 GHz** | Better | Lower | Crowded (neighbours, Bluetooth, microwaves) |
+| **5 GHz** | Worse | Higher | Less crowded |
+| **6 GHz** | Worst | Highest | Almost empty, newer devices only |
+
+Each band is cut into **channels**. On 2.4 GHz, channels overlap, and only **1, 6 and 11** do not overlap each other, so those are the sensible choices.
+
+```text
+backoffs = {laptop: 5, phone: 2, tv: 9}
+winner = ""
+lowest = 1000
+for name in ["laptop", "phone", "tv"]:
+  if backoffs[name] < lowest:
+    lowest = backoffs[name]
+    winner = name
+print(winner, "transmits first after", lowest, "idle slots; the others keep waiting")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Pick the quietest channel", "src": "backoffs = {laptop: 5, phone: 2, tv: 9}\nwinner = \"\"\nlowest = 1000\nfor name in [\"laptop\", \"phone\", \"tv\"]:\n  if backoffs[name] < lowest:\n    lowest = backoffs[name]\n    winner = name\nprint(winner, \"transmits first after\", lowest, \"idle slots; the others keep waiting\")"}]}} caption="Six neighbouring networks use channels 1, 6, 6, 11, 6, 1. Counting them shows channel 11 is the least crowded, so a router placed there hears the least interference. Most routers do this automatically, and “auto” is usually right." />
+
+## Joining a network
+
+1. **Scan:** the router broadcasts its name (**SSID**) in **beacon** frames, several times a second. Your phone also listens or asks (probe request).
+2. **Authenticate and associate:** with WPA, the two sides prove they know the password without sending it (a **handshake**), and agree on keys.
+3. **Get an address:** the next-but-one lesson (**DHCP**) gives you an IP address.
+4. **Roam:** moving through a house or office, a device may switch to a stronger **access point** with the same SSID.
+
+## Wi-Fi security
+
+| | Status |
+| --- | --- |
+| **Open** (no password) | Everyone nearby can read your traffic. Only use with HTTPS or a VPN |
+| **WEP** | Broken in minutes, never use |
+| **WPA2-Personal (AES)** | The long-time standard. Safe with a strong password. An attacker who records the handshake can try guessing the password offline |
+| **WPA3** | Stronger handshake (SAE) that resists offline guessing, and protects past traffic if a password later leaks |
+| **WPA2/3-Enterprise** | Each user logs in with their own account (802.1X), so that one leaving staff member does not require changing a shared password |
+
+A "hidden" SSID gives no real security: it is still sent in other frames. "MAC filtering" is also weak: addresses can be copied.
+
+## Real systems
+
+| | How you control Wi-Fi |
+| --- | --- |
+| **Linux** | `wpa_supplicant` and `iwd` do the handshake, and NetworkManager is the usual front end. Tools: `iw`, `nmcli` |
+| **macOS** | The CoreWLAN framework, and a menu-bar icon. `networksetup` from the terminal. Hands off to the **Apple** family of features such as Handoff and AirDrop |
+| **Windows** | **WLAN AutoConfig** service, `netsh wlan show interfaces` for the details |
+| **Routers** | Often run **Linux** (OpenWrt and many vendor firmwares), with a radio chip on the board |
+
+**Why do they differ?** The air interface (802.11) is a fixed standard, so any device joins any router. What differs is the software around it: how roaming is decided, what the menu shows, and how aggressively power is saved. These choices explain why two phones on the same Wi-Fi can behave differently.
+
+## Going deeper: why Wi-Fi feels slower than the number
+
+The headline "1,200 Mbps" is a **link rate** under perfect conditions. Real **throughput** is often half, or less, because of:
+
+- **Overhead:** every frame carries headers and waits for an ACK.
+- **Half duplex:** the air is used by one talker at a time.
+- **Distance, walls and interference,** which force the radio to use a slower, safer encoding.
+- **The slowest device** on the network slows others, since it holds the air longer for the same data.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Putting the router in a cupboard** or the corner of the flat. Walls eat the signal.
+- **Using a repeater** that halves the speed, when a wire (or a mesh with a wired backhaul) would be better.
+- **Using open or WEP networks** without protection.
+- **Trusting a hidden SSID or MAC filter** as security.
+
+</Note>
+
+<Note kind="life" title="Wi-Fi around you">
+
+- A group of friends in a noisy café: listen for a gap, then speak, repeat if nobody heard you.
+- A radio station: everyone in range hears it, so private things need a code.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Why does Wi-Fi use random waits?", o: ["To save power", "So devices sharing the air do not all speak at once", "To hide the password", "To lower the speed"], a: 1, why: "Randomness avoids collisions." },
+  { q: "Which 2.4 GHz channels do not overlap?", o: ["1, 2, 3", "1, 6, 11", "4, 5, 6", "7, 8, 9"], a: 1, why: "They are spaced far enough apart." },
+  { q: "What does a missing ACK mean?", o: ["The frame arrived", "A loss or collision, so the sender retries", "The password is wrong", "The band is full"], a: 1, why: "No reply, so send again." },
+  { q: "Which is the best choice for a home network?", o: ["Open", "WEP", "WPA3 or strong WPA2", "A hidden name"], a: 2, why: "Strong encryption with a strong password." }]} />
+
+<Exercise title="pick a channel">
+
+The neighbours use channels `[1, 1, 6, 11, 11, 11, 6]`. Count them per channel for 1, 6 and 11, and print the quietest.
+<Fragment slot="solution">
+
+```text
+channels = [1, 6, 11]
+crowd = [0, 0, 0]
+for n in [1, 1, 6, 11, 11, 11, 6]:
+  for i in range(0, 3):
+    if channels[i] == n:
+      crowd[i] = crowd[i] + 1
+best = 0
+for i in range(1, 3):
+  if crowd[i] < crowd[best]:
+    best = i
+print(crowd, channels[best])
+```
+
+The counts are `[2, 2, 3]`. Channels 1 and 6 tie at 2, and the code keeps the first, so it prints channel 1.
+
+</Fragment>
+</Exercise>

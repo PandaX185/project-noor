@@ -1,0 +1,147 @@
+---
+summary: "سيرفر database واحد هو نقطة فشل واحدة، وحد واحد لقراية جهاز واحد. الـ replication بيحتفظ بنسخ على كذا سيرفر. هتتعلم leaders وfollowers، وsynchronous قدام asynchronous، والـ replication lag وتأثيراته الغريبة، والـ failover، وكل منتج حقيقي بيعمل إيه افتراضيًا."
+mission: "مكتب السجلات فيه نسخة واحدة من كل ملف، في مبنى واحد. لو المبنى غرق، كل حاجة راحت، والطابور عند الشباك الوحيد بيكبر كل يوم. الحل نسخ: مكاتب شقيقة بتستلم كل تغيير. النسخ بتجيب أسئلة جديدة: النسخ دي حديثة قد إيه، ومين بيقرر لما المكتب الرئيسي يروح؟"
+minutes: 28
+needs: ["recovery"]
+takeaways:
+  - "**Replication** = نفس البيانات محفوظة على كذا سيرفر. بتدّي **availability** (نسخة بتاخد مكانه) و**read scaling** (القرّاء بيستخدموا النسخ)."
+  - "التصميم الشائع: **leader** واحد بياخد الكتابة، و**followers** بينسخوا الـ log بتاعه."
+  - "الـ replication **Asynchronous** سريع لكن ممكن يضيّع آخر كتابات في الـ failover. و**Synchronous** بيستنى نسخة، وأأمن وأبطأ."
+  - "الـ followers ممكن تبقى **قديمة** (replication lag). التطبيقات لازم تتحمّل ده، أو تقرا من الـ leader لما الحداثة مهمة."
+refs:
+  - { title: "Designing Data-Intensive Applications, ch. 5 (Kleppmann)", url: "https://dataintensive.net", note: "أوضح فصل في كتاب عن الـ replication والـ lag." }
+  - { title: "PostgreSQL: High availability and replication", url: "https://www.postgresql.org/docs/current/high-availability.html", note: "الخيارات للـ standbys والـ sync والـ async." }
+---
+
+## Leader وfollowers
+
+```text
+leader = {x: 1}
+follower = {x: 1}
+pending = []
+function write(k, v):
+  leader[k] = v
+  pending.add({k: k, v: v})
+write("x", 2)
+print("right after the write: leader", leader["x"], "| follower", follower["x"])
+for p in pending:
+  follower[p["k"]] = p["v"]
+print("after catching up: follower", follower["x"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "قراية قديمة", "src": "leader = {x: 1}\nfollower = {x: 1}\npending = []\nfunction write(k, v):\n  leader[k] = v\n  pending.add({k: k, v: v})\nwrite(\"x\", 2)\nprint(\"right after the write: leader\", leader[\"x\"], \"| follower\", follower[\"x\"])\nfor p in pending:\n  follower[p[\"k\"]] = p[\"v\"]\nprint(\"after catching up: follower\", follower[\"x\"])"}]}} caption="بعد الكتابة على طول، الـ leader بيقول 2 لكن الـ follower لسه بيقول 1. التغيير بيسافر كتيار سجلات log، وبياخد لحظة عشان يوصل. مستخدم بيقرا من الـ follower في اللحظة دي بيشوف بيانات قديمة. الفجوة دي هي **replication lag**: غالبًا ملّي ثواني، وأحيانًا دقايق تحت الحمل." />
+
+الـ leader بيكتب كل تغيير في الـ log بتاعه (نفس الـ log من درس الـ recovery)، والـ followers **بتقرا الـ log ده وبتطبّقه بالترتيب**. عشان كده النسخ بتبقى متطابقة في الآخر: بتكرر نفس التاريخ.
+
+## Synchronous ولا asynchronous؟
+
+| | Asynchronous | Synchronous |
+| --- | --- | --- |
+| الـ leader بيرد... | فورًا | بعد ما follower واحد على الأقل يأكّد |
+| السرعة | سريع | أبطأ (رحلة network) |
+| لو الـ leader مات | آخر الكتابات **ممكن تضيع** | مفيش كتابة متأكدة بتضيع |
+| لو follower مات | مفيش تأثير | الكتابة ممكن **تقف** |
+| حل وسط شائع | | **Semi-synchronous**: استنى follower واحد، مش كلهم |
+
+```text
+leader = {x: 1}
+follower = {x: 1}
+pending = []
+function write(k, v):
+  leader[k] = v
+  pending.add({k: k, v: v})
+function replicate():
+  for p in pending:
+    follower[p["k"]] = p["v"]
+  while length(pending) > 0:
+    pending.pop()
+write("x", 2)
+replicate()
+write("x", 3)
+print("the leader dies. The promoted follower says x =", follower["x"], "but the client was told x = 3 was saved")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "كتابة ضاعت", "src": "leader = {x: 1}\nfollower = {x: 1}\npending = []\nfunction write(k, v):\n  leader[k] = v\n  pending.add({k: k, v: v})\nfunction replicate():\n  for p in pending:\n    follower[p[\"k\"]] = p[\"v\"]\n  while length(pending) > 0:\n    pending.pop()\nwrite(\"x\", 2)\nreplicate()\nwrite(\"x\", 3)\nprint(\"the leader dies. The promoted follower says x =\", follower[\"x\"], \"but the client was told x = 3 was saved\")"}]}} caption="العميل اتقاله “اتحفظ” لـ x = 3، لكن الـ follower مكانش استلمها لسه. لما الـ leader مات والـ follower اتعمله promote، **الـ x = 3 راحت**. ده تمن الـ replication الـ asynchronous، وأنظمة كتير بتقبله عشان السرعة." />
+
+## الـ Failover
+
+لما leader يموت، لازم حد ياخد مكانه:
+
+1. **اكتشف** الفشل (مفيش heartbeat لكام ثانية).
+2. **اختار** leader جديد، غالبًا الـ follower الأحدث. (بروتوكولات الـ consensus زي **Raft** وPaxos بتعمل ده بأمان.)
+3. **أعد التهيئة**: العملاء والـ followers التانية يستخدموه.
+4. خد بالك من **split brain**: الـ leader القديم بيرجع وهو كمان فاكر نفسه الـ leader. اتنين leaders بيقبلوا كتابة معناه بيانات متعارضة. الأنظمة بتستخدم **fencing** عشان توقّف القديم.
+
+## تأثيرات غريبة للـ lag، وحلولها
+
+- **Read-your-writes:** بتكتب تعليق، وتعمل refresh، ومش موجود (قريت من follower قديم). *الحل:* اقرا تغييراتك القريبة من الـ leader.
+- **Monotonic reads:** بتعمل refresh مرتين وتشوف بيانات أحدث وبعدين أقدم (followers مختلفين). *الحل:* خلّي كل مستخدم على نفس الـ follower.
+- **تقرا الإجابة قبل السؤال:** كتابتين مرتبطتين بتوصلوا follower بالترتيب الغلط. *الحل:* خلّي الكتابات المرتبطة مع بعض.
+
+## أشكال تانية
+
+- **Multi-leader:** leader في كل منطقة، كل واحد بيقبل كتابة. سريع محليًا، لكن منطقتين ممكن يغيّروا نفس الصف، فلازم **تحل التعارضات** (آخر كتابة تكسب، أو دمج، أو تسأل المستخدم).
+- **Leaderless** (على طريقة Dynamo وCassandra): أي node بياخد كتابة، باستخدام **quorums** (درس الـ CAP).
+- **Logical ولا physical:** الـ physical بينسخ بايتات الـ log. والـ logical بينسخ تغييرات الصفوف، فالإصدارات ممكن تختلف وواحد ممكن يغذّي أنظمة تانية (بحث وcaches وwarehouses).
+
+## منتجات حقيقية
+
+| | السلوك الافتراضي | ملاحظات |
+| --- | --- | --- |
+| **PostgreSQL** | Streaming replication، **asynchronous** | الـ Synchronous إعداد. والـ logical replication موجود كمان |
+| **MySQL** | Binlog، asynchronous (semi-sync اختياري) | **Group Replication** وInnoDB Cluster بيضيفوا failover تلقائي |
+| **SQL Server** | **Always On availability groups** | Sync أو async لكل replica |
+| **SQLite** | مفيش جاهز | أدوات زي Litestream وLiteFS بتنسخ ملف الـ WAL لمكان تاني |
+| **MongoDB** | **Replica set**: بتنتخب primary لوحدها | الكتابة ممكن تطلب إقرار "majority" |
+| **Redis** | replicas asynchronous | Sentinel أو Cluster بيتعاملوا مع الـ failover |
+
+**ليه مختلفين؟** كل منتج بيختار نقطة على نفس الخط بين **السرعة** و**عدم ضياع كتابة متأكدة أبدًا**. MongoDB ومديرين cluster بتاعين Postgres بيستهدفوا failover تلقائي، والأنظمة الأقدم سابت الـ failover لشخص. MySQL الكلاسيكي كان عايز أحمال ويب بسيطة وسريعة. الإجابة "الصح" بتعتمد على كتابة ضايعة هتكلّفك قد إيه.
+
+## ندخل أعمق: الـ replication مش backup
+
+الـ follower بينسخ الأخطاء فورًا: `DELETE` من غير WHERE بتوصل كل replica في ملّي ثواني. احتفظ بـ **backups** (درس الـ recovery) وفكّر في **delayed replica** بتطبّق التغييرات متأخر ساعة عمدًا، كشبكة أمان.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تقرا من الـ followers لكل حاجة**، وبعدين تلخبط المستخدمين ببيانات قديمة.
+- **تسمّي الـ replicas "backups".** بتنسخ الكوارث.
+- **متتمرّنش على failover أبدًا.** أول واحد حقيقي مش وقت التعلم.
+- **Failover تلقائي من غير fencing.** اتنين leaders أسوأ من ولا واحد.
+
+</Note>
+
+<Note kind="life" title="الـ replication حواليك">
+
+- وكالة أخبار بتبعت نفس الخبر لجرايد كتير: بعضها بيطبع متأخر دقايق.
+- صورك متزامنة مع cloud وموبايل تاني، بتأخير قصير.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه الـ replication lag؟", o: ["query بطيئة", "التأخير قبل ما follower يطبّق تغيير", "disk ضايع", "اسم network"], a: 1, why: "الـ followers بتتأخر عن الـ leader." },
+  { q: "إيه خطر الـ replication الـ asynchronous؟", o: ["بطيء", "آخر كتابات متأكدة ممكن تضيع في الـ failover", "محتاج disks أكتر", "بيكسّر SQL"], a: 1, why: "الـ follower مكانش استلمها." },
+  { q: "إيه هو الـ split brain؟", o: ["log مكسور", "نودين الاتنين شغالين كـ leader", "جدول كبير", "join بطيء"], a: 1, why: "بيجي بعده كتابات متعارضة." },
+  { q: "ليه الـ replicas مش backups؟", o: ["صغيرة", "الأخطاء زي DELETE وحشة بتتنسخ كمان", "مشفّرة", "read-only"], a: 1, why: "احتفظ بـ backups حقيقية." }]} />
+
+<Exercise title="محاكي lag">
+
+الـ leader بيكتب `y = 7` والـ follower متأخر. اطبع قيمة الـ follower قبل وبعد ما يطبّق التغيير المعلّق.
+<Fragment slot="solution">
+
+```text
+leader = {y: 1}
+follower = {y: 1}
+pending = []
+leader["y"] = 7
+pending.add({k: "y", v: 7})
+print("before", follower["y"])
+for p in pending:
+  follower[p["k"]] = p["v"]
+print("after", follower["y"])
+```
+
+بيطبع `before 1` وبعدين `after 7`: الـ follower قديم لحد ما يلحق.
+
+</Fragment>
+</Exercise>

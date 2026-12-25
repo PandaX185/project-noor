@@ -1,0 +1,138 @@
+---
+summary: "A network is shared, and if everyone sends at full speed it collapses: queues overflow, packets drop, resends add more load, and useful throughput falls to nothing. TCP's answer is to feel for the limit. Learn flow control against congestion control, slow start, additive increase and multiplicative decrease, how the algorithms differ (Reno, CUBIC, BBR), and bufferbloat."
+mission: "Rush hour at the sorting centre. If every van drives in at once, the gate blocks, vans wait, drivers give up and come again, and now there are even more vans. Nobody directs them. The trick the drivers share is simple: start slowly, speed up while the gate is clear, and slow down sharply when you see a jam. I want to see how a thousand polite drivers keep a road moving."
+minutes: 32
+needs: ["tcp"]
+takeaways:
+  - "**Flow control** protects the **receiver**: it advertises a **window** of free buffer space."
+  - "**Congestion control** protects the **network**: the sender keeps a **congestion window (cwnd)** and sends at most min(cwnd, receiver window)."
+  - "**Slow start** doubles cwnd every round trip, then **congestion avoidance** adds one per round trip. **Loss** is taken as a sign of congestion: cwnd is **halved**."
+  - "This **AIMD** pattern (additive increase, multiplicative decrease) makes many flows share a link fairly."
+refs:
+  - { title: "Congestion Avoidance and Control (Jacobson, 1988)", url: "https://ee.lbl.gov/papers/congavoid.pdf", note: "The paper that saved the internet from collapse." }
+  - { title: "BBR: congestion-based congestion control", url: "https://queue.acm.org/detail.cfm?id=3022184", note: "Google's approach: measure the pipe, do not wait for loss." }
+  - { title: "Bufferbloat.net", url: "https://www.bufferbloat.net", note: "Why a full buffer makes the whole home network lag." }
+---
+
+## Two different problems
+
+| | Flow control | Congestion control |
+| --- | --- | --- |
+| Protects | The **receiver** from being flooded | The **network** from being flooded |
+| Who knows | The receiver, which says "I have room for N more bytes" (**receive window**) | Nobody says. The sender **infers** it from losses and delays |
+| Mechanism | The window field in every ACK | The sender's own **cwnd** |
+
+The sender may have at most `min(cwnd, receive window)` bytes in flight.
+
+## Congestion collapse
+
+In 1986, the early internet suffered **congestion collapse**: throughput on a link between two sites fell from 32 kbps to **40 bps**. Senders kept resending lost data, which loaded the network further, which caused more loss. In 1988, Van Jacobson added congestion control to TCP, and the internet has run on its descendants since. Every large network has needed the same lesson: a shared resource needs a **polite protocol**.
+
+## Slow start, and then careful growth
+
+Nobody knows how fast the path can go. So TCP **starts small** and probes:
+
+1. **Slow start:** begin with a small window (about 10 segments now), and **double** it every round trip as ACKs come back (exponential, so it grows fast despite the name).
+2. At a threshold (**ssthresh**), switch to **congestion avoidance**: add **one** segment per round trip (linear).
+3. On **loss**, shrink: **halve** the window (and the threshold), and start probing upward again.
+
+```text
+cwnd = 1
+ssthresh = 16
+history = []
+for rtt in range(1, 13):
+  history.add(cwnd)
+  if rtt == 9:
+    ssthresh = cwnd // 2
+    cwnd = ssthresh
+  else:
+    if cwnd < ssthresh:
+      cwnd = cwnd * 2
+    else:
+      cwnd = cwnd + 1
+print("window per round trip:", history)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The saw-tooth", "src": "cwnd = 1\nssthresh = 16\nhistory = []\nfor rtt in range(1, 13):\n  history.add(cwnd)\n  if rtt == 9:\n    ssthresh = cwnd // 2\n    cwnd = ssthresh\n  else:\n    if cwnd < ssthresh:\n      cwnd = cwnd * 2\n    else:\n      cwnd = cwnd + 1\nprint(\"window per round trip:\", history)"}]}} caption="The window doubled from 1 to 16, then grew by one each round trip. At round trip 9 a loss was detected, so the threshold and window dropped to half (10), and it began creeping up again. Plotted over time, the window looks like a **saw-tooth**: this is what a healthy TCP connection looks like." />
+
+A **timeout** (nothing arrives at all) is treated more severely than three duplicate ACKs: the window falls back to the minimum and slow start restarts.
+
+## Why AIMD is fair
+
+```text
+a = 10
+b = 2
+for r in range(0, 14):
+  if a + b > 14:
+    a = a // 2
+    b = b // 2
+  else:
+    a = a + 1
+    b = b + 1
+print("two flows start at 10 and 2, and after 14 rounds sit at", a, "and", b)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two flows converge", "src": "a = 10\nb = 2\nfor r in range(0, 14):\n  if a + b > 14:\n    a = a // 2\n    b = b // 2\n  else:\n    a = a + 1\n    b = b + 1\nprint(\"two flows start at 10 and 2, and after 14 rounds sit at\", a, \"and\", b)"}]}} caption="A flow that began with 10 and one that began with 2 end up almost equal. Each round, both grow by the same amount, which keeps their **difference** the same, and each time they overload the link, both are **halved**, which halves the difference. Repeating that squeezes the difference to nothing. This is why two downloads share a link about equally, with no one in charge." />
+
+## The algorithms
+
+| Algorithm | Idea | Used by |
+| --- | --- | --- |
+| **Reno / NewReno** | The classic AIMD with fast retransmit and recovery | Textbooks; older systems |
+| **CUBIC** | The window grows as a cubic curve: fast far from the last loss point, careful near it, which suits **fast, long** links | Default on Linux, and current Windows |
+| **BBR** (Google) | Does not treat loss as the signal. It **measures** the bottleneck bandwidth and minimum round-trip time and paces to match | Optional on Linux; used at Google, YouTube and others |
+| **QUIC's controllers** | The same algorithms, but in the application, so they can be updated quickly | HTTP/3 |
+
+**Why do systems choose differently?** Loss-based algorithms (Reno, CUBIC) are simple and fair to each other, but they **fill queues** and treat random Wi-Fi loss as congestion. BBR keeps queues short and handles lossy links better, but when it shares a bottleneck with CUBIC it can take more than its share, so adopting it is a debate. Linux makes the choice **per connection**, and Windows and macOS pick for you.
+
+## Bufferbloat
+
+Routers have buffers to absorb bursts. If a buffer is **too big**, a loss-based sender keeps filling it before seeing any loss, and every packet waits behind a queue of other packets: latency climbs from 10 ms to **seconds** while throughput looks fine. You see it as lag in a call **while someone uploads**. Fixes: smart queue management (**CoDel**, **fq_codel**, **CAKE**), available in Linux, OpenWrt and many routers, and in BBR.
+
+## ECN: telling without dropping
+
+**ECN** (explicit congestion notification) lets a router **mark** packets instead of dropping them, so the sender slows down **before** any data is lost. It needs both ends and the routers on the path to support it.
+
+## Going deeper: what about UDP?
+
+UDP has **no** congestion control, so a careless UDP application can flood a link and starve TCP flows. Responsible UDP software (video calls, QUIC, DNS) builds its own: slowing down when it sees loss or delay. An application that ignores this is a bad citizen, and sometimes used as a weapon.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Confusing flow control with congestion control.** Receiver against network.
+- **Judging a link by one speed test** on a quiet line. Latency under load is what users feel.
+- **Using huge router buffers** "to avoid loss".
+- **Opening many parallel connections** to get more than a fair share: it works, but is impolite.
+
+</Note>
+
+<Note kind="life" title="Congestion around you">
+
+- Traffic merging on a motorway: everyone eases off when the road ahead is slow, and the jam dissolves.
+- A shared water supply: if every house opens every tap fully, nobody gets any.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does flow control protect?", o: ["The network", "The receiver", "The router", "The DNS"], a: 1, why: "The receive window." },
+  { q: "What happens to the window on a loss?", o: ["It doubles", "It is roughly halved", "It resets to 1000", "Nothing"], a: 1, why: "Multiplicative decrease." },
+  { q: "Why do two TCP flows share a link fairly?", o: ["A referee", "AIMD makes the larger flow shrink more in absolute terms", "Magic", "They use different ports"], a: 1, why: "Halving narrows the gap." },
+  { q: "What is bufferbloat?", o: ["Too little memory", "Oversized buffers causing very high latency under load", "A virus", "A missing cable"], a: 1, why: "Queues that are too long." }]} />
+
+<Exercise title="slow start">
+
+With cwnd starting at 1 and doubling each round trip, print the window after 8 round trips.
+<Fragment slot="solution">
+
+```text
+cwnd = 1
+for rtt in range(0, 8):
+  cwnd = cwnd * 2
+print(cwnd)
+```
+
+It doubles eight times: 1 to 2, 4, 8, 16, 32, 64, 128, 256. Exponential growth is why slow start is not slow for long.
+
+</Fragment>
+</Exercise>

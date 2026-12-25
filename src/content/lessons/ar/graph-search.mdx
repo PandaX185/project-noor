@@ -1,0 +1,222 @@
+---
+summary: "إنت عارف تمشي على شجرة: مستوى مستوى، أو تغور على الآخر وترجع. لكن الـ graph فيها لفّات وجزر، والمشية الساذجة هتفضل تلف في مكانها للأبد. ضيف دفتر صغير واحد، ليستة الأماكن اللي اتزارت، والمشيتين يرجعوا يشتغلوا. وهما أشهر أداتين في عالم الـ graphs: الـ BFS والـ DFS."
+mission: "صندوق الكهرباء اللي عند A بيغذّي الممر القبلي كله، وعايز أجرّب كل كاونتر ممكن يوصله قبل ما المحل يفتح. السلك فيه لفّات، فمش ممكن أمشي ورا الكابلات وأتمنى أرجع. وريني طريقتين أمشي بيهم بأمان، وإزاي ألاقي الطريق اللي فيه أقل عدد وصلات لـ E؟"
+minutes: 40
+needs: ["graphs", "stacks", "queues"]
+takeaways:
+  - "الـ BFS بتستعمل queue: بتزور البداية، وبعدين كل حاجة على بُعد وصلة، وبعدين وصلة الاتنين، وهكذا في حلقات."
+  - "الـ DFS بتستعمل stack: بتغور على الآخر في مسار واحد، وبعدين ترجع وتجرّب الفرع اللي بعده."
+  - "الاتنين محتاجين visited set، وإلا أي لفّة هتلفّهم للأبد. وعلّم الـ node وهي داخلة الـ queue أو الـ stack، مش وهي خارجة."
+  - "الاتنين بيشتغلوا في وقت O(V + E) وذاكرة O(V). وفي graph من غير أوزان، أول مرة الـ BFS توصل لـ node بتكون عن طريق مسار فيه أقل عدد وصلات."
+refs:
+  - { title: "Breadth-first search (Wikipedia)", url: "https://en.wikipedia.org/wiki/Breadth-first_search", note: "صور الحلقات وتاريخ الفكرة." }
+  - { title: "Depth-first search (Wikipedia)", url: "https://en.wikipedia.org/wiki/Depth-first_search", note: "الترتيب التاني، ومعاه حكاية المتاهة." }
+  - { title: "VisuAlgo: graph traversal", url: "https://visualgo.net/en/dfsbfs", note: "دوس play وشوف الـ BFS والـ DFS بيتسابقوا على نفس الـ graph." }
+---
+
+## المشكلة: تمشي في مكان فيه لفّات
+
+في الشجرة مكنتش محتاج تفكر إنت كنت فين قبل كده. ابدأ من الجذر، امشي، وعمرك ما هتقابل نفس الـ node بالصدفة. أما الـ graph فمش طيبة كده. A–B–D–A لفّة، وأي مشية مش فاكرة حاجة هتفضل تلف فيها للأبد.
+
+الحل حاجة واحدة زيادة في جيبك: **visited set**، يعني الـ nodes اللي قابلتها خلاص. ومعاها، كل كابل بيتفحص مرة واحدة على الأكثر من كل طرف، والمشيتين بتوع الشجر اللي اتعلمتهم يشتغلوا على أي graph.
+
+- غيّر "الابن اللي بعده" في الشجرة بـ "الجار اللي بعده" وهتطلعلك البحثين اللي تحت.
+- **الـ BFS** (breadth-first search) بتستعمل **queue**: الأول البداية، وبعدين الحلقة اللي على بُعد كابل، وبعدين الحلقة اللي على بُعد كابلين.
+- **الـ DFS** (depth-first search) بتستعمل **stack**: تغور في مسار واحد، وبعدين ترجع وتجرّب الفرع اللي بعده.
+
+<Sim name="graphviz" opts={{"nodes": ["A", "B", "C", "D", "E"], "pos": [[70, 70], [238, 44], [404, 78], [152, 214], [330, 214]], "edges": [["A", "B"], ["B", "C"], ["A", "D"], ["B", "D"], ["C", "E"], ["D", "E"]], "algos": ["bfs", "dfs"], "start": "A"}} caption="الـ BFS بتبدأ من A وبتزور في حلقات. والـ DFS من A بتغور في فرع واحد الأول. شغّل الاتنين وشوف الترتيب اللي المحطات بتولّع بيه. والليستة اللي تحت الخريطة دايمًا بتوريك الترتيب لحد دلوقتي." />
+
+## الـ BFS: استكشف في حلقات
+
+الـ BFS بتخلّي ليستة من المحطات مستنية دورها. المحطة الجديدة بتروح لآخر الليستة، واللي دورها بتيجي من أولها: ده اسمه **queue**. وعشان تقدّم أول الليستة من غير ما تمسح منها، خلّي معاك رقم `front` بيمشي عليها.
+
+1. حط البداية في الـ queue وفي `seen`.
+2. خد المحطة اللي عند `front`، سجّلها، وحرّك `front` خطوة لقدام.
+3. لكل جار لسه متشافش: علّمه إنه اتشاف وضيفه لآخر الـ queue.
+4. كرّر لحد ما الـ queue تفضى.
+
+```text
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"], "D": ["B", "C", "E"], "E": ["D"]}
+function bfs(graph, start):
+  queue = [start]
+  front = 0
+  seen = {}
+  seen[start] = true
+  order = []
+  while front < length(queue):
+    node = queue[front]
+    front = front + 1
+    order.add(node)
+    for next in graph[node]:
+      if not (next in seen):
+        seen[next] = true
+        queue.add(next)
+  return order
+print(bfs(graph, "D"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "BFS من D", "src": "graph = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"D\"], \"C\": [\"A\", \"D\"], \"D\": [\"B\", \"C\", \"E\"], \"E\": [\"D\"]}\nfunction bfs(graph, start):\n  queue = [start]\n  front = 0\n  seen = {}\n  seen[start] = true\n  order = []\n  while front < length(queue):\n    node = queue[front]\n    front = front + 1\n    order.add(node)\n    for next in graph[node]:\n      if not (next in seen):\n        seen[next] = true\n        queue.add(next)\n  return order\nprint(bfs(graph, \"D\"))"}]}} caption="D الأول، وبعدين حلقتها كلها B وC وE، وبعد كده بس A اللي على بُعد كابلين. وبُص إن كل محطة بتتعلم إنها اتشافت وقت ما تتضاف، فعلشان كده مستحيل تدخل الـ queue مرتين." />
+
+## الطريق بأقل عدد وصلات
+
+عشان الـ BFS بتزور في حلقات، أول مرة توصل لمحطة بتكون عن طريق الطريق اللي فيه أقل عدد كابلات. وعشان تفتكر الطريق ده، كل محطة بتحتفظ بـ **parent**: المحطة اللي وصلت منها. ولما توصل للهدف، امشي ورا الـ parents بالعكس لحد البداية.
+
+```text
+function bfs_path(graph, start, goal):
+  queue = [start]
+  front = 0
+  parent = {}
+  parent[start] = ""
+  while front < length(queue):
+    node = queue[front]
+    front = front + 1
+    for next in graph[node]:
+      if not (next in parent):
+        parent[next] = node
+        queue.add(next)
+  if not (goal in parent):
+    return "no path"
+  route = goal
+  node = parent[goal]
+  while node != "":
+    route = node + "-" + route
+    node = parent[node]
+  return route
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"], "D": ["B", "C", "E"], "E": ["D"]}
+print(bfs_path(graph, "A", "E"))
+print(bfs_path(graph, "D", "A"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "طريقين", "src": "function bfs_path(graph, start, goal):\n  queue = [start]\n  front = 0\n  parent = {}\n  parent[start] = \"\"\n  while front < length(queue):\n    node = queue[front]\n    front = front + 1\n    for next in graph[node]:\n      if not (next in parent):\n        parent[next] = node\n        queue.add(next)\n  if not (goal in parent):\n    return \"no path\"\n  route = goal\n  node = parent[goal]\n  while node != \"\":\n    route = node + \"-\" + route\n    node = parent[node]\n  return route\ngraph = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"D\"], \"C\": [\"A\", \"D\"], \"D\": [\"B\", \"C\", \"E\"], \"E\": [\"D\"]}\nprint(bfs_path(graph, \"A\", \"E\"))\nprint(bfs_path(graph, \"D\", \"A\"))"}]}} caption="من A لـ E الطريق هو A-B-D-E: أربع محطات، تلات وصلات. ورغم إن C جنب A، إلا إن D أقرب لـ B، فعلشان كده الطريق اللي عن طريق B بيتلاقى الأول. ومن D لـ A الإجابة D-B-A. ولو الهدف في جزيرة تانية، الإجابة “مفيش طريق”." />
+
+غيّر الـ queue لـ stack وهتجيب *طريق*، مش بالضرورة أقصر طريق. أما أقصر طريق على الإطلاق، مع أوزان على الكابلات، فهو محتاج خوارزمية Dijkstra؛ وهتقابلها بعدين في المخزن.
+
+## الـ DFS: اغور الأول
+
+الـ DFS بتبدّل الـ queue بـ stack. بتاخد أحدث محطة، بترمي الأقدم، وبتحط الجيران اللي لسه متشافوش على طول. وبتفضل نازلة في فرع واحد لحد ما تخبط في حيطة، وبعدين ترجع للفرع اللي بعده.
+
+```text
+function dfs(graph, start):
+  stack = [start]
+  seen = {}
+  order = []
+  while length(stack) > 0:
+    node = stack.pop()
+    if node in seen:
+      continue
+    seen[node] = true
+    order.add(node)
+    for next in graph[node]:
+      if not (next in seen):
+        stack.add(next)
+  return order
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"], "D": ["B", "C", "E"], "E": ["D"]}
+print(dfs(graph, "A"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "DFS من A", "src": "function dfs(graph, start):\n  stack = [start]\n  seen = {}\n  order = []\n  while length(stack) > 0:\n    node = stack.pop()\n    if node in seen:\n      continue\n    seen[node] = true\n    order.add(node)\n    for next in graph[node]:\n      if not (next in seen):\n        stack.add(next)\n  return order\ngraph = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"D\"], \"C\": [\"A\", \"D\"], \"D\": [\"B\", \"C\", \"E\"], \"E\": [\"D\"]}\nprint(dfs(graph, \"A\"))"}]}} caption="من A بتحط B وبعدين C، فـ C بتبقى اللي فوق وبتتاخد الأول: A وC وD وE، وبعد كده بس B. وB أصلًا كانت في الـ stack من الأول؛ والتشييك على `seen` في أول اللوب بيمنعها من إنها تتزار مرتين." />
+
+المشيتين شكلهم مختلف، بس شغلهم نفس الحجم: كل محطة بتدخل الليستة مرة واحدة، وكل كابل بيتفحص من الطرفين.
+
+## التكلفة
+
+| المهمة | الوقت | الذاكرة | ليه |
+| --- | --- | --- | --- |
+| BFS على الـ graph كله | O(V + E) | O(V) | لفة على المحطات وليستاتها، زائد الـ seen set |
+| DFS على الـ graph كله | O(V + E) | O(V) | نفس الشغل، بس stack بدل الـ queue |
+| أقصر طريق بعدد الوصلات (BFS) | O(V + E) | O(V) | BFS زائد parent لكل محطة |
+| هل فيه طريق من A لـ B؟ | لغاية O(V + E) | O(V) | البحث بيوقف أول ما يوصل لـ B |
+
+V عدد المحطات وE عدد الكابلات. وملحوظة عن الذاكرة: الـ queue أو الـ stack ممكن تشيل V محطة، والـ seen set كمان ممكن يشيل الـ V كلهم، فالبحثين بياخدوا O(V) مساحة زيادة.
+
+## ندخل أعمق: جزر واستعمالات تانية
+
+### الجزر
+
+لو الـ graph مش متوصل، بحث واحد من A بيلاقي جزيرة A بس. وعشان تعدّ الجزر، لف على كل المحطات واحدة واحدة؛ وأول ما تقابل محطة لسه متشافتش، دي جزيرة جديدة. و DFS واحدة من هناك بتعلّم الجزيرة كلها.
+
+```text
+function count_groups(graph):
+  seen = {}
+  groups = 0
+  for start in graph:
+    if start in seen:
+      continue
+    groups = groups + 1
+    stack = [start]
+    while length(stack) > 0:
+      node = stack.pop()
+      if node in seen:
+        continue
+      seen[node] = true
+      for next in graph[node]:
+        if not (next in seen):
+          stack.add(next)
+  return groups
+graph = {"A": ["B"], "B": ["A"], "C": ["D"], "D": ["C"], "E": []}
+print(count_groups(graph))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تلات جزر", "src": "function count_groups(graph):\n  seen = {}\n  groups = 0\n  for start in graph:\n    if start in seen:\n      continue\n    groups = groups + 1\n    stack = [start]\n    while length(stack) > 0:\n      node = stack.pop()\n      if node in seen:\n        continue\n      seen[node] = true\n      for next in graph[node]:\n        if not (next in seen):\n          stack.add(next)\n  return groups\ngraph = {\"A\": [\"B\"], \"B\": [\"A\"], \"C\": [\"D\"], \"D\": [\"C\"], \"E\": []}\nprint(count_groups(graph))"}]}} caption="A وB جزيرة واحدة، وC وD جزيرة تانية، وE محطة لوحدها مفيهاش كابلات. الإجابة 3. وكل كابل لسه بيتزار مرة واحدة بس، فالمجموع O(V + E)." />
+
+### تستعمل أنهي واحدة؟
+
+- **الـ BFS** لما تكون عايز أقل عدد وصلات، أو لما القريب يبقى أهم: فيروس بينتشر للناس الأقرب، أو توصيل لأقرب المحلات.
+- **الـ DFS** لما تكون عايز تمشي في مسارات وترجع: تلاقي لفّات، أو ترتّب مهام، أو تحل متاهة، أو تزور كل فروع graph شبه شجرة.
+- **الـ DFS في الحياة الحقيقية recursive.** الـ call stack هو الـ stack، فتقدر تكتبها "علّم الـ node دي، وبعدين زور كل جار لسه متشافش". بس لو عملتها على خط طويل جدًا من المحطات، الـ stack ممكن يعمل overflow؛ أما اللوب بليستة واضحة فمش بيعمل كده.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **مفيش visited set.** أي لفّة هتخلّي المشية تلف للأبد، أو لحد ما الذاكرة تموت.
+- **تعلّم الـ node وقت ما تطلعها، بس تضيفها للـ queue أو الـ stack كل مرة.** كده بتتحط كذا مرة. علّمها إنها اتشافت أول ما تحطها.
+- **تفتكر إن الـ DFS بيلاقي أقصر طريق بعدد الوصلات.** هو بيلاقي طريق، وممكن يكون أطول بكتير.
+- **تنسى node مفيهاش جيران أو جزيرة منفصلة.** بحث واحد بيقولك بس عن الجزيرة الوحيدة اللي قدر يوصلها.
+- **تستعمل BFS لما الكابلات ليها أوزان مختلفة.** أقل عدد وصلات مش أرخص لما كابل بتكلفته 2 والتاني 10. ده شغل Dijkstra.
+
+</Note>
+
+<Note kind="life" title="البحث حواليك">
+
+- معرفة أقل عدد محطات بين محطتين في مترو هي BFS على graph المحطات.
+- اقتراح "أصحاب الأصحاب" في تطبيق تواصل هو BFS بمستويين.
+- التأكد إن خط البناء مفيهوش اعتماد دائري هو DFS، أو الترتيب الطوبولوجي المبني عليه.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه اللي يخلّي الـ queue مختلفة عن الـ stack في البحثين دول؟", o: ["الـ queue بتشيل أرقام بس", "الـ queue بتاخد أقدم حاجة؛ والـ stack بياخد أحدث حاجة", "الـ queue عمرها ما تفضى", "الـ stack بيشيل حاجة واحدة بس"], a: 1, why: "الـ queue أول داخل أول خارج: أقدم محطة هي اللي تتزار بعدها، وده اللي بيدّي ترتيب الحلقات في الـ BFS. والـ stack آخر داخل أول خارج: أحدث وحدة هي اللي تتزار بعده، وده الـ DFS." },
+  { q: "في BFS على graph من غير أوزان، ليه أول طريق بتلاقيه لمحطة هو اللي فيه أقل وصلات؟", o: ["عشان الـ BFS بترتّب المحطات", "عشان الـ BFS بتزور كل المحطات اللي على بُعد خطوة قبل أي محطة على بُعد خطوتين", "عشان بتستعمل stack", "مش دايمًا أقصر طريق"], a: 1, why: "الـ BFS بتشتغل في حلقات: بُعد 1، وبعدين 2، وبعدين 3. فأول مرة توصل لمحطة، مستحيل يكون فيه طريق أقصر." },
+  { q: "الـ graph A–B وB–C وC–A بتتبحث بـ DFS من A، وبنعلّم الـ nodes وقت ما تطلع. لو نسيت الـ seen set، بيحصل إيه؟", o: ["مفيش حاجة، بتخلص في 3 خطوات", "بتوقف عند C", "عمرها ما بتوقف", "بتزور A بس"], a: 2, why: "كل محطة بتوصّل لمحطات اتزارت خلاص، فمن غير الـ seen set الـ stack بيفضل ياخد محطات للأبد." },
+  { q: "امتى تعلّم المحطة إنها اتشافت في الـ BFS؟", o: ["وقت ما تضيفها للـ queue", "وقت ما تطلعها من الـ queue", "بعد ما تزور كل جيرانها", "في آخر البحث"], a: 0, why: "لو استنيت لحد ما تطلع، محطة ليها كذا جار ممكن تتضاف كذا مرة. علّمها وهي داخلة." },
+  { q: "graph فيها V محطة وE كابل، وعايز تمشي عليها كلها من محطة واحدة. بياخد وقت قد إيه؟", o: ["O(V)", "O(E)", "O(V + E)", "O(V × E)"], a: 2, why: "كل محطة بتدخل الليستة مرة وكل كابل بيتفحص من الطرفين. يعني لفة على المحطات زائد لفة على الكابلات." }]} />
+
+<Exercise title="جزيرتين">
+
+في `{"A": ["B"], "B": ["A", "C"], "C": ["B"], "D": ["E"], "E": ["D"]}`، اكتب دالة `reachable(graph, start)` بالـ BFS بترجّع كل محطة ممكن توصلها من `start`. واطبع `reachable(graph, "A")` و`reachable(graph, "D")`.
+<Fragment slot="solution">
+
+```text
+graph = {"A": ["B"], "B": ["A", "C"], "C": ["B"], "D": ["E"], "E": ["D"]}
+function reachable(graph, start):
+  queue = [start]
+  front = 0
+  seen = {}
+  seen[start] = true
+  order = []
+  while front < length(queue):
+    node = queue[front]
+    front = front + 1
+    order.add(node)
+    for next in graph[node]:
+      if not (next in seen):
+        seen[next] = true
+        queue.add(next)
+  return order
+print(reachable(graph, "A"))
+print(reachable(graph, "D"))
+```
+النداء الأول بيرجّع `[A, B, C]` والتاني `[D, E]`. كل بحث بيشوف جزيرته بس، وعمره ما بيلمس التانية. ولو نديت كمان `reachable(graph, "C")`، هتطلعلك نفس التلات محطات بتوع A، بترتيب مختلف.
+
+</Fragment>
+</Exercise>

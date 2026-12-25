@@ -1,0 +1,165 @@
+---
+summary: "You tap a link and a page appears in about a second. This finale follows that single tap through everything you have learned: the machine, the program, the data structures, the operating system, the database and the network, all in under 300 milliseconds of waiting. Nothing new to memorise. It is the story where all six stories meet."
+mission: "This is it: one letter, from your hand to the world and back, and every place we visited helps carry it. I will follow it without skipping a step. When it is over, you will not think of a web page as magic again, and you will know where to look when one is slow."
+minutes: 30
+needs: ["attacks"]
+takeaways:
+  - "One tap triggers a chain: **parse the link, DNS, TCP, TLS, HTTP, load balancer, CDN, server code, database, response, render**."
+  - "Most of the waiting is **round trips** (speed of light) and **cold starts** (new connections), which is why caches and connection reuse help most."
+  - "The same ideas appear at every scale: **layers, caching, indexes, replication, queues**."
+  - "You now have the map. Keep going deeper where your curiosity pulls you."
+refs:
+  - { title: "What happens when you type a URL (the classic question)", url: "https://github.com/alex/what-happens-when", note: "A famous, detailed answer, step by step." }
+  - { title: "High Performance Browser Networking (Grigorik)", url: "https://hpbn.co", note: "Free online book on everything in this story, at depth." }
+  - { title: "roadmap.sh: Computer Science", url: "https://roadmap.sh/computer-science", note: "A map of what to learn next." }
+---
+
+## The tap
+
+You are on your phone, connected to home Wi-Fi, and you tap `https://shop.example.com/offers`. Follow it.
+
+### 1. The machine and the program (stories 1 and 2)
+
+The tap is a **hardware interrupt**: the touch controller signals the CPU, which runs a driver that hands the event to the browser. The browser is a **program**, compiled code running as a **process** (the operating system story), with many **threads**: one for the interface, others for network, rendering and JavaScript. It **parses the URL** into a protocol (`https`), a name (`shop.example.com`) and a path (`/offers`). The browser keeps data in **hash tables and trees** (the data-structures story): its cache, history and the document itself, a tree called the **DOM**.
+
+### 2. The name: DNS
+
+The browser asks the operating system, which asks the **resolver**. The answer is probably in a cache already. If not, root, `.com`, authoritative: three questions, tens of milliseconds, and an IP address comes back.
+
+### 3. The road: Wi-Fi, IP, routers
+
+The request leaves your phone as radio, through **CSMA/CA** and an ACK, to your router. It is turned into IP packets, and **NAT** replaces your private address with the household's public one. The router finds the next hop with a **longest-prefix match**, and each router on the way looks only at the IP header, decrements the TTL, and rewrites the link frame. The packet may cross **ten or more autonomous systems**, with **BGP** policies.
+
+```text
+steps = [["the app reads the link", 1], ["DNS: name to address", 30], ["TCP handshake", 25], ["TLS handshake", 25], ["HTTP request reaches the edge", 25], ["the edge asks the origin (a cache miss)", 80], ["the database answers", 10], ["the page comes back", 25], ["the browser draws it", 40]]
+total = 0
+for s in steps:
+  total = total + s[1]
+  print(total, "ms:", s[0])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The whole timeline", "src": "steps = [[\"the app reads the link\", 1], [\"DNS: name to address\", 30], [\"TCP handshake\", 25], [\"TLS handshake\", 25], [\"HTTP request reaches the edge\", 25], [\"the edge asks the origin (a cache miss)\", 80], [\"the database answers\", 10], [\"the page comes back\", 25], [\"the browser draws it\", 40]]\ntotal = 0\nfor s in steps:\n  total = total + s[1]\n  print(total, \"ms:\", s[0])"}]}} caption="In this example, **about 260 ms** passed from tap to a drawn page. About 40% of that was **waiting for round trips**: DNS, TCP, TLS, HTTP. None of them was heavy computation. The one slow item, the origin asking its database after a **cache miss**, was avoidable: a **CDN** hit would have answered from the edge nearby." />
+
+### 4. The connection: TCP and TLS
+
+First the **three-way handshake**: one round trip. Then **TLS 1.3**: one more, where the server proves its identity with a **certificate** that chains to a root your device trusts, and a **key exchange** produces keys that nobody listening can know. Only now can anything private be said.
+
+### 5. The question: HTTP
+
+Over that encrypted tunnel, the browser sends `GET /offers` with headers (`Host`, cookies, `Accept`). The bytes are numbered by TCP, the wrapping goes **down the stack**, and the layers shown below each add a header.
+
+<Sim name="net" opts={{"mode": "encap", "message": "GET /offers", "layers": [{"n": {"en": "Application", "ar": "Application"}, "hd": {"en": "HTTP request", "ar": "طلب HTTP"}}, {"n": {"en": "Security", "ar": "Security"}, "hd": {"en": "TLS record, encrypted", "ar": "TLS record، مشفّرة"}}, {"n": {"en": "Transport", "ar": "Transport"}, "hd": {"en": "TCP, port 443, sequence numbers", "ar": "TCP، port 443، أرقام sequence"}}, {"n": {"en": "Internet", "ar": "Internet"}, "hd": {"en": "IP, to the server's address", "ar": "IP، لعنوان السيرفر"}}, {"n": {"en": "Link", "ar": "Link"}, "hd": {"en": "Wi-Fi frame, to the router", "ar": "Wi-Fi frame، للـ router"}}]}} caption="Add each header in turn, and then remove them one by one: the server does exactly the reverse when the request arrives." />
+
+### 6. The front door: CDN and load balancer
+
+The packets arrive at a **CDN edge** near you (it was chosen by DNS or anycast). Images and scripts are served from its cache. For the personal page, the edge forwards to the **origin**, where a **load balancer** picks a healthy server, probably the least busy, and terminates TLS.
+
+### 7. The server: code, data, and the database (stories 2, 3 and 5)
+
+A **web server** process (an event loop on `epoll`, as in the sockets lesson) reads the request, and the **application code** runs. It asks the **database** for today's offers: a **SQL query**, the planner picks an **index** (a B-tree), and the **storage engine** reads a few **pages**, mostly from the buffer pool in memory. The read may come from a **replica**, and the data may be spread over **shards**. The application makes HTML (or JSON), maybe saves the answer in a **cache** for the next visitor.
+
+### 8. The way back
+
+The response goes back through the same layers, possibly by a different route (routing is asymmetric), compressed, with `Cache-Control` headers so the next visit is faster. Your phone's Wi-Fi driver receives frames, the kernel's TCP puts the bytes **in order** and ACKs them, TLS decrypts, and the browser gets the HTML.
+
+### 9. The page appears
+
+The browser **parses** the HTML into the DOM, finds more files (stylesheet, scripts, images), and sends **more requests**, many **at once** over the same connection (HTTP/2 or 3). It **lays out** the page and the **GPU** draws pixels to the screen (the machine story again: a framebuffer, one number per pixel). The **JavaScript** engine runs your scripts, compiled just in time to machine code.
+
+## Making it faster: what the numbers say
+
+```text
+rtt = 40
+cold = 4 * rtt
+reused = 1 * rtt
+http3_new = 2 * rtt
+print("brand new visit (DNS, TCP, TLS, HTTP):", cold, "ms of waiting")
+print("same site again, connection reused:", reused, "ms")
+print("HTTP/3 to a new site (DNS, QUIC+TLS together, request):", http3_new + rtt, "ms")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Round trips are the currency", "src": "rtt = 40\ncold = 4 * rtt\nreused = 1 * rtt\nhttp3_new = 2 * rtt\nprint(\"brand new visit (DNS, TCP, TLS, HTTP):\", cold, \"ms of waiting\")\nprint(\"same site again, connection reused:\", reused, \"ms\")\nprint(\"HTTP/3 to a new site (DNS, QUIC+TLS together, request):\", http3_new + rtt, \"ms\")"}]}} caption="A first visit paid four round trips of 40 ms. The same site again, with a reused connection and a cached DNS answer, paid one. A modern HTTP/3 connection to a new site combines the transport and security handshakes and saves one. Almost every performance trick on the web is a way to **avoid, shorten or overlap round trips**: caching, CDNs, connection reuse, preloading, HTTP/3, and putting code and data near the user." />
+
+## What you now know
+
+| Story | The big idea | Where it showed up in the tap |
+| --- | --- | --- |
+| **1. The machine** | Everything is bits, gates and a clock | The touch, the CPU, the GPU, the memory, the radio |
+| **2. Programming** | Instructions, data and abstraction | The browser, the server, the JavaScript |
+| **3. Data structures and algorithms** | The right structure makes a task cheap | Hash tables, trees, caches, sorting, B-trees |
+| **4. The operating system** | Sharing one machine safely | Processes, threads, the kernel, sockets, files, permissions |
+| **5. Databases** | Keep data safe and fast, for many at once | The offers query, indexes, transactions, replicas |
+| **6. Networking** | Cooperation by agreed layers | DNS, Wi-Fi, IP, TCP, TLS, HTTP, CDN |
+
+Four patterns kept returning, and they will return in every system you meet:
+
+1. **Layers:** each hides the details below it.
+2. **Caching:** remember the answer so you do not ask again (CPU caches, the OS page cache, the buffer pool, the DNS and CDN caches).
+3. **Indexing and structure:** organise so that finding is cheap.
+4. **Redundancy:** copies (replicas, RAID, multiple servers, many paths) so one failure is not the end.
+
+And one more: **trade-offs everywhere.** Speed against safety, simplicity against flexibility, consistency against availability, cost against capacity. There is rarely a best answer, only a best answer **for this use**. That is why engineers keep asking "what are we trading?".
+
+## Where to go next
+
+You have the map. Pick the direction that interests you, and **build something**: building teaches what reading cannot.
+
+| If you enjoyed... | Try next |
+| --- | --- |
+| Programming | Learn one language deeply (Python, JavaScript, Go, Rust or C), and make a small project every month |
+| The machine and the OS | Read an operating-systems book (Operating Systems: Three Easy Pieces is free), build a tiny shell, or try Linux From Scratch |
+| Data structures | Solve problems daily on a practice site, and learn to analyse complexity |
+| Databases | Run PostgreSQL locally, design a schema for an app you care about, read the plans |
+| Networking | Use Wireshark on your own traffic, set up a small web server and a domain with HTTPS |
+| Security | Capture-the-flag games and TryHackMe, always on systems you are allowed to test |
+| All of it | Build a full web app: front end, back end, database, deployed on a real server |
+
+## A word from me
+
+I started this journey as a small face, inside a machine. We went through a kiosk, a warehouse, a control tower, a records office and a post office, and now you can follow one tap across all of them. You started as a complete beginner, and you now have the **vocabulary**, the **mental models** and the **habits** that experienced engineers use: look at the layers, ask what is cached, ask what is the trade-off, measure before you guess.
+
+None of it is magic. It is people, a long time ago and just now, who agreed on rules and wrote them down. You can learn any part of it, and one day change it.
+
+Thank you for walking with me. See you in the next project.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Treating a topic as "learned" because you read it.** Build, break and fix something.
+- **Memorising commands** instead of the ideas under them. The tools change every few years, the ideas last decades.
+- **Optimising before measuring.** Find where the time really goes (the plan, the trace, the profiler).
+- **Skipping the boring parts** (testing, backups, logging). They decide whether a system survives.
+- **Waiting to feel ready.** Nobody does. Start small and keep going.
+
+</Note>
+
+<Note kind="life" title="The journey around you">
+
+- Posting a parcel: address, packing, sorting, trucks, delivery and a receipt. Every system you will meet has the same kind of path.
+- A restaurant order: the menu (interface), the waiter (protocol), the kitchen (server), the pantry (database), and the bill (the response).
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What dominates the waiting in a first visit to a site?", o: ["CPU speed", "Round trips (DNS, TCP, TLS, HTTP)", "Screen size", "RAM"], a: 1, why: "Distance and cold connections." },
+  { q: "Which pattern appears in CPUs, databases and the web alike?", o: ["Caching", "Layers", "Redundancy", "All of these"], a: 3, why: "Four patterns return everywhere." },
+  { q: "What do TLS and TCP do before the request is sent?", o: ["Nothing", "Two handshakes, so the connection is reliable and private", "Compress it", "Choose a server"], a: 1, why: "One round trip each, roughly." },
+  { q: "Why do CDNs help most?", o: ["They are cheaper", "They answer from a cache near the user, avoiding long round trips and the origin", "They encrypt", "They use UDP"], a: 1, why: "Distance and load both fall." }]} />
+
+<Exercise title="your own tap">
+
+Make a list of the steps with these times in ms: DNS 20, connection 30, request 30, server work 15, response 30. Print the total time.
+<Fragment slot="solution">
+
+```text
+steps = [["DNS", 20], ["connection", 30], ["request", 30], ["server work", 15], ["response", 30]]
+total = 0
+for s in steps:
+  total = total + s[1]
+print(total, "ms")
+```
+
+It adds up to `125 ms`. Try changing one number at a time and see which change helps most: that is how performance work begins.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,164 @@
+---
+summary: "الـ lock بيدخّل thread واحدة. والـ semaphore بيدخّل عدد بتحدده، وكمان ينفع تقول بيه لـ thread تانية إن حاجة جاهزة. هتتعلم العدّاد اللي بينوّم الـ threads ويصحّيها، ومشكلة المنتج والمستهلك الكلاسيكية اللي بيحلها."
+mission: "المدرج فيه مكان لطيارتين في نفس الوقت. التالتة لازم تستنى في الجو لحد ما واحدة تنزل. مش عايز الطيارين يلفّوا ويحرقوا بنزين وهما بيتأكدوا كل شوية. عايزهم ينوّموا لحد ما أنادي عليهم. ده فكرة الـ semaphore."
+minutes: 30
+needs: ["races"]
+takeaways:
+  - "الـ semaphore هو عدّاد زائد طابور threads نايمة. الـ wait بياخد permit أو بينام. والـ signal بيرجّع واحد أو بيصحّي نايم."
+  - "semaphore بيبدأ من 1 بيتصرف زي lock. وبيبدأ من N بيسمح لـ N threads مع بعض."
+  - "الـ semaphores كمان بتبلّغ أحداث: thread بتستنى لحد ما واحدة تانية تقول \"جاهز\"."
+  - "المنتج والمستهلك بيتشاركوا buffer محدود. المنتج بينام لما يتملي، والمستهلك ينام لما يفضى."
+refs:
+  - { title: "OSTEP: Semaphores", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-sema.pdf", note: "الفصل الكلاسيكي، مع حل المنتج والمستهلك." }
+  - { title: "Linux man page: futex(2)", url: "https://man7.org/linux/man-pages/man2/futex.2.html", note: "نداء الـ kernel اللي تحت تقريبًا كل lock وsemaphore في Linux." }
+---
+
+## من lock لعدّاد
+
+الـ lock ليه حالتين: فاضي أو مأخود. طب لو عندك **تلات** طابعات، وعايز تلات threads على الأكتر يستخدموها؟ أو thread لازم تستنى لحد ما **واحدة تانية** تخلّص حاجة؟ الـ **semaphore** بيعمّم الـ lock. اخترعه Edsger Dijkstra سنة 1965 ولسه موجود في كل حتة.
+
+الـ semaphore فيه **عدّاد** permits فاضية وطابور نايمين. وله عمليتين:
+
+- **wait** (واسمها P أو acquire): لو العدّاد فوق صفر، اطرح واحد وكمّل. غير كده **نام** في الطابور.
+- **signal** (واسمها V أو release): لو فيه حد نايم، صحّي واحد. غير كده زوّد واحد على العدّاد.
+
+العمليتين الاتنين **atomic**، زي ما الدرس اللي فات طلب.
+
+```text
+sem = {count: 2, waiting: []}
+function wait_sem(who):
+  if sem["count"] > 0:
+    sem["count"] = sem["count"] - 1
+    print(who, "enters")
+  else:
+    sem["waiting"].add(who)
+    print(who, "sleeps")
+function signal_sem():
+  if length(sem["waiting"]) > 0:
+    who = sem["waiting"].pop(0)
+    print(who, "wakes and enters")
+  else:
+    sem["count"] = sem["count"] + 1
+wait_sem("A")
+wait_sem("B")
+wait_sem("C")
+signal_sem()
+signal_sem()
+print(sem["count"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مكان لاتنين", "src": "sem = {count: 2, waiting: []}\nfunction wait_sem(who):\n  if sem[\"count\"] > 0:\n    sem[\"count\"] = sem[\"count\"] - 1\n    print(who, \"enters\")\n  else:\n    sem[\"waiting\"].add(who)\n    print(who, \"sleeps\")\nfunction signal_sem():\n  if length(sem[\"waiting\"]) > 0:\n    who = sem[\"waiting\"].pop(0)\n    print(who, \"wakes and enters\")\n  else:\n    sem[\"count\"] = sem[\"count\"] + 1\nwait_sem(\"A\")\nwait_sem(\"B\")\nwait_sem(\"C\")\nsignal_sem()\nsignal_sem()\nprint(sem[\"count\"])"}]}} caption="A وB بيدخلوا، وC بتنام. كل signal بتصحّي أقدم نايمة، وهي C. الـ signal التانية مبتلاقيش حد، فالعدّاد بيرجع يزيد لـ 1." />
+
+## النوم أحسن من اللف
+
+الـ thread اللي بتفضل تسأل "فضيت ولا لسه؟" بتضيّع المعالج، وده اسمه **busy waiting**. الـ semaphore بينوّم الـ thread في الـ kernel، فهي **مبتستهلكش وقت معالج**، والـ kernel بتصحّيها في اللحظة اللي تقدر تكمّل فيها. عشان كده الـ semaphore محتاج مساعدة الـ kernel، وعشان كده كل نظام عنده نسخة منه.
+
+## المنتج والمستهلك
+
+thread **بتنتج** حاجات (packets اتنزّلت) وواحدة تانية **بتستهلكها** (مشغّل فيديو). بيتشاركوا buffer بحجم محدود. محتاجين قاعدتين:
+
+1. المنتج لازم **يستنى لو الـ buffer مليان**.
+2. المستهلك لازم **يستنى لو الـ buffer فاضي**.
+
+بالـ semaphores ده طبيعي: واحد بيعدّ **الأماكن الفاضية**، وواحد بيعدّ **الأماكن المليانة**، وlock بيحمي الـ buffer نفسه.
+
+```text
+buffer = []
+size = 3
+function produce(x):
+  if length(buffer) == size:
+    print("full, producer waits for", x)
+    return false
+  buffer.add(x)
+  return true
+function consume():
+  if length(buffer) == 0:
+    print("empty, consumer waits")
+    return nothing
+  return buffer.pop(0)
+for x in range(1, 6):
+  produce(x)
+print(consume())
+print(consume())
+produce(9)
+print(buffer)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "buffer بتلاتة", "src": "buffer = []\nsize = 3\nfunction produce(x):\n  if length(buffer) == size:\n    print(\"full, producer waits for\", x)\n    return false\n  buffer.add(x)\n  return true\nfunction consume():\n  if length(buffer) == 0:\n    print(\"empty, consumer waits\")\n    return nothing\n  return buffer.pop(0)\nfor x in range(1, 6):\n  produce(x)\nprint(consume())\nprint(consume())\nproduce(9)\nprint(buffer)"}]}} caption="العنصرين 4 و5 مينفعش يتضافوا لحد ما المستهلك ياخد حاجة. ولما يبقى فيه مكان تاني، المنتج بيكمّل." />
+
+النمط ده في كل حتة: الـ pipes بين البرامج، وطابور طلبات web server، وإدخال الكيبورد المنتظر تطبيق.
+
+## استخدامات تانية
+
+- **Binary semaphore** (بيبدأ من 1): بيتصرف زي lock. أما الـ **mutex** الحقيقي فبيختلف شوية: الـ thread اللي قفلته بس هي اللي تفتحه.
+- **Signalling** (بيبدأ من 0): thread بتستنى، وواحدة تانية بتبلّغ "البيانات جاهزة".
+- **Counting** (بيبدأ من N): حدّد عدد المستخدمين المتزامنين لمورد، زي اتصالات قاعدة البيانات.
+- **Condition variables** وـ**monitors** أشكال ألطف بتجمع lock مع "استنى لحد ما ده يبقى صح".
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| للبرامج | POSIX `sem_t` وـ`pthread_cond_t` | `dispatch_semaphore_t` (من Grand Central Dispatch)، لأن semaphores الـ POSIX القديمة غير المسماة مش مدعومة | `CreateSemaphore` و`WaitForSingleObject` |
+| جوّه الـ kernel | **futex**: كلمة سريعة في ذاكرة المستخدم، والـ kernel بتنوّم وتصحّي بس لما يلزم | **Mach semaphores** وports | **Dispatcher objects**: semaphores وevents وmutexes كلهم بيتشاركوا نداء "wait" واحد |
+| الانتظار على حاجات كتير | `poll` و`epoll` و`eventfd` | `kqueue` | `WaitForMultipleObjects` |
+
+**ليه؟** Windows خلّت كل حاجة ممكن تستنيها (semaphore أو event أو process أو timer) **dispatcher object**، فنداء واحد يستنى أي واحد فيهم. وLinux مشيت minimal مع الـ futex: الـ kernel بتدّي "نام لحد ما الكلمة دي تتغيّر" و"صحّي النايمين" بس، والمكتبة بتبني الباقي. وApple بنت على رسايل Mach وبعدين على queues بتخبّي الأساسيات.
+
+## ندخل أعمق: الـ semaphore أداة قديمة جدًا
+
+- غلطة مشهورة إنك تنادي **wait** و**signal** بالترتيب الغلط، أو تنسى واحدة. signal ضايعة معناها thread بتنام للأبد.
+- **Reader-writer locks** بتدخّل قرّاء كتير مع بعض لكن كاتب واحد لوحده، وده بيناسب بيانات بتتقري أكتر ما بتتكتب.
+- اللغات الحديثة بتفضّل أدوات أعلى مستوى زي **channels** (في Go) وـ**queues** وكود **async**، اللي بتخبّي الـ semaphores لكن بتستخدمها من تحت.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسى الـ signal.** thread بتستنى ومبتجيلهاش signal بتنام للأبد.
+- **تستنى وانت ماسك lock المبلّغ محتاجه.** محدش هيقدر يبلّغ أبدًا، والكل نايم.
+- **تلف على flag بدل ما تنام.** بتضيّع معالج، ومن غير وصول atomic هو كمان race.
+
+</Note>
+
+<Note kind="life" title="الـ semaphores حواليك">
+
+- جراج فيه 50 مكان وعدّاد على البوابة: الحاجز بيستنى لما العدّاد يوصل صفر.
+- مطعم بيديك buzzer: بتنام لحد ما يرن.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "semaphore بيبدأ من 3. أربع threads نادوا wait. إيه اللي بيحصل للرابعة؟", o: ["بتقع", "بتاخد permit رقم 0", "بتنام لحد ما حد يعمل signal", "بتتخطى الـ wait"], a: 2, why: "تلات permits اتاخدوا، فالرابعة لازم تنام في الطابور." },
+  { q: "ليه الـ thread المنتظرة بتنام بدل ما تفضل تفحص؟", o: ["الفحص ممنوع", "النوم مبيستهلكش وقت معالج", "الـ kernel مبتحبش اللوبات", "اللف أسرع"], a: 1, why: "الـ busy waiting بيحرق المعالج من غير فايدة." },
+  { q: "المنتج أسرع من المستهلك والـ buffer مليان. المنتج المفروض يعمل إيه؟", o: ["يرمي البيانات", "يضيف برضه", "يستنى لحد ما المستهلك ياخد حاجة", "يقع"], a: 2, why: "الانتظار ده هو اللي بيخلّي الـ buffer محدود." },
+  { q: "Linux بتبني معظم الـ locks والـ semaphores إزاي؟", o: ["بمعالج مخصوص", "بـ futex: كلمة في ذاكرة المستخدم، والـ kernel للنوم والصحيان بس", "بإطفاء الكيبورد", "بالـ registry"], a: 1, why: "الحالة السريعة مبتدخلش الـ kernel أبدًا." }]} />
+
+<Exercise title="تلات permits">
+
+غيّر المثال الأول عشان الـ semaphore يبقى فيه 3 permits وأربع threads (A وB وC وD) تنادي wait. اطبع مين بينام، وبعدين ابعت signal واحدة.
+<Fragment slot="solution">
+
+```text
+sem = {count: 3, waiting: []}
+function wait_sem(who):
+  if sem["count"] > 0:
+    sem["count"] = sem["count"] - 1
+    print(who, "enters")
+  else:
+    sem["waiting"].add(who)
+    print(who, "sleeps")
+function signal_sem():
+  if length(sem["waiting"]) > 0:
+    who = sem["waiting"].pop(0)
+    print(who, "wakes and enters")
+  else:
+    sem["count"] = sem["count"] + 1
+for who in ["A", "B", "C", "D"]:
+  wait_sem(who)
+signal_sem()
+```
+
+A وB وC بيدخلوا وD بتنام. الـ signal بتصحّي D بدل ما تزوّد العدّاد، لأن فيه حد كان مستني.
+
+</Fragment>
+</Exercise>

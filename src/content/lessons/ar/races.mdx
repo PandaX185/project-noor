@@ -1,0 +1,160 @@
+---
+summary: "لما thread-ين يلمسوا نفس البيانات وواحدة منهم على الأقل بتغيّرها، النتيجة ممكن تعتمد على مين اتحرك إمتى بالظبط. الـ race ده بيعمل bugs بتظهر مرة في المليون وبتختفي لما تبص عليها. هتشوف الـ lost update والـ lock اللي بيمنعه، وليه حتى الـ kernels الحقيقية لازم تاخد بالها."
+mission: "مراقبين وجدول رحلات واحد. الاتنين بصّوا عليه، والاتنين شافوا كرسي 12 فاضي، والاتنين إدّوه لحد. مفيش حد فيهم غلطان. المشكلة إن الجدول كان مشترك ومفيش حاجة بتخليهم يتناوبوا. عايز أشوف ده بيحصل إزاي بالظبط، خطوة خطوة."
+minutes: 30
+needs: ["threads"]
+takeaways:
+  - "الـ race condition هي bug النتيجة فيه بتعتمد على توقيت الـ threads."
+  - "زيادة عدّاد في الحقيقة تلات خطوات (قراية وجمع وكتابة)، وthread-ين ممكن يتداخلوا فيها ويضيّعوا تحديث."
+  - "الـ critical section هي كود مينفعش يشتغل في thread-ين مع بعض. والـ lock (mutex) بيسمح لـ thread واحدة جواه."
+  - "الـ bugs من نوع check-then-act والوصول من غير تنسيق هما الأسباب المعتادة. الـ locks بتصلحها لكن بتجيب بطء، وبعدين deadlock."
+refs:
+  - { title: "OSTEP: Concurrency: An Introduction", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-intro.pdf", note: "فصل الكتاب اللي بيوري lost update خطوة خطوة." }
+  - { title: "Linux: ThreadSanitizer", url: "https://github.com/google/sanitizers/wiki/ThreadSanitizerCppManual", note: "أداة بتلاقي الـ data races في برامجك." }
+---
+
+## سطر واحد، تلات خطوات
+
+في Python أو أي لغة، `counter = counter + 1` شكلها فعل واحد. بالنسبة للمعالج هي تلاتة:
+
+1. **اقرا** القيمة من الذاكرة لـ register.
+2. **زوّد** واحد في الـ register.
+3. **اكتب** الـ register تاني في الذاكرة.
+
+لو thread-ين شغّلوها في نفس الوقت، خطواتهم ممكن **تتداخل**. والـ kernel تقدر تبدّل الـ threads **بين أي خطوتين**، في لحظة محدش اختارها.
+
+```text
+counter = 0
+a = counter
+b = counter
+a = a + 1
+b = b + 1
+counter = a
+counter = b
+print(counter)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "التحديث الضايع", "src": "counter = 0\na = counter\nb = counter\na = a + 1\nb = b + 1\ncounter = a\ncounter = b\nprint(counter)"}]}} caption="الاتنين قروا 0. الاتنين زوّدوا واحد. الاتنين كتبوا 1. حصل زيادتين، لكن العدّاد بيقول 1. تحديث ضاع." />
+
+ده **race condition**. البرنامج مفيهوش رسالة خطأ. بيشتغل وبيدّي إجابة غلط **أحيانًا**، وإجابة صح لما التوقيت يطلع محظوظ. الـ bugs دي مشهورة إنها بتختفي لما تزوّد `print` أو تشغّل debugger، لأن التوقيت بيتغيّر.
+
+## افحص وبعدين اتصرف
+
+شكل كلاسيكي تاني هو إنك تفحص شرط وتتصرف بناءً عليه في خطوتين، وthread تانية تدخل بينهم.
+
+```text
+balance = 100
+function check(amount):
+  return balance >= amount
+ok1 = check(80)
+ok2 = check(80)
+if ok1:
+  balance = balance - 80
+if ok2:
+  balance = balance - 80
+print(balance)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "سحبتين 80", "src": "balance = 100\nfunction check(amount):\n  return balance >= amount\nok1 = check(80)\nok2 = check(80)\nif ok1:\n  balance = balance - 80\nif ok2:\n  balance = balance - 80\nprint(balance)"}]}} caption="الفحصين شافوا 100 وقالوا أيوه. الاتنين سحبوا. الرصيد −60، وقاعدة “مش أقل من صفر” اتكسرت." />
+
+الفحص والفعل كان المفروض يبقوا **خطوة واحدة مش بتتجزّأ**.
+
+## الـ critical sections والـ locks
+
+الكود اللي بيلمس بيانات مشتركة ومينفعش يتداخل هو الـ **critical section**. وعشان يتحمي، الـ threads بتستخدم **lock** (واسمه كمان **mutex**، من "mutual exclusion"):
+
+1. خد الـ lock قبل ما تدخل.
+2. لو حد تاني ماسكه، **استنى**.
+3. سيّبه وانت خارج.
+
+```text
+lock = {held: false}
+function acquire(who):
+  if lock["held"]:
+    print(who, "must wait")
+    return false
+  lock["held"] = true
+  print(who, "got the lock")
+  return true
+function release(who):
+  lock["held"] = false
+  print(who, "released")
+acquire("A")
+acquire("B")
+release("A")
+acquire("B")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "lock شغّال", "src": "lock = {held: false}\nfunction acquire(who):\n  if lock[\"held\"]:\n    print(who, \"must wait\")\n    return false\n  lock[\"held\"] = true\n  print(who, \"got the lock\")\n  return true\nfunction release(who):\n  lock[\"held\"] = false\n  print(who, \"released\")\nacquire(\"A\")\nacquire(\"B\")\nrelease(\"A\")\nacquire(\"B\")"}]}} caption="B بيطلب والـ lock مع A، فبيستنى. بعد ما A يسيبه، B بياخده. دايمًا thread واحدة بس جوّه." />
+
+الـ lock بيخلّي الجزء **atomic** من وجهة نظر الباقي. وفي الأجهزة الحقيقية بيحتاج مساعدة من المعالج: تعليمة خاصة زي **compare-and-swap** أو **test-and-set**، بتفحص وبتغيّر قيمة في خطوة واحدة مش بتتقطع. مينفعش تبني lock من جمل if عادية، لنفس السبب اللي بيعمل الـ race.
+
+## تمن الـ locks
+
+- الـ lock الممسوك **وقت طويل** بيخلّي الـ threads تتطابر في طابور. والبرنامج بيرجع متسلسل تاني.
+- الـ lock الممسوك **وقت قصير أوي** مش بيحمي حاجة لو مش حوالين الـ critical section كلها.
+- **locks كتير** ممكن توصل لـ **deadlock** (درس جاي).
+- أحسن دفاع إنك **تشارك أقل**: خلّي البيانات خاصة بـ thread، أو ابعت رسايل، أو استخدم بيانات مبتتغيرش (**immutable**).
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| lock للبرامج | `pthread_mutex` مبني على **futex** | `pthread_mutex` و`os_unfair_lock` وqueues بتاعة Grand Central Dispatch | `CRITICAL_SECTION` وـ**SRW locks** وkernel objects اسمها `Mutex` |
+| المسار السريع | الـ lock الفاضي مبيدخلش الـ kernel | زي كده | زي كده للـ critical sections وـSRW locks |
+| العمليات الـ atomic | دوال مدمجة في المترجم فوق compare-and-swap | زي كده، مع `<stdatomic.h>` | دوال `Interlocked...` |
+| جوّه الـ kernel | **spinlocks** وmutexes وRCU | spinlocks وmutexes | spinlocks وqueued locks وexecutive resources |
+
+**ليه متشابهين؟** التلاتة شغّالين على معالجات بتدّي نفس الأدوات الأساسية (compare-and-swap)، فالحاجات الأساسية متطابقة. الاختلاف في **التكلفة**: lock فاضي ميكلفش system call (عرفنا هي غالية قد إيه). و lock مأخود بينوّم الـ thread **في الـ kernel** بدل ما يحرق المعالج. وجوّه الـ kernel القواعد أشد: الـ kernel أحيانًا لازم تستخدم **spinlock**، بتلف لحد ما تفضى، لأنها مش مسموحلها تنام في اللحظة دي.
+
+## ندخل أعمق: atomics وذاكرة الترتيب وlock-free
+
+- **المتغيرات atomic** بتخلّي عملية واحدة زي "زوّد واحد" مش بتتجزّأ من غير lock، باستخدام تعليمات المعالج نفسها.
+- المعالجات والمترجمات **بتعيد ترتيب** التعليمات للسرعة. thread-ين ممكن يشوفوا الكتابات بترتيب مختلف. الـ **memory model** بيقول إيه المضمون، والـ **barriers** بتفرض الترتيب.
+- الهياكل **Lock-free** بتستخدم compare-and-swap في لوب بيحاول تاني بدل الـ locks. وصعب جدًا تطلع صح.
+- **Race detectors** (ThreadSanitizer) بتراقب وصول البرنامج الشغّال للذاكرة وبتبلّغ عن اللي مش محمي.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن `x = x + 1` آمنة.** هي تلات خطوات للمعالج.
+- **تقفل على اللي بيكتب بس.** لو اللي بيقرا مش بيقفل، ممكن يشوف بيانات نص محدّثة.
+- **تفحص برّه الـ lock.** الفحص والفعل لازم الاتنين يبقوا جوّه نفس الجزء المقفول.
+- **تصدّق "اشتغل في الاختبار".** الـ race ممكن يحتاج توقيت نادر. آلاف التشغيلات الناجحة مبتثبتش حاجة.
+
+</Note>
+
+<Note kind="life" title="الـ races حواليك">
+
+- اتنين بيحجزوا آخر كرسي، والاتنين شايفينه فاضي، على موبايلين مختلفين.
+- طباخين بيقروا "ملح: برطمان واحد"، والاتنين استخدموه، وكل واحد فاكر إنه استخدم آخر برطمان.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "ليه thread-ين بيزوّدوا عدّاد واحد ممكن يضيّعوا تحديث؟", o: ["الجمع مش مضمون", "العدّاد صغير", "القراية والجمع والكتابة خطوات منفصلة وممكن تتداخل", "الـ kernel بتمسح البيانات"], a: 2, why: "الاتنين ممكن يقروا نفس القيمة القديمة والاتنين يكتبوا القديمة زائد واحد." },
+  { q: "إيه هي الـ critical section؟", o: ["لوب سريع", "كود بيلمس بيانات مشتركة ومينفعش يشتغل في thread-ين مع بعض", "جزء من الـ kernel", "crash"], a: 1, why: "هي الجزء اللي الـ lock بيحميه." },
+  { q: "ليه مينفعش نبني lock من جمل if عادية؟", o: ["الـ if بطيئة", "الـ locks قديمة", "الفحص والتحديد خطوتين، فـ thread تانية ممكن تدخل بينهم", "الـ kernel بتمنع ده"], a: 2, why: "المعالج لازم يوفّر تعليمة atomic زي compare-and-swap." },
+  { q: "إيه أحسن دفاع ضد الـ races؟", o: ["threads أكتر", "تشارك أقل، وتخلّي البيانات خاصة أو immutable", "locks أكبر في كل حتة", "restart كتير"], a: 1, why: "البيانات اللي مش مشتركة مفيش race عليها." }]} />
+
+<Exercise title="صلّح السحب">
+
+أعد كتابة المثال التالت بحيث الفحص والسحب يحصلوا مع بعض لكل طلب، واحد بعد التاني. الرصيد النهائي كام؟
+<Fragment slot="solution">
+
+```text
+account = {balance: 100}
+function withdraw(amount):
+  if account["balance"] >= amount:
+    account["balance"] = account["balance"] - amount
+    return true
+  return false
+print(withdraw(80))
+print(withdraw(80))
+print(account["balance"])
+```
+
+عمل الفحص والفعل في خطوة واحدة (واللي الـ lock هيفرضه بين الـ threads) بيدّي `true` وبعدها `false` ورصيد 20. لأن الفحص التاني دلوقتي بيشوف الرصيد المحدّث، القاعدة بتتحقق.
+
+</Fragment>
+</Exercise>

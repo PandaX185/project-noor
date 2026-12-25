@@ -1,0 +1,150 @@
+---
+summary: "الـ IP والـ UDP ممكن يضيّعوا ويكرروا ويلخبطوا ترتيب البيانات. الـ TCP بيبني فوق الفوضى دي stream نضيف وموثوق ومترتب من البايتات. هتتعلم الـ three-way handshake، وأرقام الـ sequence والـ acknowledgements، وإعادة الإرسال، والاتصال بيتقفل إزاي، واتصال TCP بيكلّف إيه، وإزاي الأنظمة الحقيقية بتنفّذه وبتظبطه."
+mission: "بعض الجوابات لازم توصل كاملة ومترتبة: عقد من عشر صفحات، تعليمات بنك. خدمة البريد المسجّل بتعمل ده بترقيم كل صفحة، وطلب إيصال، وإعادة إرسال أي حاجة مفيش لها إيصال. قبل ما أول صفحة تتبعت، المكتبين بيتصلوا ببعض عشان يتفقوا على أرقام البداية. عايز أتعلم المكالمات والإيصالات دي بتشتغل إزاي بالظبط."
+minutes: 34
+needs: ["udp"]
+takeaways:
+  - "الـ **TCP** بيدّي **اتصال**، **byte stream** موثوق و**مترتب** بين برنامجين، فوق IP غير موثوق."
+  - "بيبدأ بـ **three-way handshake** (SYN وSYN-ACK وACK) وبيتقفل بـ FINs."
+  - "كل بايت ليه **sequence number**. والمستقبل بيبعت **ACKs**. غياب الـ ACKs بيسبب **إعادة إرسال**."
+  - "وكمان بيتحكم في **السرعة**: flow control (متغرّقش المستقبل) وcongestion control (متغرّقش الشبكة)، في الدرس الجاي."
+refs:
+  - { title: "RFC 9293: Transmission Control Protocol", url: "https://www.rfc-editor.org/rfc/rfc9293", note: "مواصفة TCP الحديثة المجمّعة." }
+  - { title: "TCP/IP Illustrated (Stevens)", url: "https://www.pearson.com/en-us/subject-catalog/p/tcpip-illustrated-volume-1-the-protocols/P200000009415", note: "الكتاب الكلاسيكي اللي بيوري packets حقيقية." }
+  - { title: "Wireshark", url: "https://www.wireshark.org", note: "شوف handshake حقيقي على جهازك." }
+---
+
+## TCP بيوعد بإيه
+
+على TCP، البرنامج بيكتب stream بايتات في طرف وبيقرا **نفس البايتات بالظبط، بنفس الترتيب، من غير نقص أو تكرار** في الطرف التاني، أو بيتقاله إن الاتصال فشل. الـ TCP بيخبّي الـ packets الضايعة والتلخبط والتكرار اللي IP بيسمح بيها.
+
+التكلفة: وقت الـ setup، و20 بايت زيادة header لكل segment، والانتظار للبيانات الضايعة (**head-of-line blocking**: البايتات اللي بعدها لازم تستنى الناقصة).
+
+## الفتح: الـ three-way handshake
+
+قبل ما البيانات تتدفق، الطرفين بيتفقوا على **initial sequence numbers** (ISNs)، بتتختار عشوائي (للأمان، عشان متتلخبطش مع packets قديمة ولتصعيب الـ spoofing).
+
+```text
+client_seq = 100
+server_seq = 300
+print("1. client sends SYN, seq =", client_seq)
+print("2. server sends SYN+ACK, seq =", server_seq, ", ack =", client_seq + 1)
+print("3. client sends ACK, ack =", server_seq + 1)
+print("connection established: both sides know each other's starting numbers")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تلات رسايل", "src": "client_seq = 100\nserver_seq = 300\nprint(\"1. client sends SYN, seq =\", client_seq)\nprint(\"2. server sends SYN+ACK, seq =\", server_seq, \", ack =\", client_seq + 1)\nprint(\"3. client sends ACK, ack =\", server_seq + 1)\nprint(\"connection established: both sides know each other's starting numbers\")"}]}} caption="العميل بيقول “SYN، هبدأ أعدّ من 100”. السيرفر بيقول “SYN-ACK: استلمت الـ 100 بتاعتك (فهستنى 101 بعدها)، وأنا بدأ من 300”. العميل بيقول “ACK: استلمت الـ 300 بتاعتك”. دلوقتي الاتنين عارفين رقم بداية التاني وإنه حي. التكلفة **round trip واحدة** قبل أي بيانات، وعشان كده سيرفر بعيد بيحسّسك إنه أبطأ في البداية." />
+
+الأطراف بتعدّي على **states**: `LISTEN` (السيرفر مستني) وـ`SYN-SENT` وـ`SYN-RECEIVED` وـ`ESTABLISHED`. تقدر تشوفهم بـ `ss -tan` (Linux)، وـ`netstat -an` (macOS وWindows).
+
+## ترقيم البايتات
+
+الـ TCP بيرقّم **البايتات**، مش الـ packets. segment برقم sequence 1000 شايلة 500 بايت بتغطي البايتات من 1000 لـ 1499، وACK المستقبل بيقول "عندي كل حاجة **لحد 1499**، ابعت **1500** بعدها" (ACK **تراكمي**).
+
+```text
+arrived = [{seq: 3, data: "world"}, {seq: 1, data: "hel"}, {seq: 2, data: "lo "}]
+slots = {}
+for s in arrived:
+  slots[text(s["seq"])] = s["data"]
+message = ""
+for n in range(1, 4):
+  message = message + slots[text(n)]
+print("arrival order was 3, 1, 2; the application reads:", message)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "رجّع الـ stream للترتيب", "src": "arrived = [{seq: 3, data: \"world\"}, {seq: 1, data: \"hel\"}, {seq: 2, data: \"lo \"}]\nslots = {}\nfor s in arrived:\n  slots[text(s[\"seq\"])] = s[\"data\"]\nmessage = \"\"\nfor n in range(1, 4):\n  message = message + slots[text(n)]\nprint(\"arrival order was 3, 1, 2; the application reads:\", message)"}]}} caption="الـ segments وصلت بترتيب 3 وـ1 وـ2، لكن أرقامها خلّت المستقبل يحطها في مكانها، والتطبيق قرا “hello world” نضيفة. الأرقام كمان بتخليه **يكتشف التكرار** (يرمي النسخة المكررة) و**الفجوات** (يطلب الناقص)." />
+
+## الموثوقية: ACK وإعادة الإرسال
+
+```text
+segments = ["A", "B", "C"]
+drops = [false, true, false, false]
+attempt = 0
+sent = 0
+for s in segments:
+  delivered = false
+  while not delivered:
+    sent = sent + 1
+    if drops[attempt]:
+      print("segment", s, "lost: no ACK arrives, so send it again")
+    else:
+      print("segment", s, "acknowledged")
+      delivered = true
+    attempt = attempt + 1
+print("3 segments needed", sent, "transmissions")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مفيش إيصال، ابعت تاني", "src": "segments = [\"A\", \"B\", \"C\"]\ndrops = [false, true, false, false]\nattempt = 0\nsent = 0\nfor s in segments:\n  delivered = false\n  while not delivered:\n    sent = sent + 1\n    if drops[attempt]:\n      print(\"segment\", s, \"lost: no ACK arrives, so send it again\")\n    else:\n      print(\"segment\", s, \"acknowledged\")\n      delivered = true\n    attempt = attempt + 1\nprint(\"3 segments needed\", sent, \"transmissions\")"}]}} caption="الـ segment B ضاعت، ومجاش ACK، والمرسل بعتها تاني. بعد **timeout** (الـ **RTO**، بيتظبط على الـ round-trip time المقاس)، بيعيد الإرسال. الـ TCP الحقيقي أذكى في حاجتين: بيحتفظ بـ segments **كتير** في الطريق مرة واحدة (**window**) بدل ما يستنى كل واحدة، وبيستخدم **fast retransmit**: لو وصل تلات ACKs مكررة (“لسه مستني 1500، لسه مستني 1500، ...”)، بيعيد الإرسال فورًا من غير ما يستنى التايمر." />
+
+<Sim name="net" opts={{"mode": "path", "hops": ["phone", "wifi", "router", "ISP", "server"], "loss": 30}} caption="بدّل لـ “أعد لحد ما يتأكد الاستلام” ودوس الزرار كذا مرة. المسار لسه بيضيّع packets، لكن إعادة المحاولة لحد ما يجي acknowledgement بتخلّي البيانات توصل، بعد كام محاولة. ده جوهر TCP، بتكلفة الوقت." />
+
+## الـ Window: خلّي الأنبوب مليان
+
+استنى كل ACK قبل ما تبعت الـ segment اللي بعدها بيضيّع الخط (الـ bandwidth-delay product من درس الـ signals). بدل كده المرسل ممكن يكون عنده **window** من البايتات في الطريق، من غير acknowledgement. ولما الـ ACKs ترجع، الـ window **بتتزحلق** لقدام. والمستقبل بيعلن عنده مكان قد إيه (**flow control**، الدرس الجاي).
+
+## قفل الاتصال
+
+كل اتجاه بيتقفل لوحده: طرف بيبعت **FIN** ("خلصت اللي أبعته")، والتاني بيعمل ACK، وبعدين بيبعت FIN بتاعه. الطرف اللي قفل الأول بيفضل في **TIME-WAIT** دقيقة أو اتنين، عشان packets شاردة من الاتصال القديم متتلخبطش باتصال جديد. و**RST** (reset) المفاجئ معناه "الاتصال ده غير صالح، انساه"، وده اللي بتاخده لما تتصل بـ port مقفول.
+
+## TCP في الأنظمة الحقيقية
+
+| | ملاحظات |
+| --- | --- |
+| **Linux** | TCP في الـ kernel، قابل للظبط جدًا (`sysctl net.ipv4.tcp_*`): خوارزمية الـ congestion (الافتراضي **CUBIC**، واختياري **BBR**)، وأحجام الـ buffer، وـ`tcp_fastopen`. سيرفرات كتير شغالة عليه |
+| **Windows** | الـ stack بتاعته (**CUBIC** افتراضيًا في الإصدارات الحالية، وكان Compound TCP قبلها)، بيتظبط بـ `netsh` وإعدادات registry |
+| **macOS / iOS** | stack مشتق من BSD بإضافات Apple (زي Multipath TCP لـ Siri، واستخدام حريص للطاقة على الموبايلات) |
+| **السيرفرات، load balancers** | غالبًا مظبوطة لآلاف الاتصالات: حجم backlog، وإعادة استخدام `TIME-WAIT`، وkeepalives |
+
+**ليه مختلفين؟** **شكل الـ wire** نفسه (RFC). والـ **سلوك** (التايمرات وقواعد الـ congestion وأحجام الـ buffer) عايش في كل kernel وممكن يختلف في السرعة، وعشان كده نفس التحميل ممكن يجري أسرع من سيرفر Linux عن نظام تشغيل تاني. ولسه كلهم لازم يتفاهموا مع بعض.
+
+## ندخل أعمق: SYN floods وTCP Fast Open
+
+كل اتصال نص مفتوح (استلم SYN، والـ handshake ناقص) بيستخدم ذاكرة السيرفر. الـ **SYN flood** بيبعت ملايين SYNs من عناوين مزيّفة عشان يخلّصها. الدفاع هو **SYN cookies**: السيرفر بيشفّر تفاصيل الاتصال في الـ sequence number بتاعه و**مبيحتفظش بـ state** لحد ما الـ ACK الأخير يرجع. و**TCP Fast Open** بيخلّي عميل راجع يحط بيانات في أول SYN، فيوفّر الـ round trip، رغم إن الـ middle boxes بتصعّب نشره على نطاق واسع. الاحتكاك ده سبب من أسباب إن **QUIC** (على UDP) اتعمل.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن TCP بيحافظ على حدود الرسايل.** هو stream: sendين ممكن يوصلوا كـ read واحدة، وsend واحدة كـ readين. اعمل framing لرسايلك (بادئة طول، أو فاصل).
+- **تفترض إن send ناجحة معناها التاني استلم.** معناها إن البيانات دخلت الـ buffer المحلي.
+- **تنسى إن peer ميت ممكن ياخد دقايق عشان يتلاحظ** من غير keepalives أو timeouts.
+- **تفتح اتصال جديد لكل طلب.** الـ handshake بيكلّف round trip كل مرة. أعد استخدام الاتصالات.
+
+</Note>
+
+<Note kind="life" title="الـ TCP حواليك">
+
+- مكالمة تليفون: الطلب، و"ألو؟"، و"ألو"، وبعدين الكلام، و"سلام" في الآخر.
+- بريد مسجّل: صفحات مرقّمة وإيصال متوقّع لكل دفعة.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه الـ تلات رسايل في الـ handshake؟", o: ["GET وPOST وPUT", "SYN وSYN-ACK وACK", "HELLO وHI وBYE", "FIN وACK وRST"], a: 1, why: "الطرفين بيتشاركوا رقم بداية." },
+  { q: "أرقام الـ sequence بتسمح بإيه؟", o: ["تشفير", "إعادة الترتيب واكتشاف التكرار والفجوات", "routing أسرع", "إخفاء الـ IP"], a: 1, why: "الـ stream ممكن يتبني تاني." },
+  { q: "المرسل بيعمل إيه لما ACK مبيجيش في الوقت؟", o: ["بيستسلم", "بيعيد الإرسال", "بيغيّر port", "بيشفّر"], a: 1, why: "بعد timeout." },
+  { q: "الـ TCP بيحافظ على حدود الرسايل؟", o: ["أيوه", "لأ، هو byte stream", "على Linux بس", "مع FIN بس"], a: 1, why: "لازم تعمل framing بنفسك." }]} />
+
+<Exercise title="ضيّع وأعد">
+
+باستخدام نمط الضياع `[true, false, false]`، ابعت segment واحدة "X" لحد ما تتأكد، واطبع كام transmission خدت.
+<Fragment slot="solution">
+
+```text
+drops = [true, false, false]
+attempt = 0
+sent = 0
+delivered = false
+while not delivered:
+  sent = sent + 1
+  if drops[attempt]:
+    print("lost, resend")
+  else:
+    delivered = true
+  attempt = attempt + 1
+print("transmissions:", sent)
+```
+
+أول محاولة بتضيع، فبيعيد، والتانية بتتأكد: بيطبع `transmissions: 2`.
+
+</Fragment>
+</Exercise>

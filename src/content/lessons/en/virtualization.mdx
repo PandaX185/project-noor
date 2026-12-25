@@ -1,0 +1,156 @@
+---
+summary: "What if one machine could pretend to be several? A virtual machine runs a whole operating system on pretend hardware. A container gives a program its own private view of one shared kernel. Learn how both work, what each costs, and how they power the cloud."
+mission: "The airfield is too small for every airline. Instead of building ten airports, I build ten sealed sections inside the one I have. In each, an airline believes it owns the whole field. I need to understand two ways to build these sections: a pretend airport (a virtual machine), and a fenced area of the real one (a container)."
+minutes: 34
+needs: ["processes", "address-spaces", "permissions"]
+takeaways:
+  - "A virtual machine (VM) emulates a complete computer. A hypervisor shares the real hardware between VMs, and each runs its own kernel."
+  - "A container is just a group of ordinary processes, isolated by the host kernel with namespaces (what they see) and cgroups (what they can use)."
+  - "VMs are stronger isolation and heavier. Containers are lighter and faster to start, but share one kernel."
+  - "Hardware support (VT-x, AMD-V) lets guest code run at nearly full speed, and trap-and-emulate handles the sensitive parts."
+refs:
+  - { title: "Docker: Get started", url: "https://docs.docker.com/get-started/", note: "A hands-on introduction to containers." }
+  - { title: "Linux man page: namespaces(7)", url: "https://man7.org/linux/man-pages/man7/namespaces.7.html", note: "The kernel feature that gives a container its own view of the system." }
+---
+
+## Pretend machines
+
+A server may sit nearly idle, yet cost a fixed amount. If one physical machine could be several, we could pack many customers on it, run an old system on a new one, or test something dangerous safely. This is **virtualization**: giving software the illusion of a whole resource. You have met the idea already: virtual memory gives each process a pretend memory. Now we pretend a whole machine, or a whole system.
+
+## Virtual machines
+
+A **virtual machine** is a complete computer in software. Inside it runs a **guest** operating system with its own kernel, which believes it controls real hardware. The program that creates these illusions is the **hypervisor** (or VMM).
+
+- **Type 1** (bare metal): the hypervisor runs directly on the hardware, and is the tower above all the towers. Examples: Xen, **KVM** (inside Linux), Hyper-V, VMware ESXi.
+- **Type 2** (hosted): an ordinary program on top of a normal OS. Examples: VirtualBox, VMware Workstation, Parallels.
+
+### How the guest runs fast
+
+Most guest instructions are harmless (`add`, `compare`), and can run **directly** on the real processor. Only the **sensitive** ones (touch a device, change the memory map) are dangerous. Modern processors have special support (**VT-x** on Intel, **AMD-V**) so that when the guest tries a sensitive instruction, the hardware **traps** to the hypervisor. The hypervisor **emulates** it and resumes the guest. This is **trap and emulate**.
+
+```text
+function guest_instruction(op):
+  if op == "add":
+    return "runs directly"
+  return "trap to the hypervisor, which emulates " + op
+for op in ["add", "io_out", "add", "halt"]:
+  print(op, ":", guest_instruction(op))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Direct or trapped", "src": "function guest_instruction(op):\n  if op == \"add\":\n    return \"runs directly\"\n  return \"trap to the hypervisor, which emulates \" + op\nfor op in [\"add\", \"io_out\", \"add\", \"halt\"]:\n  print(op, \":\", guest_instruction(op))"}]}} caption="Ordinary instructions run on the processor itself. Only the sensitive one traps. Because most are ordinary, the guest runs at nearly full speed." />
+
+The hypervisor also gives the guest **virtual devices**: a virtual disk (a file on the host) and a virtual network card. Memory is double-translated (guest virtual to guest physical to real physical), which hardware supports (**nested paging**).
+
+## Containers
+
+A VM is heavy: a whole kernel for each program. If all the programs may use the **same kernel**, we can do something far lighter. A **container** is not a machine at all. It is an **ordinary process (or group)** that the kernel **fences in**, using two features:
+
+- **Namespaces** change **what the process can see**. In its own PID namespace the process thinks it is process number 1. It can have its own network, file tree, hostname, and users.
+- **Control groups (cgroups)** limit **what it can use**: memory, processor time, disk speed.
+
+```text
+function make_namespace():
+  return {next_pid: 1, procs: []}
+function start(ns, name):
+  p = {pid: ns["next_pid"], name: name}
+  ns["next_pid"] = ns["next_pid"] + 1
+  ns["procs"].add(p)
+  return p["pid"]
+host = make_namespace()
+box = make_namespace()
+start(host, "systemd")
+start(host, "browser")
+print(start(box, "app"))
+print(start(host, "editor"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two numbering worlds", "src": "function make_namespace():\n  return {next_pid: 1, procs: []}\nfunction start(ns, name):\n  p = {pid: ns[\"next_pid\"], name: name}\n  ns[\"next_pid\"] = ns[\"next_pid\"] + 1\n  ns[\"procs\"].add(p)\n  return p[\"pid\"]\nhost = make_namespace()\nbox = make_namespace()\nstart(host, \"systemd\")\nstart(host, \"browser\")\nprint(start(box, \"app\"))\nprint(start(host, \"editor\"))"}]}} caption="Inside the box the app is process 1, while on the host the same machine would call a new process 3. Same kernel, two views." />
+
+```text
+group = {limit: 100, used: 0}
+function allocate(n):
+  if group["used"] + n > group["limit"]:
+    return "denied"
+  group["used"] = group["used"] + n
+  return "ok"
+print(allocate(60))
+print(allocate(30))
+print(allocate(20))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A memory limit", "src": "group = {limit: 100, used: 0}\nfunction allocate(n):\n  if group[\"used\"] + n > group[\"limit\"]:\n    return \"denied\"\n  group[\"used\"] = group[\"used\"] + n\n  return \"ok\"\nprint(allocate(60))\nprint(allocate(30))\nprint(allocate(20))"}]}} caption="The group may use 100 units in total. A request that would go over is denied, so one container cannot eat the whole machine." />
+
+A container starts in milliseconds, since there is no guest kernel to boot, and uses little memory. An **image** packages a program with all its libraries, so it runs the same everywhere ("it works on my machine" becomes "it works in this image"). **Docker** made this easy, and **Kubernetes** runs thousands of containers over many machines.
+
+## VM or container?
+
+| | Virtual machine | Container |
+| --- | --- | --- |
+| What it contains | A whole OS with its kernel | A program and its libraries |
+| Start time | Seconds to minutes | Milliseconds to seconds |
+| Weight | Gigabytes | Megabytes |
+| Isolation | **Strong**: a separate kernel | **Weaker**: one shared kernel, so a kernel bug can escape |
+| Different OS inside | Yes (Windows on Linux) | No: the same kernel family |
+
+Clouds often combine them: containers inside VMs, so you get both isolation and speed. Tiny "**micro-VMs**" (Firecracker) boot in a fraction of a second.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Hypervisor | **KVM**, a module that turns Linux into a type 1 hypervisor | **Hypervisor.framework**, used by Parallels, UTM and others | **Hyper-V**, a type 1 hypervisor under Windows itself |
+| Containers | The native home: **namespaces + cgroups**, used by Docker, Podman | None natively. Docker Desktop runs a **hidden Linux VM** | Windows containers (share the Windows kernel) and **WSL 2**, which runs a real Linux kernel in a lightweight VM |
+| Emulation | **QEMU** | QEMU, and **Rosetta 2**, which translates Intel code to Apple chips | Emulation for Arm, and the Windows Subsystem for Android in some versions |
+
+**Why?** Namespaces and cgroups are Linux features, so Linux is where containers were born, and why the cloud runs mostly on it. A container is **not** a different operating system: it uses the host's kernel, so on a Mac or Windows PC a Linux container needs a Linux kernel in a small VM. Windows made Hyper-V the foundation, so that even Windows itself runs on top of a hypervisor when virtualization is on.
+
+## Going deeper: the cloud, security and emulation
+
+- **The cloud** is largely virtualization: you rent a share of a big machine as a VM or container, and pay for what you use.
+- **Escapes:** a bug in the hypervisor or shared kernel could let code leave its box. Cloud providers invest heavily here.
+- **Emulation** translates a different processor's instructions in software (QEMU, Rosetta). It is slower than virtualization, which needs the same processor type.
+- **Unikernels and WebAssembly** are even lighter ways of running a program in a sandbox.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking a container is a small VM.** It shares the host's kernel, and a kernel problem affects all containers.
+- **Running a container as root.** Root in the container may become powerful on the host if the fence leaks.
+- **Treating a VM as a backup.** It is a file that can be lost like any other.
+
+</Note>
+
+<Note kind="life" title="Virtualization around you">
+
+- A shopping mall: each shop is separate, but they share the building, the electricity and the car park (containers).
+- An apartment building built from many sealed apartments with their own kitchen (VMs).
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a hypervisor do?", o: ["Speeds up the CPU", "Shares real hardware between several virtual machines", "Compiles programs", "Stores files"], a: 1, why: "Each guest believes it has a full computer." },
+  { q: "Which is true of containers?", o: ["Each has its own kernel", "They are normal processes of the host kernel, fenced in by namespaces and cgroups", "They need a hypervisor", "They are slower than VMs"], a: 1, why: "They share the kernel." },
+  { q: "What do cgroups control?", o: ["What a process sees", "How much memory, CPU and so on a group may use", "File names", "Passwords"], a: 1, why: "They are the limit on resources." },
+  { q: "Why does Docker on a Mac use a Linux VM?", o: ["To run slower", "Linux containers need a Linux kernel, and macOS does not have one", "Macs forbid containers", "For security reports"], a: 1, why: "A container is not its own kernel." }]} />
+
+<Exercise title="another limit">
+
+Make a group with a limit of 50, and try to allocate 20, 20 and 20. Which requests are denied?
+<Fragment slot="solution">
+
+```text
+group = {limit: 50, used: 0}
+function allocate(n):
+  if group["used"] + n > group["limit"]:
+    return "denied"
+  group["used"] = group["used"] + n
+  return "ok"
+print(allocate(20))
+print(allocate(20))
+print(allocate(20))
+```
+
+The first two use 40 and succeed. The third would reach 60, over the limit of 50, so it is denied. The container is stopped by the kernel before it can take more than its share.
+
+</Fragment>
+</Exercise>

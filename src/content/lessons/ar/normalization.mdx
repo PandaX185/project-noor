@@ -1,0 +1,140 @@
+---
+summary: "الجدول اللي بيحاول يقول حاجات كتير بيكرر الحقائق، والحقائق المكررة بتبعد عن بعض. الـ Normalisation مجموعة قواعد لتقطيع الجداول لحد ما كل حقيقة تتخزن مرة واحدة بالظبط. هتتعلم anomalies التحديث والإضافة والمسح، وأول تلات normal forms، وإمتى الأنظمة الحقيقية بتكسر القواعد قصدًا."
+mission: "سجل واحد فيه عمود للطالبة ومدينتها والمادة وأوضة المدرس. لما المدرس بيغيّر الأوضة، الموظفين لازم يصلّحوا أربعين صف، وبيفوّتوا تلاتة. ولما آخر طالب بيسيب مادة، مدرسها بيختفي من السجلات. عايز قواعد تقولي بالظبط أقطّع السجل ده لسجلات أصغر إزاي، فالمشاكل دي متحصلش."
+minutes: 32
+needs: ["er-design"]
+takeaways:
+  - "الجدول العريض بيكرر الحقائق. وده بيعمل anomalies: التحديث بيلمس صفوف كتير، والإضافة محتاجة بيانات غير مرتبطة، والمسح بيضيّع حقائق."
+  - "1NF: كل خلية فيها قيمة واحدة ومفيش مجموعات متكررة. 2NF: كل عمود مش مفتاح بيعتمد على المفتاح كله. 3NF: الأعمدة مش المفتاح بتعتمد على المفتاح بس، مش على بعض."
+  - "شعار بسيط: كل حقيقة بتعتمد على المفتاح، المفتاح كله، ومفيش غير المفتاح."
+  - "الـ Normalisation للصحة. وسرعة القراية أحيانًا بتطلب denormalising، بحرص."
+refs:
+  - { title: "Normalisation: a friendly walk-through", url: "https://www.databasestar.com/database-normalization/", note: "الـ normal forms بأمثلة بلغة بسيطة." }
+  - { title: "A Simple Guide to Five Normal Forms (Kent)", url: "https://www.bkent.net/Doc/simple5.htm", note: "ورقة قصيرة كلاسيكية عن نفس الأفكار." }
+---
+
+## الجدول الملخبط
+
+```text
+order_id | customer | customer_city | item
+1        | Maya     | Cairo         | pen
+2        | Maya     | Cairo         | book
+3        | Omar     | Giza          | pen
+```
+
+مدينة Maya مكتوبة **مرتين**. وده بيعمل تلات أنواع مشاكل، اسمها **anomalies**:
+
+- **Update anomaly:** Maya انتقلت. غيّر صف وانسى التاني، والبيانات بتختلف.
+- **Insert anomaly:** مينفعش تسجّل عميل لسه مطلبش حاجة، لأن كل صف محتاج طلب.
+- **Delete anomaly:** امسح الطلب الوحيد لـ Omar، وOmar ومدينته بيختفوا كمان.
+
+```text
+orders = [{id: 1, customer: "Maya", city: "Cairo", item: "pen"}, {id: 2, customer: "Maya", city: "Cairo", item: "book"}, {id: 3, customer: "Omar", city: "Giza", item: "pen"}]
+for o in orders:
+  if o["customer"] == "Maya":
+    o["city"] = "Aswan"
+cities = []
+for o in orders:
+  if o["customer"] == "Maya" and not (o["city"] in cities):
+    cities.add(o["city"])
+print(cities)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الاختلاف", "src": "orders = [{id: 1, customer: \"Maya\", city: \"Cairo\", item: \"pen\"}, {id: 2, customer: \"Maya\", city: \"Cairo\", item: \"book\"}, {id: 3, customer: \"Omar\", city: \"Giza\", item: \"pen\"}]\nfor o in orders:\n  if o[\"customer\"] == \"Maya\":\n    o[\"city\"] = \"Aswan\"\ncities = []\nfor o in orders:\n  if o[\"customer\"] == \"Maya\" and not (o[\"city\"] in cities):\n    cities.add(o[\"city\"])\nprint(cities)"}]}} caption="صفّين Maya المفروض يقولوا نفس المدينة، لكن تغيير في صف واحد سابها بمدينتين. الحقيقة المكررة بعدت." />
+
+## العلاج: قول كل حقيقة مرة
+
+انقل حقائق العميل لجدولها، وخلّي الطلبات **تشاور** عليه.
+
+```text
+customers = {Maya: "Cairo", Omar: "Giza"}
+orders = [{id: 1, customer: "Maya", item: "pen"}, {id: 2, customer: "Maya", item: "book"}, {id: 3, customer: "Omar", item: "pen"}]
+customers["Maya"] = "Aswan"
+for o in orders:
+  print(o["id"], o["customer"], customers[o["customer"]])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مكان واحد للمدينة", "src": "customers = {Maya: \"Cairo\", Omar: \"Giza\"}\norders = [{id: 1, customer: \"Maya\", item: \"pen\"}, {id: 2, customer: \"Maya\", item: \"book\"}, {id: 3, customer: \"Omar\", item: \"pen\"}]\ncustomers[\"Maya\"] = \"Aswan\"\nfor o in orders:\n  print(o[\"id\"], o[\"customer\"], customers[o[\"customer\"]])"}]}} caption="المدينة عايشة في `customers`، مرة واحدة. وتغييرها هناك بتشوفه كل الطلبات مرة واحدة. مفيش صف يقدر يختلف مع التاني، لأن مفيش نسخة تانية." />
+
+## الـ normal forms
+
+**1NF (أول normal form): خلايا ذرية.**
+كل خلية فيها **قيمة واحدة**، ومفيش عمود بيتكرر (مفيش `phone1` وـ`phone2` وـ`phone3`). عمود فيه "math,art" بيكسرها. اعمل صف لكل قيمة (أو جدول).
+
+**2NF: اعتمد على المفتاح كله.**
+بتهم لما المفتاح **كذا عمود**. في `enrolment(student, course, student_city)` المفتاح (student, course)، لكن `student_city` بيعتمد على **الطالب** بس: جزء من المفتاح. انقله لـ `students`.
+
+**3NF: متعتمدش على غير المفتاح.**
+العمود مينفعش يعتمد على **عمود تاني مش مفتاح**. في `students(id, city, country)` البلد بتتبع المدينة، مش id الطالب. انقل `city → country` لجدول خاص.
+
+ملخص بيتحفظ، من Bill Kent: *"كل attribute مش مفتاح لازم يدّي حقيقة عن المفتاح، المفتاح كله، ومفيش غير المفتاح."* فيه forms أعلى (BCNF وـ4NF وـ5NF)، لكن 3NF هي اللي معظم التصاميم العملية بتقف عندها.
+
+## التمن، والـ denormalising
+
+جداول أكتر معناها **joins** أكتر. والـ joins بتكلّف وقت، وفي شغل معين التكلفة دي مهمة.
+
+| | Normalised (3NF) | Denormalised |
+| --- | --- | --- |
+| الحقائق | متخزنة مرة | متكررة قصدًا |
+| الكتابة | بسيطة وآمنة | لازم تحدّث كل نسخة |
+| القراية | محتاجة joins | سريعة، جدول واحد |
+| استخدام معتاد | **OLTP**: محلات وبنوك وتطبيقات، كتابات صغيرة كتير | **OLAP**: تقارير وتحليلات، قراية في الغالب |
+
+**قاعدة عملية:** normalise الأول، وقِس، وdenormalise بس حيث بطء حقيقي مقيس بيطلب ده، واحتفظ بالنسخ متزامنة بـ trigger أو job أو التطبيق.
+
+تصميم تحليلات شائع هو الـ **star schema**: جدول **fact** كبير (مبيعات) محاط بجداول **dimension** (منتج وعميل وتاريخ). هو مش 3NF قصدًا، لأن التقارير بتتقرا أكتر بكتير ما بتتكتب.
+
+## في منتجات حقيقية
+
+| | ملاحظات |
+| --- | --- |
+| **قواعد SQL** | كلها بتتبع نفس النظرية. PostgreSQL وMySQL وSQL Server بتساعد بالـ constraints والـ triggers والـ views |
+| **قواعد Document** (MongoDB) | بتشجّع **embedding** (denormalised): الطلب بيحتفظ بنسخة من عنوان العميل. سريعة في القراية، وإنت بتدير النسخ |
+| **Warehouses** (BigQuery وSnowflake وClickHouse) | جداول عريضة denormalised، لأن التخزين رخيص والمسح سريع |
+
+**ليه؟** النظرية عن **الصحة تحت التغيير**، وهي نفسها في كل حتة. والممارسة صفقة بين ده والسرعة، وكل منتج بيفضّل استخدام: تطبيقات الشغل عايزة الصحة، والتحليلات عايزة السرعة.
+
+## ندخل أعمق: functional dependencies
+
+كل الـ forms بتقوم على فكرة واحدة: الـ **functional dependency** `A → B`، يعني "قيمة A بتحدد قيمة B". `student_id → city`. `city → country`. والمفتاح مجموعة أعمدة بتحدد **كل** عمود تاني. الـ Normalisation هي إنك تلاقي الـ dependencies وتدّي كل واحدة بيتها. ولقاؤها مهارة فهم العالم الحقيقي: الكود البريدي بيحدد المدينة، والـ ISBN بيحدد عنوان الكتاب، والطالب مبيحددش المادة.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسخ اسم بدل ما تشاور على id.** وبعدين أي rename محتاج تدوّر في كل جدول.
+- **حقول محسوبة متخزنة كحقائق** (المجموع والعمر). بتبقى قديمة. احسبها، أو احتفظ بيها بحرص.
+- **Normalise لآخر حد** وتتجاهل احتياج أداء حقيقي.
+- **Denormalise الأول**، بالعادة، قبل ما تقيس.
+
+</Note>
+
+<Note kind="life" title="الـ normalisation حواليك">
+
+- جهات الاتصال في الموبايل: كل شخص مرة، والمجموعات بتشاور عليه. غيّر الرقم مرة.
+- استمارة بتقول "زي اللي فوق" بدل ما تنسخ العنوان تاني.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه هو الـ update anomaly؟", o: ["تحديث بطيء", "حقيقة مكررة اتغيّرت في مكان من غير الباقي", "تحديث بيفشل", "جدول مقفول"], a: 1, why: "النسخ بتختلف." },
+  { q: "أنهي normal form بتقول إن العمود لازم يعتمد على المفتاح كله؟", o: ["1NF", "2NF", "3NF", "BCNF"], a: 1, why: "بتهم لمفاتيح من كذا عمود." },
+  { q: "إمتى الـ denormalising منطقي؟", o: ["دايمًا", "أبدًا", "لما احتياج سرعة قراية مقيس بيبرره، والنسخ بتتزامن", "لما تكون تعبان"], a: 2, why: "التقارير والتحليلات غالبًا بتعمل كده." },
+  { q: "في `students(id, city, country)`، ليه `country` مشكلة لـ 3NF؟", o: ["هو نص", "بيعتمد على city، مش على id", "هو مفتاح", "هو NULL"], a: 1, why: "عمود مش مفتاح بيعتمد على عمود تاني مش مفتاح." }]} />
+
+<Exercise title="قسّمه">
+
+خد `books(id, title, author, author_country)`. أنهي عمود بيعمل مشكلة 3NF، وأنهي جدولين بيصلّحوها؟
+<Fragment slot="solution">
+
+```text
+authors = {Herbert: "USA", Christie: "UK"}
+books = [{id: 1, title: "Dune", author: "Herbert"}, {id: 2, title: "Emma", author: "Christie"}, {id: 3, title: "Dune Messiah", author: "Herbert"}]
+authors["Herbert"] = "United States"
+for b in books:
+  print(b["title"], b["author"], authors[b["author"]])
+```
+
+الـ `author_country` بيعتمد على **المؤلف**، مش على id الكتاب. الحل `books(id, title, author_id)` وـ`authors(id, name, country)`. تغيير البلد مرة، زي فوق، بيظهر في كل كتاب لنفس المؤلف.
+
+</Fragment>
+</Exercise>

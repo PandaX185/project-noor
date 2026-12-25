@@ -1,0 +1,178 @@
+---
+summary: "لما الـ RAM تمتلي، الـ kernel بتنقل الصفحات اللي مش محتاجاها دلوقتي للـ disk، وبترجّعها لما تتطلب. البرنامج وقتها يقدر يستخدم ذاكرة أكتر من الموجودة. المهارة في اختيار اللي يخرج، والخطر هو thrashing. هتشوف السياسات، وLinux وmacOS وWindows بيعملوا إيه لما الذاكرة تخلص."
+mission: "المطار فيه أربعين مكان وقوف بس، لكن فيه مية طيارة مجدولة. البرج بيبعت بعض الطيارات لهنجر بعيد (الـ disk) وبينادي عليها لما تتحتاج. لكن الرحلة بطيئة. لو البرج فضل يبعت طيارات على وشك إنها تتحتاج، كل حاجة هتزحف. عايز أتعلم أنهي طيارات أبعتها."
+minutes: 30
+needs: ["paging"]
+takeaways:
+  - "الـ Swapping (paging out) بينقل الصفحات النادرة للـ disk عشان الـ RAM تتستخدم في حاجة تانية. وصول بعد كده بيعمل page fault بيرجّع الصفحة."
+  - "الـ disk أبطأ من الـ RAM بآلاف المرات، فسياسة استبدال كويسة مهمة جدًا."
+  - "الـ LRU (اطرد اللي اتستخدم من أطول وقت) بتشتغل كويس لأن البرامج بتعيد استخدام الصفحات الأخيرة. والـ FIFO أبسط وممكن تتصرف بغرابة."
+  - "الـ Thrashing بيحصل لما مفيش ذاكرة تكفي اللي البرامج بتستخدمه فعلًا، والنظام بيقضي وقته في الـ swapping."
+refs:
+  - { title: "OSTEP: Beyond Physical Memory: Policies", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/vm-beyondphys-policy.pdf", note: "FIFO وLRU وclock وغيرهم، متقارنين." }
+  - { title: "Linux kernel: Out-Of-Memory killer", url: "https://www.kernel.org/doc/gorman/html/understand/understand016.html", note: "إزاي Linux بتقرر تقتل إيه لما الذاكرة تخلص." }
+---
+
+## ذاكرة أكتر من الذاكرة
+
+البرنامج الحديث ممكن يحجز ذاكرة أكتر بكتير من اللي بيستخدمه في أي لحظة. وبما إن الصفحات مش لازم تبقى في الـ RAM (الـ page table تقدر تقول "مش موجودة")، الـ kernel تقدر تسيب **الصفحات النادرة على الـ disk** والمشغولة في الـ RAM. ده **virtual memory** بمعناها الكامل، ومنطقة الـ disk هي الـ **swap** (في Linux) أو الـ **page file** (في Windows).
+
+- **Page out:** اكتب صفحة على الـ disk وعلّمها مش موجودة، وحرّر الـ frame.
+- **Page in:** عند page fault، اقراها تاني، وغالبًا ازق واحدة تانية.
+
+الـ disk أبطأ من الـ RAM بحوالي **10,000 لـ 100,000 مرة**، فكل fault غالية. عايزين قليل.
+
+## أنهي صفحة تمشي؟
+
+المثالي إنك تطرد الصفحة اللي **مش هتتحتاج لأطول وقت**، لكن محدش عارف المستقبل. فالأنظمة بتخمّن من الماضي:
+
+- **FIFO:** اطرد أقدم صفحة. بسيطة، لكن ممكن تطرد صفحة بتتستخدم طول الوقت.
+- **LRU** (least recently used): اطرد الصفحة اللي مااتلمستش من أطول وقت. بتطابق سلوك البرامج (بتعيد استخدام الحاجات الأخيرة).
+- **Clock:** تقريب لـ LRU بيستخدم bit "اتستخدمت؟" لكل صفحة، رخيص كفاية للهاردوير الحقيقي.
+
+```text
+function fifo_faults(refs, frames):
+  memory = []
+  faults = 0
+  for r in refs:
+    if not (r in memory):
+      faults = faults + 1
+      if length(memory) == frames:
+        memory.pop(0)
+      memory.add(r)
+  return faults
+refs = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]
+print(fifo_faults(refs, 3))
+print(fifo_faults(refs, 4))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "FIFO ومعاها ذاكرة أكتر", "src": "function fifo_faults(refs, frames):\n  memory = []\n  faults = 0\n  for r in refs:\n    if not (r in memory):\n      faults = faults + 1\n      if length(memory) == frames:\n        memory.pop(0)\n      memory.add(r)\n  return faults\nrefs = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]\nprint(fifo_faults(refs, 3))\nprint(fifo_faults(refs, 4))"}]}} caption="مع نفس قايمة الوصول، تلات frames بتدّي 9 faults وأربعة بتدّي 10. ذاكرة أكتر خلّت FIFO أسوأ. ده **Belady's anomaly**، وبيوضّح ليه FIFO مخاطرة." />
+
+```text
+function lru_faults(refs, frames):
+  memory = []
+  faults = 0
+  for r in refs:
+    if r in memory:
+      rest = []
+      for m in memory:
+        if m != r:
+          rest.add(m)
+      memory = rest
+      memory.add(r)
+    else:
+      faults = faults + 1
+      if length(memory) == frames:
+        memory.pop(0)
+      memory.add(r)
+  return faults
+refs = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]
+print(lru_faults(refs, 3))
+print(lru_faults(refs, 4))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الـ LRU بتتصرف", "src": "function lru_faults(refs, frames):\n  memory = []\n  faults = 0\n  for r in refs:\n    if r in memory:\n      rest = []\n      for m in memory:\n        if m != r:\n          rest.add(m)\n      memory = rest\n      memory.add(r)\n    else:\n      faults = faults + 1\n      if length(memory) == frames:\n        memory.pop(0)\n      memory.add(r)\n  return faults\nrefs = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]\nprint(lru_faults(refs, 3))\nprint(lru_faults(refs, 4))"}]}} caption="مع LRU الـ frames الزيادة عمرها ما بتضر: 10 faults بتلات frames و8 بأربعة." />
+
+## Thrashing
+
+لو برنامج (أو كل البرامج مع بعض) بيستخدم فعليًا صفحات أكتر من الـ frames، كل وصول محتاج صفحة لسه متطردة. النظام **بيعمل thrashing**: مشغول طول الوقت، ومبيخلّصش حاجة.
+
+```text
+function lru_faults(refs, frames):
+  memory = []
+  faults = 0
+  for r in refs:
+    if r in memory:
+      rest = []
+      for m in memory:
+        if m != r:
+          rest.add(m)
+      memory = rest
+      memory.add(r)
+    else:
+      faults = faults + 1
+      if length(memory) == frames:
+        memory.pop(0)
+      memory.add(r)
+  return faults
+loop = [1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4]
+print(lru_faults(loop, 3))
+print(lru_faults(loop, 4))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "لفّ على أربع صفحات", "src": "function lru_faults(refs, frames):\n  memory = []\n  faults = 0\n  for r in refs:\n    if r in memory:\n      rest = []\n      for m in memory:\n        if m != r:\n          rest.add(m)\n      memory = rest\n      memory.add(r)\n    else:\n      faults = faults + 1\n      if length(memory) == frames:\n        memory.pop(0)\n      memory.add(r)\n  return faults\nloop = [1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4]\nprint(lru_faults(loop, 3))\nprint(lru_faults(loop, 4))"}]}} caption="لوب على أربع صفحات بتلات frames بيخلّي LRU تعمل fault في كل وصول (12 من 12). وبأربع frames، أول أربع وصولات بس بيعملوا fault. مجموعة الصفحات اللي البرنامج بيستخدمها مع بعض هي الـ **working set**، ولازم تتّسع." />
+
+العلاج إنك تدّي الـ processes frames كفاية، أو تشغّل processes أقل في المرة، أو تزوّد RAM.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| الصفحات بتروح فين | **swap partition أو file**، وممكن **zram** (ذاكرة مضغوطة في الـ RAM) | **Swap files** بتتعمل عند الطلب، وكمان **ضغط الذاكرة** | **page file** (`pagefile.sys`)، وضغط الذاكرة من Windows 10 |
+| بتختار إزاي | LRU تقريبية بقوايم active وinactive. و`swappiness` بتحدد الحماس | الذاكرة المضغوطة الأول، وبعدين swap | **Working sets**: كل process عندها مجموعة صفحات تقدر تحتفظ بيها، وبتتقلّم لما الذاكرة تضيق |
+| لما الذاكرة تخلص فعلًا | الـ **OOM killer** بيختار process وينهيها | النظام بيطلب منك تقفل تطبيقات، وممكن ينهي بعضها | طلبات الذاكرة الجديدة بتفشل، لأن النظام بيحدد اللي بيوعد بيه (**commit limit**) |
+| Overcommit | بتسمح بوعد أكتر من الموجود (رهان إن مش الكل هيستخدم) | بتسمح، والضغط بيساعد | صارم: بيرفض الطلبات اللي مش قادر يغطيها |
+
+**ليه؟** Linux كبرت على السيرفرات، وهناك الأفضل تكمّل وتقتل process وحشة واحدة بدل ما ترفض شغل، فهي متفائلة. وWindows بتتبّع كل وعد، فالبرنامج بيعرف **وقت طلب الذاكرة** بدل ما يتقتل بعدين، وده بيناسب الديسكتوب اللي crash فيه بيضيّع شغل مستخدم. وApple، بتخزين فلاش سريع ومعالجاتها الخاصة، بتعتمد على **الضغط**، وهو أسرع بكتير من لمس الـ disk.
+
+## ندخل أعمق: SSDs وprefetching وhibernation
+
+- الـ **SSDs** أسرع بكتير من الهارد ديسك، لكن الـ swapping المستمر بيستهلكها. ده سبب من أسباب شهرة الذاكرة المضغوطة.
+- **Readahead وprefetching** بيجيبوا الصفحات قبل ما تتطلب، لما الوصول يبان متتابع.
+- الـ **Hibernation** بيكتب الـ RAM كلها على الـ disk ويطفي. لما يصحى بيقراها تاني.
+- **Memory-mapped files** بتستخدم نفس الآلية: الملف هو المخزن الخلفي لصفحاته، ومفيش swap منفصل محتاج.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن الـ swap بديل عن الـ RAM.** هو شبكة أمان. الـ swapping المستمر بيخلّي كل حاجة تحس إنها متجمدة.
+- **تصدّق إن RAM أكتر بتسرّع FIFO دايمًا.** Belady's anomaly بتقول لأ.
+- **تلوم الـ CPU على جهاز بطيء بيعمل thrashing.** لمبة الـ disk بتحكي الحقيقة.
+
+</Note>
+
+<Note kind="life" title="الـ swapping حواليك">
+
+- مكتب ودولاب ملفات: الورق اللي بتستخدمه على المكتب، والباقي في الدولاب، والجيب بيكلّف مشوار.
+- شغل على مكتب صغير في مشروع كبير: بتقضي اليوم تلف ورق، ودي thrashing.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "ليه الـ swapping غالي؟", o: ["الـ disks بتستهلك كهربا", "الـ disk أبطأ من الـ RAM بآلاف المرات", "الـ kernel مشغولة", "الصفحات كبيرة"], a: 1, why: "كل fault بتروح للـ disk بتكلّف وقت كتير." },
+  { q: "الـ LRU بتطرد إيه؟", o: ["أحدث صفحة", "صفحة عشوائية", "الصفحة اللي مااتستخدمتش من أطول وقت", "أكبر صفحة"], a: 2, why: "بتفترض إن الماضي بيتنبأ بالمستقبل." },
+  { q: "إيه هو الـ thrashing؟", o: ["سخونة", "scheduler سريعة", "swapping مستمر لأن الصفحات النشطة مش بتتّسع في الـ RAM", "disk مليان"], a: 2, why: "النظام مشغول لكن مبيحققش تقريبًا حاجة." },
+  { q: "Linux بتعمل إيه لما الذاكرة والـ swap يخلصوا فعلًا؟", o: ["بترفض كل الطلبات من الأول", "بتعمل restart", "الـ OOM killer بينهي process", "بتمسح الـ page cache الأول"], a: 2, why: "عشان Linux بتعمل overcommit، أحيانًا لازم تختار ضحية." }]} />
+
+<Exercise title="نمط تاني">
+
+شغّل `lru_faults` على قايمة الوصول `[1, 2, 1, 2, 3, 1, 2, 3]` بـ 2 frames وبـ 3 frames.
+<Fragment slot="solution">
+
+```text
+function lru_faults(refs, frames):
+  memory = []
+  faults = 0
+  for r in refs:
+    if r in memory:
+      rest = []
+      for m in memory:
+        if m != r:
+          rest.add(m)
+      memory = rest
+      memory.add(r)
+    else:
+      faults = faults + 1
+      if length(memory) == frames:
+        memory.pop(0)
+      memory.add(r)
+  return faults
+refs = [1, 2, 1, 2, 3, 1, 2, 3]
+print(lru_faults(refs, 2))
+print(lru_faults(refs, 3))
+```
+
+بـ 3 frames أول استخدام لكل صفحة بس بيعمل fault (3 faults). وبـ 2 frames الصفحة التالتة بتفضل تزق واحدة لسه محتاجاها، فتقريبًا كل وصول بيعمل fault (6). الـ working set هنا تلات صفحات.
+
+</Fragment>
+</Exercise>

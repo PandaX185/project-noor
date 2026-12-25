@@ -1,0 +1,196 @@
+---
+summary: "When you start a computer, one program starts first and never really leaves. It decides who gets the processor, who gets the memory, and who may touch the disk. Meet the kernel, the control tower of the machine."
+mission: "This is my new job: a control tower over a busy airfield. Hundreds of planes want the one runway, and not all of them are friendly. Before I can direct anything, I need to understand what the tower is for, and what stops a plane from walking in and taking over the radio."
+minutes: 36
+needs: ["boot", "stack-heap"]
+takeaways:
+  - "An operating system shares the machine between programs, protects programs from each other, and hides ugly hardware behind simple ideas such as files."
+  - "The kernel is the core of the operating system. It runs in a privileged mode that ordinary programs cannot enter."
+  - "The processor itself enforces the two modes (user and kernel), so a buggy or hostile program cannot take over."
+  - "Kernels differ in what they put inside: monolithic kernels hold nearly everything, microkernels keep only the essentials."
+refs:
+  - { title: "OSTEP: Introduction to Operating Systems", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/intro.pdf", note: "The free textbook's first chapter, with the same three ideas: virtualizing, concurrency, persistence." }
+  - { title: "The Linux Kernel documentation", url: "https://docs.kernel.org", note: "What a real kernel looks like from the inside, when you are ready." }
+  - { title: "Architecture of Windows NT", url: "https://en.wikipedia.org/wiki/Architecture_of_Windows_NT", note: "How the NT kernel behind every modern Windows is layered." }
+  - { title: "XNU", url: "https://en.wikipedia.org/wiki/XNU", note: "The hybrid kernel inside macOS and iOS, and how Mach and BSD fit together." }
+---
+
+## A machine with too many visitors
+
+In the Machine story you built a computer with one processor, some memory and a disk. Now imagine ten programs on it: a browser, music, a chat app, a game. Each one believes the machine is its own. Each one wants the processor now, wants lots of memory, and wants to save files. Without somebody in charge, three things go wrong at once:
+
+- **Fighting.** Two programs write to the same memory and ruin each other.
+- **Greed.** One program takes the processor and never gives it back.
+- **Chaos.** Every program needs to know the details of every disk and keyboard ever made.
+
+The **operating system** (OS) is the program that fixes this. In our story it is the **control tower**. It has three jobs.
+
+1. **Share.** Give each program a fair turn at the processor and a fair share of memory.
+2. **Protect.** Stop a program from reading or breaking another program's data, or the tower itself.
+3. **Hide.** Offer simple ideas such as *file*, *window* and *network connection* instead of disk sectors and radio signals. This is called **abstraction**.
+
+### The first program
+
+Remember the **boot** lesson. At power-on, a tiny program wakes up, finds the OS on the disk and hands control to it. From then on the OS is always there. The part of it that is always in memory, and that has full power over the hardware, is the **kernel**. Everything else you call "the operating system" (the desktop, the settings app, the file manager) is ordinary programs that ship with the kernel.
+
+## Two modes of the processor
+
+How can the tower be allowed to do things that no program may do? The answer is built into the **processor**. It has (at least) two modes:
+
+- **Kernel mode** (also called privileged mode, supervisor mode or ring 0): every instruction is allowed. Only the kernel runs here.
+- **User mode**: dangerous instructions are **forbidden**. Talking to the disk, changing the memory map and turning interrupts off will raise an error, and control jumps back to the kernel.
+
+The mode is a bit inside the processor. It is not a polite agreement. A program in user mode cannot flip the bit by itself, since the instruction that does that is forbidden too. This is why a crashing browser never takes the whole machine down: the crash happens in user mode, and the tower simply shuts that one program.
+
+```text
+mode = "user"
+function write_to_disk(data):
+  if mode != "kernel":
+    throw "only the tower may touch the disk"
+  print("saved", data)
+try:
+  write_to_disk("my file")
+catch problem:
+  print("refused:", problem)
+mode = "kernel"
+write_to_disk("my file")
+mode = "user"
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A forbidden instruction", "src": "mode = \"user\"\nfunction write_to_disk(data):\n  if mode != \"kernel\":\n    throw \"only the tower may touch the disk\"\n  print(\"saved\", data)\ntry:\n  write_to_disk(\"my file\")\ncatch problem:\n  print(\"refused:\", problem)\nmode = \"kernel\"\nwrite_to_disk(\"my file\")\nmode = \"user\""}]}} caption="The program in user mode is refused. Only after the mode changes to kernel does the write go through. In a real machine the processor does the checking, and the program cannot change `mode` itself." />
+
+## Sharing: the illusion of many processors
+
+With one processor core and ten programs, the kernel lets each program run for a very short **time slice** (a few milliseconds) and then switches to the next. A switch every few milliseconds is so fast that every program seems to run all the time. This is **time-sharing**, and the next lessons show how it works. For now:
+
+```text
+programs = ["maps", "music", "mail"]
+turn = 0
+for slice in range(0, 7):
+  print("slice", slice, "->", programs[turn])
+  turn = (turn + 1) % length(programs)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Taking turns", "src": "programs = [\"maps\", \"music\", \"mail\"]\nturn = 0\nfor slice in range(0, 7):\n  print(\"slice\", slice, \"->\", programs[turn])\n  turn = (turn + 1) % length(programs)"}]}} caption="Seven slices, three programs. Nobody finishes quickly, but nobody is starved either." />
+
+Memory is shared in a similar way, and each program is given the *illusion* of having its own large, private memory. That is the topic of the paging lesson later.
+
+## Hiding: the file is a lie, and a useful one
+
+A disk knows only numbered blocks. No disk knows what "holiday.jpg" is. The kernel keeps a table that maps names to blocks, and offers the program a simple `read_file`.
+
+```text
+blocks = {b7: "Hel", b2: "lo ", b9: "Nour"}
+files = {"hello.txt": ["b7", "b2", "b9"]}
+function read_file(name):
+  text_out = ""
+  for b in files[name]:
+    text_out = text_out + blocks[b]
+  return text_out
+print(read_file("hello.txt"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Names over blocks", "src": "blocks = {b7: \"Hel\", b2: \"lo \", b9: \"Nour\"}\nfiles = {\"hello.txt\": [\"b7\", \"b2\", \"b9\"]}\nfunction read_file(name):\n  text_out = \"\"\n  for b in files[name]:\n    text_out = text_out + blocks[b]\n  return text_out\nprint(read_file(\"hello.txt\"))"}]}} caption="The blocks are scattered in no particular order, but the program sees one piece of text. If the kernel moves the blocks tomorrow, the program does not need to change." />
+
+Abstraction is the OS's most important gift to programmers. The same program works on a hard disk, an SSD or a network drive, since it talks to the idea of a file and not to the device.
+
+## What sits inside the kernel?
+
+A kernel has many parts: process management, memory management, file systems, device drivers, the network stack. There are two main philosophies about how to build it.
+
+| Design | Idea | Examples | Trade-off |
+| --- | --- | --- | --- |
+| **Monolithic** | Everything in one big privileged program | Linux, most BSDs | Fast, because parts call each other directly. A bug in one part can crash everything. |
+| **Microkernel** | Only the essentials in kernel mode (scheduling, memory, messages). File systems, drivers and so on run as normal programs. | Minix, QNX, seL4 | Safer and easier to verify. Slower because of all the message passing. |
+| **Hybrid** | A mix of both | Windows, macOS | Compromise between speed and structure. |
+
+## Three real kernels: Linux, macOS and Windows
+
+Almost every computer you meet runs one of three families of kernel. They solve the same problems from the tower's point of view, but they were born in different places, for different reasons, and it shows.
+
+| | **Linux** | **macOS (XNU)** | **Windows (NT)** |
+| --- | --- | --- | --- |
+| Born | 1991, Linus Torvalds, a student who wanted a free Unix-like system for his PC | Mach (a university research microkernel) combined with BSD Unix, brought into Apple through NeXT in 1997 | 1993, led by Dave Cutler at Microsoft, as a new, portable, business-grade system |
+| Design | Monolithic. Drivers and file systems run inside the kernel, and **modules** can be loaded while it runs | Hybrid. A Mach core plus the BSD layer and drivers (IOKit) in one privileged space | Hybrid. A small kernel under an "executive" of services, with a layer (**HAL**) hiding the hardware |
+| Source | Open (GPL). Anyone can read and change it | The core, **Darwin**, is open. The rest of macOS is not | Closed |
+| Where you meet it | Servers, the cloud, Android phones, routers, supercomputers | Macs, and its cousin runs iPhones and iPads | Desktops, laptops, many business servers, Xbox |
+| The door | Documented system call numbers that almost never change | Programs call the system library. The raw numbers may change | Programs call the Win32 API in system DLLs, and the real syscall numbers change between versions |
+| Starting a program | `fork` copies a process, then `exec` replaces it | The same Unix pair, plus other calls | `CreateProcess` builds a new one in one go |
+| Files | One tree starting at `/`, and devices appear as files | One tree starting at `/` | Drive letters such as `C:`, and a **registry** database for settings |
+
+### Why they differ
+
+- **History decides the shape.** Linux copied the Unix way of doing things, where almost everything is a file and small tools combine. Windows NT started over, with its own idea: everything is an **object** (a file, a process, an event) that a program holds through a **handle**. macOS inherits Unix from the BSD side and a message-passing core from Mach.
+- **Who pays decides the priorities.** Linux grew up with volunteers and later companies who needed servers, so it values speed, flexibility and being freely changeable. Windows serves millions of desktops running old programs, so it values **backward compatibility** above almost everything: a program from 20 years ago should still run. Apple controls the hardware and the software together, so it can tune both and drop old things when it wants.
+- **Open or closed changes the door.** Linux promises not to break programs, so its system call numbers are stable and programs may use them directly. Windows keeps the promise one level higher, in the DLLs, which leaves the kernel free to change underneath.
+- **Monolithic versus hybrid is a bet, not a winner.** Pure microkernels are elegant but slow, so the big three all put most things in the kernel. They differ in how much structure they keep around it.
+
+A useful warning: **"Unix-like" is not the same as "Linux".** macOS is certified Unix and Linux is Unix-like, which is why a terminal on either one feels familiar, while Windows has its own world (and can run a real Linux kernel in a lightweight virtual machine, called WSL 2). The same program is not automatically the same on all three: it needs to be built for each one's door.
+
+## Going deeper: rings, hypervisors, and who really boots first
+
+### More than two modes
+
+Some processors have more than two levels. The x86 has four **rings**, numbered 0 (kernel) to 3 (user), though common operating systems use only rings 0 and 3. Modern machines add a level for **hypervisors**, the programs that run whole operating systems as guests (see the Virtualization lesson). In effect, the tower itself can be a guest in a bigger tower.
+
+### Linux is only the kernel
+
+When people say "Linux", they usually mean a **distribution** (Ubuntu, Fedora, Arch): the Linux kernel plus a set of programs, libraries and a desktop. The kernel alone is just the tower, and with no radio operators and no planes it does nothing visible.
+
+### When the tower itself fails
+
+A mistake in a normal program kills that program. A mistake in the kernel has no one above it to catch it. The kernel stops everything on purpose, and you see a **kernel panic** (Linux and macOS) or the blue screen (Windows). This is the reason people keep kernel code small, and why buggy **drivers** (which run inside the kernel in a monolithic design) are the top cause of crashes.
+
+### Unikernels and no OS at all
+
+A tiny device, such as a thermostat, may have no operating system: one program owns the hardware. At the other end, a **unikernel** bundles one application with just the kernel pieces it needs into one small image, for cloud servers.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking the OS is the desktop.** The windows and icons are programs. The kernel is the part that is always there, under them.
+- **Thinking user mode is a setting you can change.** The processor, not the program, decides.
+- **Thinking the kernel is a process.** It is a part of the system that processes call into, and it is not scheduled like an ordinary program.
+- **Believing that "bigger kernel = better".** Anything inside the kernel can crash it. Every design is a trade between speed and safety.
+
+</Note>
+
+<Note kind="life" title="The control tower around you">
+
+- An airport tower does not fly any plane. It decides who may land when, and no pilot can ignore it.
+- A school hall monitor, a bank vault door and a building's security desk all do what the kernel does: share, protect and hide.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which of these is NOT one of the three jobs of an operating system?", o: ["Share the hardware", "Protect programs from each other", "Make programs run faster than the hardware allows", "Hide hardware details"], a: 2, why: "The OS cannot beat the hardware. It manages it." },
+  { q: "Who enforces the difference between user and kernel mode?", o: ["The user", "The program itself", "The processor", "The disk"], a: 2, why: "It is a bit in the processor, and some instructions simply refuse to run in user mode." },
+  { q: "What does a microkernel keep in kernel mode?", o: ["Everything", "Only the desktop", "Only the essentials, such as scheduling, memory and messages", "Nothing"], a: 2, why: "File systems and drivers run as ordinary programs, so a bug in them cannot crash the kernel." },
+  { q: "Why does Windows tell programs to call the Win32 DLLs instead of using raw system call numbers?", o: ["Because the DLLs are faster", "Because Windows has no kernel", "Because the numbers change between versions, and the DLLs keep a stable promise on top", "Because Linux asked it to"], a: 2, why: "The stable layer is the library, which leaves the kernel free to change underneath." },
+  { q: "What happens if a program in user mode tries to write directly to the disk hardware?", o: ["It works but slowly", "The processor refuses and control goes to the kernel", "The disk makes a copy", "Nothing"], a: 1, why: "That is a privileged action. The kernel decides what happens next, usually stopping the program." }]} />
+
+<Exercise title="a second forbidden action">
+
+Extend the first example so that a user-mode program also fails when it tries to `change_memory_map()`. Print "refused" for both actions, and then show that both work in kernel mode.
+<Fragment slot="solution">
+
+```text
+mode = "user"
+function privileged(action):
+  if mode != "kernel":
+    throw "refused: " + action
+  print("done:", action)
+for action in ["write_to_disk", "change_memory_map"]:
+  try:
+    privileged(action)
+  catch problem:
+    print(problem)
+mode = "kernel"
+for action in ["write_to_disk", "change_memory_map"]:
+  privileged(action)
+```
+
+Both actions share the same check, which is how a real processor works: the check is in one place (the hardware), and **every** privileged instruction goes through it. A designer cannot forget to protect one of them.
+
+</Fragment>
+</Exercise>

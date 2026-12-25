@@ -1,0 +1,168 @@
+---
+summary: "Everything on a network is a target for someone. This lesson is about defence: what a firewall really does, the common attacks (phishing, password guessing, DDoS, man-in-the-middle, SQL injection, XSS), and the habits that stop most of them. It names attacks so that you can defend against them, and never explains how to carry one out."
+mission: "The post office is trusted with everyone's letters, so it is also a target: forged stamps, parcels with false return addresses, a crowd outside just to block the door, a stranger trying every key on a ring. The guards cannot stop everything, but a small set of habits stops most of it. I want to learn the dangers by name, and the defence for each."
+minutes: 34
+needs: ["tls", "cdn"]
+takeaways:
+  - "**Security** is about **people** and **mistakes** more than clever hacking: most breaches start with phishing, weak or reused passwords, unpatched software or a wrong setting."
+  - "A **firewall** allows or blocks traffic by rules (address, port, state). Default **deny**, allow only what is needed."
+  - "Know the main attacks: **phishing**, **brute force**, **DDoS**, **man-in-the-middle**, **injection** (SQL, XSS), **malware**. Each has a standard defence."
+  - "Principles: **least privilege**, **defence in depth** (many layers), **patching**, **two-factor authentication**, **backups**, **encryption**."
+refs:
+  - { title: "OWASP Top 10", url: "https://owasp.org/www-project-top-ten/", note: "The most common web security risks, regularly updated." }
+  - { title: "Have I Been Pwned", url: "https://haveibeenpwned.com", note: "Check if your email appeared in a data breach." }
+  - { title: "CISA: Cybersecurity basics", url: "https://www.cisa.gov/topics/cybersecurity-best-practices", note: "Practical, non-technical guidance for everyone." }
+---
+
+## Firewalls
+
+A **firewall** sits between networks (or on a single machine) and decides what traffic may pass, by **rules**: source, destination, port, protocol.
+
+```text
+rules = [[443, "allow"], [80, "allow"], [22, "deny"]]
+function check(port):
+  for r in rules:
+    if r[0] == port:
+      return r[1]
+  return "deny (the default)"
+for port in [443, 22, 3306, 80]:
+  print("port", port, "->", check(port))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Default deny", "src": "rules = [[443, \"allow\"], [80, \"allow\"], [22, \"deny\"]]\nfunction check(port):\n  for r in rules:\n    if r[0] == port:\n      return r[1]\n  return \"deny (the default)\"\nfor port in [443, 22, 3306, 80]:\n  print(\"port\", port, \"->\", check(port))"}]}} caption="Web ports (443, 80) were allowed, SSH (22) was explicitly blocked, and the database port (3306), which no rule mentioned, was refused **by the default**. This is the safest posture: everything is forbidden unless a rule says otherwise, so a forgotten service stays hidden." />
+
+| Type | What it does |
+| --- | --- |
+| **Packet filter (stateless)** | Looks at each packet alone: addresses and ports |
+| **Stateful** | Remembers connections: a reply to something **you** started is allowed, and an unrequested incoming packet is not (like NAT's table) |
+| **Application / next-generation (NGFW), WAF** | Understands protocols: blocks SQL injection patterns in HTTP, certain apps, malware |
+| **Host firewall** | Runs on each machine, so a breach of one machine cannot spread freely |
+
+Real ones: **Linux** `nftables`/`iptables` (with `ufw` or `firewalld` as friendly front ends), **Windows Defender Firewall**, **macOS** `pf` and its Application Firewall, plus cloud **security groups** (AWS, Azure, Google), and **WAFs** (Cloudflare, AWS WAF, ModSecurity). The **idea** is identical, and the **tooling** differs: Linux gives the most control, Windows integrates with users and applications, macOS prompts per app.
+
+**A firewall is not enough**: it cannot tell if an allowed web request carries an attack, and it does not help once someone is already inside.
+
+## Common attacks, and the defence for each
+
+### Phishing and social engineering
+
+A fake email, message or website tricks a person into giving a password or paying money. The weakest link is a human under pressure, so attackers invent urgency ("your account will be closed"). **Defence:** check the sender and the **domain** (not the padlock), never log in through a link in a message, use **two-factor authentication** (a stolen password is then not enough), and prefer **passkeys** or security keys, which cannot be typed into a fake site.
+
+### Password attacks
+
+**Brute force** tries many guesses. **Credential stuffing** tries passwords leaked from one site on others, since people reuse passwords.
+
+```text
+limit = 3
+counts = {}
+for ip in ["1.1.1.1", "1.1.1.1", "2.2.2.2", "1.1.1.1", "1.1.1.1", "2.2.2.2"]:
+  if ip in counts:
+    counts[ip] = counts[ip] + 1
+  else:
+    counts[ip] = 1
+  if counts[ip] > limit:
+    print(ip, "attempt", counts[ip], "-> blocked")
+  else:
+    print(ip, "attempt", counts[ip], "-> allowed")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Slow them down", "src": "limit = 3\ncounts = {}\nfor ip in [\"1.1.1.1\", \"1.1.1.1\", \"2.2.2.2\", \"1.1.1.1\", \"1.1.1.1\", \"2.2.2.2\"]:\n  if ip in counts:\n    counts[ip] = counts[ip] + 1\n  else:\n    counts[ip] = 1\n  if counts[ip] > limit:\n    print(ip, \"attempt\", counts[ip], \"-> blocked\")\n  else:\n    print(ip, \"attempt\", counts[ip], \"-> allowed\")"}]}} caption="The first three attempts from `1.1.1.1` were allowed and the fourth was blocked, while `2.2.2.2`, which tried only twice, was unaffected. Limiting attempts is **rate limiting**, and it makes guessing millions of passwords impractical. **Defence:** long, **unique** passwords from a **password manager**, rate limits and lockouts, two-factor authentication, and storing passwords on servers as **salted slow hashes** (bcrypt, Argon2), never as plain text." />
+
+### DDoS: drowning the door
+
+A **distributed denial of service** attack floods a target with traffic from thousands of hijacked devices (a **botnet**) so real users cannot get in. Types: **volumetric** (fill the bandwidth), **protocol** (SYN floods, which exhaust connection tables), **application** (many expensive requests). **Amplification** abuses UDP services that reply with more data than they were sent (the UDP lesson), using a forged source address. **Defence:** absorb it in a large **CDN / scrubbing service** (the previous lesson), rate limit, SYN cookies, close open UDP services, and filter spoofed sources at the network edge.
+
+### Man-in-the-middle and spoofing
+
+An attacker positioned in the path reads or alters traffic: on an open Wi-Fi, through **ARP spoofing**, a forged **DNS** answer, or a rogue access point. **Defence:** **TLS** with proper certificate checks (the previous lesson), HSTS, DNSSEC or DNS over HTTPS, WPA3 Wi-Fi, a VPN on untrusted networks.
+
+### Injection: when input becomes code
+
+```text
+function unsafe(name):
+  return "SELECT * FROM users WHERE name = '" + name + "'"
+function safe(name):
+  return "SELECT * FROM users WHERE name = '" + name.replace("'", "''") + "'"
+trick = "x' OR '1'='1"
+print("unsafe:", unsafe(trick))
+print("safe:  ", safe(trick))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The same input, two outcomes", "src": "function unsafe(name):\n  return \"SELECT * FROM users WHERE name = '\" + name + \"'\"\nfunction safe(name):\n  return \"SELECT * FROM users WHERE name = '\" + name.replace(\"'\", \"''\") + \"'\"\ntrick = \"x' OR '1'='1\"\nprint(\"unsafe:\", unsafe(trick))\nprint(\"safe:  \", safe(trick))"}]}} caption="By joining text straight into a query, the **unsafe** version let the visitor's input change the query's meaning: the condition `'1'='1'` is always true, so it would return every user. The **safe** version treated the quote as plain data. Real code avoids string joining altogether: **parameterised queries** (prepared statements) keep **code and data separate**." />
+
+- **SQL injection:** the above, against the database (the databases story).
+- **Cross-site scripting (XSS):** an attacker's script gets into a web page and runs in other users' browsers, and can steal sessions. **Defence:** escape output, a **Content Security Policy**, `HttpOnly` cookies.
+- **CSRF** (cross-site request forgery): a malicious page makes your logged-in browser send an unwanted request. **Defence:** `SameSite` cookies and anti-forgery tokens.
+
+All come from one mistake: **trusting input**. Treat everything from outside as hostile, **validate** it, and **escape or parameterise** it.
+
+### Malware and ransomware
+
+Malicious software: **viruses**, **trojans**, **spyware**, and **ransomware**, which encrypts your files and demands payment. **Defence:** updates, only installing trusted software, limited user rights, and **offline backups you have tested** (the recovery lesson), since backups turn a catastrophe into an annoyance.
+
+## The principles that matter most
+
+| Principle | Meaning |
+| --- | --- |
+| **Least privilege** | Every person and program gets only the access it needs (the OS permissions lesson) |
+| **Defence in depth** | Many independent layers (firewall, TLS, logins, monitoring, backups): one failure is not fatal |
+| **Patch quickly** | Most attacks use known, already-fixed holes |
+| **Two-factor / passkeys** | A password alone is the weakest link |
+| **Encrypt** | In transit (TLS) and at rest (disk encryption) |
+| **Log and monitor** | You cannot respond to what you cannot see |
+| **Assume breach** | Design so that one compromise does not equal total loss |
+
+**Why do systems differ?** Windows, macOS and Linux each ship with different defaults: Windows is the biggest target (so it has built-in defenders and frequent patches), macOS asks for permission per app (the "sandbox"), and Linux gives experts total control, but a misconfigured server is equally exposed. Security depends far more on **configuration and habits** than on the brand.
+
+## Going deeper: responsible security work
+
+Learning attacks is how defenders get good, but only on systems **you own or have written permission to test**. Breaking into other systems is illegal almost everywhere. Safe places to practise: your own lab, capture-the-flag competitions, platforms such as **TryHackMe**, **Hack The Box**, and **OWASP Juice Shop** (a deliberately vulnerable app). Careers: security engineer, penetration tester, incident responder, and many others. If you find a hole in someone's system, report it through their **responsible disclosure** policy, and never use it.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Reusing passwords.** One leak opens every account.
+- **Skipping updates** because they are annoying.
+- **Trusting any input,** from a form, a URL, an API or a file.
+- **Opening everything "just for testing"** (a database port open to the world with the default password).
+- **Having backups on the same machine** that ransomware encrypts.
+- **Thinking you are too small to be a target.** Attacks are automated and scan everything.
+
+</Note>
+
+<Note kind="life" title="Security around you">
+
+- Your front door: lock (password), spare key kept with someone trusted (recovery), a doorbell camera (monitoring), and not opening to strangers (phishing awareness).
+- A bank: guards, vaults, cameras and procedures, since no single thing is enough.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What should a firewall do with traffic that no rule mentions?", o: ["Allow it", "Deny it (default deny)", "Log it only", "Encrypt it"], a: 1, why: "Forbidden unless allowed." },
+  { q: "What is the root cause of SQL injection?", o: ["Slow servers", "Treating user input as part of the code", "Weak Wi-Fi", "Old routers"], a: 1, why: "Parameterise it." },
+  { q: "Which single habit blocks most account takeovers?", o: ["A secret username", "Two-factor authentication and unique passwords", "Hiding the SSID", "Changing IP"], a: 1, why: "A stolen password is not enough." },
+  { q: "What best limits the damage of ransomware?", o: ["A louder alarm", "Tested offline backups", "A faster CPU", "Bigger disks"], a: 1, why: "Restore instead of paying." }]} />
+
+<Exercise title="rate limit">
+
+Allow at most 2 attempts per address. For the attempts `["9.9.9.9", "9.9.9.9", "9.9.9.9"]`, print "allowed" or "blocked" for each.
+<Fragment slot="solution">
+
+```text
+limit = 2
+counts = {}
+for ip in ["9.9.9.9", "9.9.9.9", "9.9.9.9"]:
+  if ip in counts:
+    counts[ip] = counts[ip] + 1
+  else:
+    counts[ip] = 1
+  if counts[ip] > limit:
+    print("blocked")
+  else:
+    print("allowed")
+```
+
+It prints `allowed`, `allowed`, `blocked`: the third attempt exceeds the limit.
+
+</Fragment>
+</Exercise>

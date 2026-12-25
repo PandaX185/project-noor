@@ -1,0 +1,159 @@
+---
+summary: "A disk knows only numbered blocks. A file system is the structure written on it that turns blocks into files, folders, sizes and names, and that must survive a power cut. See blocks, inodes, free-space maps and journals, and compare ext4, APFS and NTFS."
+mission: "The records office has a million numbered shelves and nothing else. To make \"flight plan, Tuesday\" findable, I must keep an index: which shelves hold each document, which shelves are empty, and what to do if the lights go out half way through filing. That index is the file system."
+minutes: 34
+needs: ["files", "address-spaces"]
+takeaways:
+  - "A disk is a flat array of fixed-size blocks. The file system organises them into files and directories."
+  - "Each file has an inode (metadata plus the list of its blocks). Directories map names to inodes. A bitmap tracks free blocks."
+  - "Files use whole blocks, so there is some waste (internal fragmentation). Files can also be scattered (external fragmentation)."
+  - "A journal records what is about to change, so that after a crash the system repairs itself instead of corrupting data."
+refs:
+  - { title: "OSTEP: File System Implementation", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/file-implementation.pdf", note: "Inodes, bitmaps and directories, from the ground up." }
+  - { title: "Apple: APFS Guide", url: "https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf", note: "The reference for the file system on every Mac and iPhone." }
+---
+
+## From blocks to files
+
+A disk or SSD offers **blocks** (for example 4 KB each), numbered from 0. Nothing more. The file system writes a structure onto those blocks. It needs to answer:
+
+1. Where are the blocks of this file?
+2. Which blocks are free?
+3. Which name means which file?
+4. What if power fails in the middle?
+
+## The free-space map
+
+A simple way to track free blocks is a **bitmap**: one bit (here `true` or `false`) per block.
+
+```text
+bitmap = [true, true, false, false, true, false]
+function allocate_block():
+  for i in range(0, length(bitmap)):
+    if not bitmap[i]:
+      bitmap[i] = true
+      return i
+  return -1
+print(allocate_block())
+print(allocate_block())
+print(allocate_block())
+print(allocate_block())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Finding a free block", "src": "bitmap = [true, true, false, false, true, false]\nfunction allocate_block():\n  for i in range(0, length(bitmap)):\n    if not bitmap[i]:\n      bitmap[i] = true\n      return i\n  return -1\nprint(allocate_block())\nprint(allocate_block())\nprint(allocate_block())\nprint(allocate_block())"}]}} caption="The allocator scans the bitmap for the first `false` and marks it used. When no free block is left it returns −1: the disk is full." />
+
+## The inode
+
+A file's metadata (size, owner, times, permissions) and the list of the blocks that hold its data are stored in a structure called an **inode** (index node). The **directory** only maps a name to an inode number. That is why you can **rename** a file instantly (only the directory changes) and why a file can have several names (**hard links**).
+
+A large file has too many blocks to list in the inode itself, so inodes point to **indirect blocks** (blocks full of block numbers), or store **extents** (a start block and a length, which is far shorter). Modern systems prefer extents.
+
+## Block size and waste
+
+The block is the smallest unit a file can take, so a 1-byte file still uses a whole block.
+
+```text
+block_size = 4
+function blocks_needed(size):
+  return (size + block_size - 1) // block_size
+print(blocks_needed(1))
+print(blocks_needed(4))
+print(blocks_needed(10))
+print(blocks_needed(10) * block_size - 10)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Rounding up", "src": "block_size = 4\nfunction blocks_needed(size):\n  return (size + block_size - 1) // block_size\nprint(blocks_needed(1))\nprint(blocks_needed(4))\nprint(blocks_needed(10))\nprint(blocks_needed(10) * block_size - 10)"}]}} caption="With 4-byte blocks, a size of 1 or 4 takes 1 block, but 10 takes 3, wasting 2 bytes. Small blocks waste little but make big files complicated. Large blocks are faster but waste more on small files." />
+
+## Surviving a crash: the journal
+
+Even a simple change, such as adding a block to a file, touches several things: the bitmap, the inode and the directory. If power fails in the middle, they disagree. Old systems repaired the mess by scanning the whole disk after a bad shutdown (`fsck`, **chkdsk**), which took ages.
+
+A **journal** is a small log. Before changing anything, the file system writes **what it intends to do**, then a **commit** mark, and only then does the real work. After a crash it looks at the journal:
+
+- A complete entry (with commit) is **replayed**.
+- An incomplete entry is **ignored**.
+
+```text
+disk = {a: 1, b: 1}
+journal = []
+function transfer(crash):
+  journal.add("a=0")
+  journal.add("b=2")
+  journal.add("commit")
+  if crash:
+    return
+  disk["a"] = 0
+  disk["b"] = 2
+function recover():
+  if journal[length(journal) - 1] == "commit":
+    disk["a"] = 0
+    disk["b"] = 2
+transfer(true)
+print(disk["a"], disk["b"])
+recover()
+print(disk["a"], disk["b"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A crash half way", "src": "disk = {a: 1, b: 1}\njournal = []\nfunction transfer(crash):\n  journal.add(\"a=0\")\n  journal.add(\"b=2\")\n  journal.add(\"commit\")\n  if crash:\n    return\n  disk[\"a\"] = 0\n  disk[\"b\"] = 2\nfunction recover():\n  if journal[length(journal) - 1] == \"commit\":\n    disk[\"a\"] = 0\n    disk[\"b\"] = 2\ntransfer(true)\nprint(disk[\"a\"], disk[\"b\"])\nrecover()\nprint(disk[\"a\"], disk[\"b\"])"}]}} caption="The crash happens before the real writes, leaving the old values 1 and 1. Recovery sees the commit mark in the journal, and finishes the transfer. The values become 0 and 2. Nothing in between is ever visible." />
+
+A journal usually protects the **structure** (metadata) rather than every byte of data, since logging everything would write all data twice. **Copy-on-write** file systems avoid the problem differently: they never overwrite, they write the new version somewhere else and then flip one pointer.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Main file system | **ext4** (also XFS, **btrfs**, ZFS as an option) | **APFS** | **NTFS** (and **ReFS** for servers) |
+| Crash safety | Journal (ext4, XFS) or copy-on-write (btrfs) | **Copy-on-write**, no journal needed | Journal of metadata |
+| Notable features | **Extents**, huge volumes, many choices | **Snapshots**, instant clones of files, built-in encryption, space sharing | **MFT** (a table with a record for every file), permissions lists, compression, encryption |
+| Case | Sensitive | Insensitive by default | Insensitive by default |
+| Shared by all | **FAT32** and **exFAT** for USB sticks and cameras, since every system reads them | The same | The same |
+
+**Why?** Linux is a shared project with many needs, so it has many file systems, plugged in through one layer (the VFS). Apple controlled its hardware and built APFS around flash storage and snapshots, which is why a backup tool can freeze a copy in a moment. NTFS is older and built for permissions and business networks. FAT remains for one reason: it is so simple that every device can read it.
+
+## Going deeper: fsync, SSDs and checks
+
+- A normal `write` lands in a **cache** in memory. A crash may lose it. `fsync` forces it to the disk. Databases call it at every commit, which is why they are careful and slow compared with a simple write.
+- **SSDs** cannot overwrite in place. They erase large blocks, so the drive keeps its own map (the **FTL**). The **TRIM** command tells it which blocks the file system no longer uses.
+- **Checksums** (btrfs, ZFS) detect silent corruption of data. Plain journals cannot.
+- **RAID** and **backups** protect from a disk dying. A file system is not a backup.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking a deleted file is gone.** Usually only the name and the free-space bit change. The data stays until reused.
+- **Pulling a USB stick without ejecting.** The cache may not have reached it.
+- **Thinking the journal saves your data.** It keeps the structure consistent. The data you were writing may still be lost without `fsync`.
+
+</Note>
+
+<Note kind="life" title="File systems around you">
+
+- A library catalogue: the books are on shelves, but the card index says where.
+- A bank ledger: a transaction is written down first, and only then does money move.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a directory entry hold?", o: ["The file's contents", "The list of free blocks", "A name and the inode number", "The disk model"], a: 2, why: "The inode holds the metadata and blocks." },
+  { q: "Why is renaming a file instant?", o: ["The file is small", "The disk is fast", "Only the directory changes, not the file's blocks", "It is copied"], a: 2, why: "The inode and the data stay where they are." },
+  { q: "What does a journal do after a crash?", o: ["Deletes everything", "Replays the complete entries and ignores the incomplete ones", "Formats the disk", "Nothing"], a: 1, why: "It keeps the structure consistent." },
+  { q: "Why do USB sticks use FAT or exFAT?", o: ["They are the fastest", "Every operating system can read them", "They are the safest", "They need no blocks"], a: 1, why: "Compatibility beats features for portable storage." }]} />
+
+<Exercise title="how much waste?">
+
+With a block size of 4, how many blocks and how many wasted bytes do files of 9, 12 and 13 bytes use?
+<Fragment slot="solution">
+
+```text
+block_size = 4
+function blocks_needed(size):
+  return (size + block_size - 1) // block_size
+for size in [9, 12, 13]:
+  blocks = blocks_needed(size)
+  print(size, blocks, blocks * block_size - size)
+```
+
+9 needs 3 blocks and wastes 3. 12 fits exactly in 3 blocks (no waste). 13 needs 4 blocks and wastes 3. The waste is always less than one block.
+
+</Fragment>
+</Exercise>

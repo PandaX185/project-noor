@@ -1,0 +1,160 @@
+---
+summary: "When two threads touch the same data and at least one changes it, the result can depend on exactly who goes when. Such a race produces bugs that appear once in a million runs and vanish when you look. See the lost update, the lock that prevents it, and why even real kernels have to be careful."
+mission: "Two controllers, one flight board. Both look at it, both see seat 12 free, both give it away. Nothing was wrong with either of them. The trouble is that the board was shared and nothing made them take turns. I want to see exactly how that happens, step by step."
+minutes: 30
+needs: ["threads"]
+takeaways:
+  - "A race condition is a bug where the result depends on the timing of threads."
+  - "Increasing a counter is really three steps (read, add, write), and two threads can interleave them and lose an update."
+  - "A critical section is code that must not run in two threads at once. A lock (mutex) allows only one thread inside."
+  - "Check-then-act bugs and unsynchronised access are the usual causes. Locks fix them but bring slowness and, later, deadlock."
+refs:
+  - { title: "OSTEP: Concurrency: An Introduction", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-intro.pdf", note: "The textbook chapter that shows a lost update step by step." }
+  - { title: "Linux: ThreadSanitizer", url: "https://github.com/google/sanitizers/wiki/ThreadSanitizerCppManual", note: "A tool that finds data races in your programs." }
+---
+
+## One line, three steps
+
+In Python or any language, `counter = counter + 1` looks like one action. For the processor it is three:
+
+1. **Read** the value from memory into a register.
+2. **Add** one to the register.
+3. **Write** the register back to memory.
+
+If two threads run it at the same time, their steps can **interleave**. The kernel can switch threads **between any two steps**, at a moment nobody chose.
+
+```text
+counter = 0
+a = counter
+b = counter
+a = a + 1
+b = b + 1
+counter = a
+counter = b
+print(counter)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The lost update", "src": "counter = 0\na = counter\nb = counter\na = a + 1\nb = b + 1\ncounter = a\ncounter = b\nprint(counter)"}]}} caption="Both threads read 0. Both add one. Both write 1. Two increments happened, but the counter says 1. One update was lost." />
+
+This is a **race condition**. The program has no error message. It runs, gives a wrong answer **some of the time**, and gives a right one when the timing happens to be lucky. Such bugs are famous for disappearing when you add a `print` or run under a debugger, because the timing changes.
+
+## Check, then act
+
+Another classic form is checking a condition and acting on it in two steps, while another thread slips in between.
+
+```text
+balance = 100
+function check(amount):
+  return balance >= amount
+ok1 = check(80)
+ok2 = check(80)
+if ok1:
+  balance = balance - 80
+if ok2:
+  balance = balance - 80
+print(balance)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two withdrawals of 80", "src": "balance = 100\nfunction check(amount):\n  return balance >= amount\nok1 = check(80)\nok2 = check(80)\nif ok1:\n  balance = balance - 80\nif ok2:\n  balance = balance - 80\nprint(balance)"}]}} caption="Both checks see 100 and say yes. Both withdraw. The balance is −60, and the rule “never below zero” is broken." />
+
+The check and the action should have been **one indivisible step**.
+
+## Critical sections and locks
+
+The code that touches shared data and must not be interleaved is the **critical section**. To protect it, threads use a **lock** (also called a **mutex**, for "mutual exclusion"):
+
+1. Take the lock before entering.
+2. If somebody else holds it, **wait**.
+3. Release it on the way out.
+
+```text
+lock = {held: false}
+function acquire(who):
+  if lock["held"]:
+    print(who, "must wait")
+    return false
+  lock["held"] = true
+  print(who, "got the lock")
+  return true
+function release(who):
+  lock["held"] = false
+  print(who, "released")
+acquire("A")
+acquire("B")
+release("A")
+acquire("B")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A lock in action", "src": "lock = {held: false}\nfunction acquire(who):\n  if lock[\"held\"]:\n    print(who, \"must wait\")\n    return false\n  lock[\"held\"] = true\n  print(who, \"got the lock\")\n  return true\nfunction release(who):\n  lock[\"held\"] = false\n  print(who, \"released\")\nacquire(\"A\")\nacquire(\"B\")\nrelease(\"A\")\nacquire(\"B\")"}]}} caption="B asks while A holds the lock, and must wait. Once A releases, B gets it. Only one thread is ever inside." />
+
+A lock makes a section **atomic** from the others' point of view. In real machines it needs help from the processor: a special instruction such as **compare-and-swap** or **test-and-set**, which checks and changes a value in one uninterruptible step. You cannot build a lock out of plain "if" statements, for the same reason the race exists.
+
+## The cost of locks
+
+- A lock held **too long** makes threads queue up. The program becomes sequential again.
+- A lock held **too briefly** protects nothing if it is not around the whole critical section.
+- **Several locks** can lead to **deadlock** (a later lesson).
+- The best defence is to **share less**: keep data private to a thread, or pass messages, or use data that never changes (**immutable**).
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Lock for programs | `pthread_mutex`, built on **futex** | `pthread_mutex`, `os_unfair_lock`, and Grand Central Dispatch queues | `CRITICAL_SECTION`, **SRW locks**, and `Mutex` kernel objects |
+| Fast path | An uncontended lock never enters the kernel | The same | The same for critical sections and SRW locks |
+| Atomic operations | Compiler built-ins on top of compare-and-swap | The same, with `<stdatomic.h>` | `Interlocked...` functions |
+| Inside the kernel | **spinlocks**, mutexes, RCU | Spinlocks, mutexes | Spinlocks, queued locks, executive resources |
+
+**Why alike?** All three run on processors that provide the same basic tools (compare-and-swap), so the building blocks match. The differences are about **cost**: a lock that is free should not cost a system call (we learned how dear they are). A lock that is taken puts the thread to **sleep** in the kernel rather than burning the processor. Inside the kernel the rules are stricter: the kernel must sometimes use a **spinlock**, which loops until free, because it is not allowed to sleep at that moment.
+
+## Going deeper: atomics, memory order and lock-free
+
+- **Atomic variables** make single operations like "add one" indivisible with no lock at all, using the processor's own instructions.
+- Processors and compilers **reorder** instructions for speed. Two threads may see writes in a different order. A **memory model** says what is guaranteed, and **barriers** force order.
+- **Lock-free** structures use compare-and-swap in a retry loop instead of locks. They are very hard to get right.
+- **Race detectors** (ThreadSanitizer) watch memory accesses of a running program and report the ones that are not protected.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking `x = x + 1` is safe.** It is three steps for the processor.
+- **Locking only the writer.** If readers do not lock, they may see half-updated data.
+- **Checking outside the lock.** The check and the action must both be inside the same locked section.
+- **Believing "it worked in testing".** A race may need a rare timing. Thousands of passing runs prove nothing.
+
+</Note>
+
+<Note kind="life" title="Races around you">
+
+- Two people booking the last seat, both seeing it free, on different phones.
+- Two cooks reading "salt: 1 jar", both using it, and both thinking they used the last jar.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Why can two threads incrementing one counter lose an update?", o: ["Addition is unreliable", "The counter is too small", "Read, add and write are separate steps, and they can interleave", "The kernel deletes data"], a: 2, why: "Both can read the same old value and both write back old plus one." },
+  { q: "What is a critical section?", o: ["A fast loop", "Code touching shared data that must not run in two threads at once", "A part of the kernel", "A crash"], a: 1, why: "It is the part a lock protects." },
+  { q: "Why can a lock not be built from ordinary if statements?", o: ["If is slow", "Locks are old", "The check and the set are two steps, so another thread can slip in between", "The kernel forbids it"], a: 2, why: "The processor must provide an atomic instruction such as compare-and-swap." },
+  { q: "What is the best defence against races?", o: ["More threads", "Share less, and keep data private or immutable", "Bigger locks everywhere", "Restart often"], a: 1, why: "Data that is not shared cannot race." }]} />
+
+<Exercise title="fix the withdrawal">
+
+Rewrite the third example so that the check and the withdrawal happen together for each request, one after the other. What is the final balance?
+<Fragment slot="solution">
+
+```text
+account = {balance: 100}
+function withdraw(amount):
+  if account["balance"] >= amount:
+    account["balance"] = account["balance"] - amount
+    return true
+  return false
+print(withdraw(80))
+print(withdraw(80))
+print(account["balance"])
+```
+
+Doing the check and the action in one step (which a lock would enforce between threads) gives `true`, `false` and a balance of 20. Because the second check now sees the updated balance, the rule holds.
+
+</Fragment>
+</Exercise>

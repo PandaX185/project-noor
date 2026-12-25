@@ -30,12 +30,12 @@ With a list you can write it, but there is a catch hiding in the next line:
 
 ```text
 queue = ["Ana", "Omar"]
-queue.add("Sara")
+queue.add("Maya")
 print(queue.pop(0))
 print(queue)
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "Three people in a queue", "src": "queue = [\"Ana\", \"Omar\"]\nqueue.add(\"Sara\")\nprint(queue.pop(0))\nprint(queue)"}]}} caption="`pop(0)` takes the first. Ana was first in line, and she is first to leave." />
+<Sim name="code" opts={{"programs": [{"name": "Three people in a queue", "src": "queue = [\"Ana\", \"Omar\"]\nqueue.add(\"Maya\")\nprint(queue.pop(0))\nprint(queue)"}]}} caption="`pop(0)` takes the first. Ana was first in line, and she is first to leave." />
 
 ### The hidden cost
 
@@ -103,7 +103,7 @@ A **deque** (say "deck") allows adding and taking at **both** ends. A deque can 
 - **Games of fairness**, such as this one: pass the potato three times, the holder is out.
 
 ```text
-players = ["Ana", "Omar", "Sara", "Ali"]
+players = ["Ana", "Omar", "Maya", "Ali"]
 passes = 3
 while length(players) > 1:
   for i in range(0, passes):
@@ -113,7 +113,7 @@ while length(players) > 1:
 print(players[0], "wins")
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "The hot potato game", "src": "players = [\"Ana\", \"Omar\", \"Sara\", \"Ali\"]\npasses = 3\nwhile length(players) > 1:\n  for i in range(0, passes):\n    players.add(players.pop(0))\n  out = players.pop(0)\n  print(out, \"is out\")\nprint(players[0], \"wins\")"}]}} caption="Each pass takes the front person and puts them at the back (`pop(0)` then `add`). It is a rotating queue." />
+<Sim name="code" opts={{"programs": [{"name": "The hot potato game", "src": "players = [\"Ana\", \"Omar\", \"Maya\", \"Ali\"]\npasses = 3\nwhile length(players) > 1:\n  for i in range(0, passes):\n    players.add(players.pop(0))\n  out = players.pop(0)\n  print(out, \"is out\")\nprint(players[0], \"wins\")"}]}} caption="Each pass takes the front person and puts them at the back (`pop(0)` then `add`). It is a rotating queue." />
 
 ### Breadth-first: exploring in rings
 
@@ -187,17 +187,17 @@ Sometimes first come, first served is wrong. An ambulance outranks a taxi. A **p
 
 <Exercise title="the ticket counter">
 
-Customers take a ticket and wait. Write code that starts with the queue `["Ana", "Omar", "Sara"]`, serves two customers (print their names) and prints who is still waiting.
+Customers take a ticket and wait. Write code that starts with the queue `["Ana", "Omar", "Maya"]`, serves two customers (print their names) and prints who is still waiting.
 <Fragment slot="solution">
 
 ```text
-waiting = ["Ana", "Omar", "Sara"]
+waiting = ["Ana", "Omar", "Maya"]
 for i in range(0, 2):
   print("Now serving", waiting.pop(0))
 print("Waiting:", waiting)
 ```
 
-Ana and Omar are served in the order they arrived, and Sara is left. On a long queue, replace the list with a structure that dequeues in `O(1)`, such as a circular buffer or a linked list with a tail.
+Ana and Omar are served in the order they arrived, and Maya is left. On a long queue, replace the list with a structure that dequeues in `O(1)`, such as a circular buffer or a linked list with a tail.
 
 </Fragment>
 </Exercise>

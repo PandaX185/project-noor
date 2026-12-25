@@ -1,0 +1,145 @@
+---
+summary: "كتير مبتحتاجش الصفوف، بتحتاج رقم عنها: كام واحد، والمجموع، والمتوسط، والأفضل. الـ aggregate functions بتضغط صفوف كتير لقيمة واحدة، وGROUP BY بتعملها مرة لكل مجموعة. هتتعلم COUNT وSUM وAVG وMIN وMAX وGROUP BY وHAVING."
+mission: "المديرة مش عايزة تقرا عشرة آلاف ورقة. عايزة تعرف: كام طالب في كل مدينة، ومتوسط الدرجات في كل مادة. لازم أتعلم أطوي كومة صفوف لملخص صغير، مجموعة بمجموعة."
+minutes: 28
+needs: ["sql-queries"]
+takeaways:
+  - "الـ aggregate function بتاخد صفوف كتير وبترجّع قيمة واحدة: COUNT وSUM وAVG وMIN وMAX."
+  - "الـ GROUP BY بتقسّم الصفوف لمجموعات حسب قيمة عمود، والـ aggregates بتشتغل مرة لكل مجموعة."
+  - "الـ WHERE بتفلتر الصفوف قبل التجميع. والـ HAVING بتفلتر المجموعات بعده."
+  - "كل عمود في SELECT لازم يكون في GROUP BY أو جوّه aggregate."
+refs:
+  - { title: "SQLBolt: Queries with aggregates", url: "https://sqlbolt.com/lesson/select_queries_with_aggregates", note: "تمرين تفاعلي على COUNT وAVG وGROUP BY." }
+  - { title: "PostgreSQL: Aggregate functions", url: "https://www.postgresql.org/docs/current/functions-aggregate.html", note: "القايمة الكاملة، بما فيها الأقل شيوعًا." }
+---
+
+## صفوف كتير جوّه، قيمة واحدة بره
+
+```sql
+SELECT COUNT(*), AVG(score), MAX(score) FROM grades;
+```
+
+من غير `GROUP BY` الجدول كله **مجموعة واحدة**. النتيجة **صف واحد**: عدد الدرجات ومتوسطها وأعلاها.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["SELECT COUNT(*), AVG(score), MAX(score), MIN(score) FROM grades", "SELECT course, COUNT(*) AS n, AVG(score) AS average FROM grades GROUP BY course", "SELECT city, COUNT(*) AS students FROM students GROUP BY city ORDER BY students DESC", "SELECT course, AVG(score) AS average FROM grades GROUP BY course HAVING AVG(score) > 70"]}} caption="شغّل كل استعلام وراجع الأرقام بإيدك على الجدول: الأولانيين صغيرين كفاية تجمعهم في دماغك." />
+
+| الدالة | النتيجة | قيم NULL |
+| --- | --- | --- |
+| `COUNT(*)` | عدد الصفوف | بتتعد |
+| `COUNT(col)` | عدد الصفوف اللي `col` فيها مش NULL | بتتخطى |
+| `SUM(col)` | المجموع | بتتخطى |
+| `AVG(col)` | المتوسط | بتتخطى (فمش بتتقسم عليها) |
+| `MIN(col)` و`MAX(col)` | الأصغر والأكبر | بتتخطى |
+
+```text
+scores = [90, 70, 60, 85, 78]
+total = reduce(scores, (a, b) -> a + b, 0)
+print(length(scores), total, total / length(scores))
+function bigger(a, b):
+  if a > b:
+    return a
+  return b
+best = reduce(scores, bigger, 0)
+print(best)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الـ aggregate هو fold", "src": "scores = [90, 70, 60, 85, 78]\ntotal = reduce(scores, (a, b) -> a + b, 0)\nprint(length(scores), total, total / length(scores))\nfunction bigger(a, b):\n  if a > b:\n    return a\n  return b\nbest = reduce(scores, bigger, 0)\nprint(best)"}]}} caption="جمع كل الدرجات هو لوب بمجموع متراكم. ده اللي `reduce` بتعمله. COUNT وSUM وMIN وMAX كلهم folds." />
+
+## GROUP BY: إجابة لكل مجموعة
+
+"المتوسط لكل مادة" معناها: وزّع الصفوف على أكوام، كوم لكل مادة، واعمل متوسط كل كوم.
+
+```text
+grades = [{course: "math", score: 90}, {course: "art", score: 70}, {course: "math", score: 60}, {course: "art", score: 85}, {course: "math", score: 78}]
+groups = {}
+for g in grades:
+  c = g["course"]
+  if not (c in groups):
+    groups[c] = []
+  groups[c].add(g["score"])
+for c in ["math", "art"]:
+  s = groups[c]
+  total = reduce(s, (a, b) -> a + b, 0)
+  print(c, length(s), total / length(s))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أكوام، وبعدين ملخص", "src": "grades = [{course: \"math\", score: 90}, {course: \"art\", score: 70}, {course: \"math\", score: 60}, {course: \"art\", score: 85}, {course: \"math\", score: 78}]\ngroups = {}\nfor g in grades:\n  c = g[\"course\"]\n  if not (c in groups):\n    groups[c] = []\n  groups[c].add(g[\"score\"])\nfor c in [\"math\", \"art\"]:\n  s = groups[c]\n  total = reduce(s, (a, b) -> a + b, 0)\n  print(c, length(s), total / length(s))"}]}} caption="الكود بيبني كوم لكل مادة، وبعدين بيلخّص كل واحد. الـ `GROUP BY course` بتعمل ده بالظبط في سطر، والـ databases بتعمله بـ hash table أو بالترتيب." />
+
+القاعدة الذهبية: مع GROUP BY، كل عمود في `SELECT` لازم يكون **عمود تجميع أو جوّه aggregate**. `SELECT name, COUNT(*) ... GROUP BY city` ملهاش معنى: أنهي اسم مجموعة Cairo تعرضه؟
+
+## WHERE ولا HAVING؟
+
+- **WHERE** بتفلتر **الصفوف**، **قبل** التجميع. مبتشوفش الـ aggregates.
+- **HAVING** بتفلتر **المجموعات**، **بعد** التجميع. وتقدر تستخدم aggregates.
+
+```sql
+SELECT course, AVG(score) AS average
+FROM grades
+WHERE score >= 60          -- الصفوف الأول
+GROUP BY course
+HAVING AVG(score) > 70;    -- المجموعات بعد كده
+```
+
+الترتيب الكامل دلوقتي: FROM وWHERE وGROUP BY وHAVING وSELECT وORDER BY وLIMIT.
+
+## منتجات حقيقية
+
+| | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| فوق الأساسيات | إضافات قليلة | `FILTER` وـ`STRING_AGG` وـ**window functions** وـ`GROUPING SETS` | `GROUP_CONCAT` وwindow functions (8.0) | `STRING_AGG` وwindow functions وـ`ROLLUP` |
+| الصرامة | بتسمح بعمود مش متجمّع (بتاخد أي صف) | **بترفضه** | بترفضه افتراضيًا (`ONLY_FULL_GROUP_BY`) | بترفضه |
+
+**ليه؟** MySQL القديمة وSQLite كانوا بيقبلوا استعلامات زي دي وبيرجّعوا قيمة عشوائية، وده كان بيخبّي bugs. والصرامة في PostgreSQL وSQL Server هي اللي المعيار قاصدها.
+
+## ندخل أعمق: window functions وOLAP
+
+- الـ **Window functions** (`SUM(x) OVER (PARTITION BY ...)`) بتحسب aggregate **من غير** ما تطوي الصفوف: مجموع متراكم، ترتيب جوّه مجموعة.
+- **قواعد التحليلات** بتخزّن بـ**العمود** فـ `SUM(score)` بتقرا عمود الدرجة بس، مش كل حقل في كل صف. عشان كده ClickHouse وBigQuery سريعين أوي على الـ aggregates.
+- **Aggregates تقريبية** (`APPROX_COUNT_DISTINCT`) بتتنازل عن شوية دقة مقابل توفير كبير على جداول ضخمة.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تختار عمود مش متجمّع.** مفيش له قيمة واحدة لكل مجموعة.
+- **تستخدم WHERE مع aggregate.** استخدم HAVING.
+- **AVG لأرقام صحيحة في قسمة.** بعض الـ databases بتعمل قسمة صحيحة. افحص، أو حوّل لـ decimal.
+- **COUNT(col) بدل COUNT(*).** الأولى بتتخطى NULL.
+
+</Note>
+
+<Note kind="life" title="الـ aggregation حواليك">
+
+- تقرير مدرسة: متوسط الفصل وأعلى درجة وعدد الغايبين.
+- إجمالي يوم في محل، وأكتر صنف مبيعًا.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ GROUP BY بتعمل إيه؟", o: ["بترتّب الجدول", "بتقسّم الصفوف لمجموعات، فالـ aggregates بتشتغل مرة لكل مجموعة", "بتمسح المكرر", "بتعمل join"], a: 1, why: "صف نتيجة لكل مجموعة." },
+  { q: "إيه الفرق بين WHERE وHAVING؟", o: ["مفيش", "WHERE بتفلتر الصفوف قبل التجميع، وHAVING بتفلتر المجموعات بعده", "HAVING أسرع", "WHERE للأرقام بس"], a: 1, why: "الـ HAVING تقدر تستخدم aggregates." },
+  { q: "الـ COUNT(col) بتعمل إيه مع NULL؟", o: ["بتعدّها", "بتتخطاها", "error", "بتعدّها مرتين"], a: 1, why: "الـ COUNT(*) بتعدّ كل الصفوف." },
+  { q: "أنهي استعلام غلط في SQL الصارمة؟", o: ["SELECT city, COUNT(*) FROM students GROUP BY city", "SELECT name, COUNT(*) FROM students GROUP BY city", "SELECT COUNT(*) FROM students", "SELECT MAX(age) FROM students"], a: 1, why: "الـ `name` لا متجمّع ولا aggregate." }]} />
+
+<Exercise title="ملخصك الخاص">
+
+في صندوق الـ SQL، لاقي **عدد الطلبة ومتوسط العمر لكل مدينة**، للمدن اللي فيها 2 طلبة على الأقل بس.
+<Fragment slot="solution">
+
+```text
+students = [{city: "Cairo", age: 20}, {city: "Giza", age: 22}, {city: "Cairo", age: 19}, {city: "Aswan", age: 25}, {city: "Giza", age: 21}]
+groups = {}
+for s in students:
+  c = s["city"]
+  if not (c in groups):
+    groups[c] = []
+  groups[c].add(s["age"])
+for c in ["Cairo", "Giza", "Aswan"]:
+  ages = groups[c]
+  if length(ages) >= 2:
+    print(c, length(ages), reduce(ages, (a, b) -> a + b, 0) / length(ages))
+```
+
+الـ SQL هي `SELECT city, COUNT(*), AVG(age) FROM students GROUP BY city HAVING COUNT(*) >= 2`. الـ HAVING هي المكان الصح لـ "اتنين على الأقل"، لأنها خاصية **المجموعة**.
+
+</Fragment>
+</Exercise>

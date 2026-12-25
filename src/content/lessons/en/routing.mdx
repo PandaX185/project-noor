@@ -1,0 +1,197 @@
+---
+summary: "A router receives a packet, looks at its destination address and decides the next road. Learn the routing table, the \"most specific route wins\" rule (longest prefix match), the default route, how routers learn routes automatically (OSPF inside a company, BGP between companies), and how the whole internet is held together by autonomous systems."
+mission: "A parcel arrives at a sorting centre. The clerk does not know the whole journey. The clerk only knows the next centre to send it to, from a card of rules: \"anything for this district goes this way, everything else goes to the big hub\". If every centre's card is right, the parcel arrives. I want to understand how the cards are written, and how thousands of centres keep them up to date."
+minutes: 32
+needs: ["subnetting"]
+takeaways:
+  - "A router holds a **routing table**: prefixes, each with a **next hop** (and an interface)."
+  - "It picks the **longest matching prefix**: the most specific route wins. `0.0.0.0/0` is the **default route**, a catch-all."
+  - "Routers never know the whole path: each decides **one hop** only. Routing is hop-by-hop."
+  - "Routes are learned with **routing protocols**: OSPF (inside an organisation), BGP (between organisations, the glue of the internet)."
+refs:
+  - { title: "How the Internet is routed (Cloudflare: What is BGP?)", url: "https://www.cloudflare.com/learning/security/glossary/what-is-bgp/", note: "The protocol that glues the internet together." }
+  - { title: "Visual traceroute / Looking glass (bgp.he.net)", url: "https://bgp.he.net", note: "Look up which networks announce which prefixes." }
+  - { title: "Computer Networks: Routing (Kurose, Ross)", url: "https://gaia.cs.umass.edu/kurose_ross/", note: "Distance-vector and link-state, explained step by step." }
+---
+
+## The routing table
+
+Every host and every router has a table. Typical home laptop:
+
+| Destination | Next hop | Meaning |
+| --- | --- | --- |
+| `192.168.1.0/24` | (directly connected) | My own network: send directly |
+| `0.0.0.0/0` | `192.168.1.1` | Anything else: give it to the router at .1 |
+
+That second row is the **default route**, the "everything else goes to the hub" rule. Your laptop knows almost nothing about the internet, and does not need to.
+
+A router in the middle has many more rows, one for each destination network it knows how to reach.
+
+## Longest prefix match
+
+Several rows can match one destination. The rule: **the most specific one wins**, which means the one with the **longest prefix**.
+
+```text
+function to_number(address):
+  total = 0
+  for p in address.split("."):
+    total = total * 256 + number(p)
+  return total
+function size_of(prefix):
+  size = 1
+  for i in range(0, 32 - prefix):
+    size = size * 2
+  return size
+table = [{net: "0.0.0.0", prefix: 0, via: "the ISP"}, {net: "10.0.0.0", prefix: 8, via: "router A"}, {net: "10.1.0.0", prefix: 16, via: "router B"}]
+function route(dest):
+  best = nothing
+  for entry in table:
+    size = size_of(entry["prefix"])
+    if to_number(dest) // size == to_number(entry["net"]) // size:
+      if best == nothing:
+        best = entry
+      else:
+        if entry["prefix"] > best["prefix"]:
+          best = entry
+  return best["via"]
+print("10.1.5.9 ->", route("10.1.5.9"))
+print("10.9.9.9 ->", route("10.9.9.9"))
+print("8.8.8.8 ->", route("8.8.8.8"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The most specific road", "src": "function to_number(address):\n  total = 0\n  for p in address.split(\".\"):\n    total = total * 256 + number(p)\n  return total\nfunction size_of(prefix):\n  size = 1\n  for i in range(0, 32 - prefix):\n    size = size * 2\n  return size\ntable = [{net: \"0.0.0.0\", prefix: 0, via: \"the ISP\"}, {net: \"10.0.0.0\", prefix: 8, via: \"router A\"}, {net: \"10.1.0.0\", prefix: 16, via: \"router B\"}]\nfunction route(dest):\n  best = nothing\n  for entry in table:\n    size = size_of(entry[\"prefix\"])\n    if to_number(dest) // size == to_number(entry[\"net\"]) // size:\n      if best == nothing:\n        best = entry\n      else:\n        if entry[\"prefix\"] > best[\"prefix\"]:\n          best = entry\n  return best[\"via\"]\nprint(\"10.1.5.9 ->\", route(\"10.1.5.9\"))\nprint(\"10.9.9.9 ->\", route(\"10.9.9.9\"))\nprint(\"8.8.8.8 ->\", route(\"8.8.8.8\"))"}]}} caption="`10.1.5.9` matches three rows: the default `/0`, the `/8` and the `/16`. The `/16` is the longest, so it goes to router B. `10.9.9.9` fits the default and the `/8`, so router A. `8.8.8.8` fits only the default, so the ISP. A general rule with specific exceptions, which is also how real signs work: “all trucks to the port, except hazardous loads to gate 4”." />
+
+This lets a small table be correct, and lets an operator **override** part of a block (a more specific route to send a block of addresses somewhere else).
+
+## Hop by hop
+
+No router knows the whole trip. Each looks up the destination in its own table, picks a next hop, **rewrites the link-layer frame** for that link (a new MAC address for the next device), decrements the TTL, and forwards. The IP source and destination stay the same all the way. If a router has no matching route (and no default), it drops the packet and sends back an ICMP "destination unreachable".
+
+Two views of a router's work:
+
+- **Control plane:** figuring out the table (running routing protocols). Slow, clever, in software.
+- **Data plane (forwarding):** looking up each packet and sending it. Super fast, in hardware (special chips and memory called **TCAM**), billions of lookups a second.
+
+## How do tables get filled?
+
+1. **Connected:** the networks on its own interfaces, automatically.
+2. **Static:** an administrator types a route. Simple, predictable, but never adapts to a failure.
+3. **Dynamic:** routers **tell each other** what they can reach, using a routing protocol, so tables update when links change.
+
+### Shortest paths: how a protocol thinks
+
+```text
+edges = [["A", "B", 1], ["B", "C", 2], ["A", "C", 5], ["C", "D", 1]]
+dist = {A: 0, B: 99, C: 99, D: 99}
+for r in range(0, 3):
+  for e in edges:
+    if dist[e[0]] + e[2] < dist[e[1]]:
+      dist[e[1]] = dist[e[0]] + e[2]
+    if dist[e[1]] + e[2] < dist[e[0]]:
+      dist[e[0]] = dist[e[1]] + e[2]
+print("cheapest cost from A:", dist)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Costs spread through the network", "src": "edges = [[\"A\", \"B\", 1], [\"B\", \"C\", 2], [\"A\", \"C\", 5], [\"C\", \"D\", 1]]\ndist = {A: 0, B: 99, C: 99, D: 99}\nfor r in range(0, 3):\n  for e in edges:\n    if dist[e[0]] + e[2] < dist[e[1]]:\n      dist[e[1]] = dist[e[0]] + e[2]\n    if dist[e[1]] + e[2] < dist[e[0]]:\n      dist[e[0]] = dist[e[1]] + e[2]\nprint(\"cheapest cost from A:\", dist)"}]}} caption="Starting from A, each router keeps improving its estimate: B costs 1, C costs 3 (through B, cheaper than the direct link of 5), and D costs 4. This is the heart of routing protocols: every link has a **cost**, and routers find the **cheapest** path. If the B–C link dies, the same calculation, run again, finds the direct A–C link with cost 5 and the table updates by itself." />
+
+Two families:
+
+| | Link-state (**OSPF**, IS-IS) | Distance-vector (**RIP**, parts of **BGP**) |
+| --- | --- | --- |
+| Each router learns | The **whole map**, then computes shortest paths itself (Dijkstra) | Only its neighbours' **distance estimates** (Bellman-Ford) |
+| Speed of reacting | Fast | Slower, can loop for a while |
+| Used for | Inside one organisation | Small networks, and between organisations (BGP) |
+
+## The internet: autonomous systems and BGP
+
+The internet is thousands of independent networks (an **autonomous system**, or **AS**: an ISP, a university, a company, a cloud). Each has a number (an **ASN**) and runs its own routing inside. Between ASes, they use **BGP** (Border Gateway Protocol): each AS **announces** "I can reach these prefixes" to its neighbours, who pass the announcement on, with the **path of ASes** attached.
+
+BGP is not about the shortest path. It is about **policy and business**: who do I pay, who pays me, whom do I swap traffic with for free (**peering**)? An ISP often prefers a customer's route over a peer's, and a peer's over a paid transit route, even if it is longer.
+
+| Relationship | Meaning |
+| --- | --- |
+| **Customer to provider (transit)** | You pay for access to the whole internet |
+| **Peering** | Two networks exchange traffic between their own customers, usually free |
+
+## Why BGP matters, and fails
+
+BGP runs on **trust**: if a network announces a prefix it does not own, others may believe it.
+
+- **2008:** a Pakistani ISP announced a more specific route for YouTube to block it locally, and it leaked to the world. YouTube vanished for much of the internet for about two hours.
+- **2021:** Facebook's own maintenance command **withdrew** its BGP routes. The whole company, including its internal tools, disappeared from the internet for about six hours.
+
+Defences: **RPKI** (signing which AS may announce which prefix), filters, and monitoring. Adoption is growing.
+
+## Real systems
+
+| | See the routing table |
+| --- | --- |
+| **Linux** | `ip route`. A Linux box with forwarding on (`net.ipv4.ip_forward=1`) is a router. FRRouting, Bird run routing protocols on Linux |
+| **macOS** | `netstat -rn` |
+| **Windows** | `route print`. Windows Server can route too |
+| **Dedicated routers** | Cisco (IOS), Juniper (Junos), Arista, Huawei, MikroTik. Most home routers are small Linux machines |
+
+**Why do they differ?** Every system keeps the same table idea, and the kernel does the same longest-prefix lookup. Linux (and many "white-box" routers) optimise for **openness and flexibility**; Cisco and Juniper for **specialised hardware** that forwards at terabits per second. The commands differ because each vendor's history differs, not the algorithm.
+
+## Going deeper: asymmetric routes and traceroute
+
+The path **to** a server and the path **back** can differ, because each direction is routed separately and by policy. `traceroute` shows only the outgoing path. A "slow" internet may be a slow **return** route that you cannot see. This is why network engineers ask for traces from **both ends**.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking packets follow a planned route.** Each router decides alone, and routes can change mid-conversation.
+- **Forgetting the default route.** Without it, anything unlisted is unreachable.
+- **Assuming the shortest path is used.** BGP follows policy.
+- **Overlapping or wrong static routes** that create loops. The TTL is the safety net.
+
+</Note>
+
+<Note kind="life" title="Routing around you">
+
+- A satnav, rerouting when a road closes: the map is updated and the shortest path is recomputed.
+- Train stations: you only need the next platform, not the whole timetable.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which route wins when several match?", o: ["The first one", "The longest prefix (most specific)", "The shortest prefix", "The newest"], a: 1, why: "Specific beats general." },
+  { q: "What is `0.0.0.0/0`?", o: ["An error", "The default route, matching everything", "A broadcast", "A loopback"], a: 1, why: "Catch-all." },
+  { q: "Which protocol connects different organisations on the internet?", o: ["OSPF", "RIP", "BGP", "ARP"], a: 2, why: "Between autonomous systems." },
+  { q: "Does a router know the whole path of a packet?", o: ["Yes", "No, only the next hop", "Only in the same country", "Only for TCP"], a: 1, why: "Hop by hop." }]} />
+
+<Exercise title="longest prefix">
+
+Add a more specific route `10.1.5.0/24 via router C` to the table, and show that `10.1.5.9` now goes to router C.
+<Fragment slot="solution">
+
+```text
+function to_number(address):
+  total = 0
+  for p in address.split("."):
+    total = total * 256 + number(p)
+  return total
+function size_of(prefix):
+  size = 1
+  for i in range(0, 32 - prefix):
+    size = size * 2
+  return size
+table = [{net: "10.1.0.0", prefix: 16, via: "router B"}, {net: "10.1.5.0", prefix: 24, via: "router C"}]
+function route(dest):
+  best = nothing
+  for entry in table:
+    size = size_of(entry["prefix"])
+    if to_number(dest) // size == to_number(entry["net"]) // size:
+      if best == nothing:
+        best = entry
+      else:
+        if entry["prefix"] > best["prefix"]:
+          best = entry
+  return best["via"]
+print(route("10.1.5.9"))
+```
+
+Both rows match, and the /24 is longer than the /16, so it prints `router C`.
+
+</Fragment>
+</Exercise>

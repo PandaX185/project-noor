@@ -1,0 +1,167 @@
+---
+summary: "People remember names, and networks route numbers. DNS is the worldwide, distributed phone book that turns example.com into 93.184.216.34. Learn the hierarchy (root, TLD, authoritative), what a resolver does, record types (A, AAAA, CNAME, MX, TXT, NS), caching and TTL, and why DNS is both essential and a favourite target."
+mission: "Nobody addresses a letter with a number. People say \"the bakery on the corner\". The post office keeps a directory that turns names into street addresses, and the directory is not in one book: the big book says which shelf holds the \"bakery\" book, which says which page holds the bakery. I want to learn how the directory is split, and why it answers in milliseconds."
+minutes: 30
+needs: ["sockets"]
+takeaways:
+  - "**DNS** (Domain Name System) maps **names** to **addresses** (and other data)."
+  - "It is a **hierarchy**: the **root** knows the **TLDs** (`.com`, `.eg`), each TLD knows the **domains**, each domain's own **authoritative** servers know their names."
+  - "Your computer asks a **recursive resolver** (from your ISP, or 1.1.1.1, 8.8.8.8), which does the walking and **caches** answers for their **TTL**."
+  - "Record types: **A** (IPv4), **AAAA** (IPv6), **CNAME** (alias), **MX** (mail), **TXT** (text, used for verification), **NS** (name servers)."
+refs:
+  - { title: "How DNS works (comic-style walkthrough)", url: "https://howdns.works", note: "A friendly illustrated story of a lookup." }
+  - { title: "Cloudflare Learning: What is DNS?", url: "https://www.cloudflare.com/learning/dns/what-is-dns/", note: "Records, resolvers and caching, with diagrams." }
+  - { title: "RFC 1035: Domain names, implementation", url: "https://www.rfc-editor.org/rfc/rfc1035", note: "The original DNS specification." }
+---
+
+## Why a hierarchy?
+
+In the early internet, one file called `HOSTS.TXT` listed every name, copied to every machine. It stopped working as soon as the net grew. DNS (1983) replaced it with a **distributed** database: no single server knows everything, and no single organisation edits it all.
+
+A name is read **right to left**: `www.example.com.` (there is an invisible dot at the end for the **root**). `com` is the top-level domain, `example` is a domain registered under it, and `www` is a name that the owner of `example.com` created.
+
+| Level | Example | Run by |
+| --- | --- | --- |
+| **Root** | `.` | 13 named server groups (A to M), copies in hundreds of places, run by several organisations |
+| **TLD** | `.com`, `.org`, `.eg`, `.dev` | Registries (Verisign for `.com`, others for country codes) |
+| **Domain** | `example.com` | The owner, or a provider (Cloudflare, Route 53...) |
+| **Host name** | `www.example.com` | The owner's zone file |
+
+## A lookup, step by step
+
+Your browser asks the operating system. If the OS does not know, it asks the **recursive resolver**, which does the hard work:
+
+```text
+tld = {}
+tld["example.com"] = "ns1.example.com"
+zones = {}
+zones["www.example.com"] = "93.184.216.34"
+function resolve(name):
+  parts = name.split(".")
+  last = parts[length(parts) - 1]
+  domain = parts[length(parts) - 2] + "." + last
+  print("1. ask a root server: who handles .", last, "?")
+  print("2. ask the .", last, "server: who handles", domain, "?")
+  print("3. ask", tld[domain], ": what is the address of", name, "?")
+  return zones[name]
+print("answer:", resolve("www.example.com"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three questions", "src": "tld = {}\ntld[\"example.com\"] = \"ns1.example.com\"\nzones = {}\nzones[\"www.example.com\"] = \"93.184.216.34\"\nfunction resolve(name):\n  parts = name.split(\".\")\n  last = parts[length(parts) - 1]\n  domain = parts[length(parts) - 2] + \".\" + last\n  print(\"1. ask a root server: who handles .\", last, \"?\")\n  print(\"2. ask the .\", last, \"server: who handles\", domain, \"?\")\n  print(\"3. ask\", tld[domain], \": what is the address of\", name, \"?\")\n  return zones[name]\nprint(\"answer:\", resolve(\"www.example.com\"))"}]}} caption="The resolver asked a **root** server (which says “`.com` is handled over there”), then the **`.com`** server (which says “example.com's name servers are over there”), then the **authoritative** server (which finally gives the address). It never needed to know everything: each level only knows who is **responsible** for the level below." />
+
+In practice, the resolver already knows the root servers and has seen `.com` thousands of times, so most lookups skip straight to the last step or are answered from the cache.
+
+## Caching and TTL
+
+```text
+cache = {}
+clock = {now: 0}
+function lookup(name, ttl):
+  if name in cache:
+    if cache[name]["expires"] > clock["now"]:
+      print("t =", clock["now"], name, "answered from the cache")
+      return nothing
+  print("t =", clock["now"], name, "asked the network")
+  cache[name] = {expires: clock["now"] + ttl}
+lookup("example.com", 60)
+clock["now"] = 30
+lookup("example.com", 60)
+clock["now"] = 100
+lookup("example.com", 60)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Remembering for a while", "src": "cache = {}\nclock = {now: 0}\nfunction lookup(name, ttl):\n  if name in cache:\n    if cache[name][\"expires\"] > clock[\"now\"]:\n      print(\"t =\", clock[\"now\"], name, \"answered from the cache\")\n      return nothing\n  print(\"t =\", clock[\"now\"], name, \"asked the network\")\n  cache[name] = {expires: clock[\"now\"] + ttl}\nlookup(\"example.com\", 60)\nclock[\"now\"] = 30\nlookup(\"example.com\", 60)\nclock[\"now\"] = 100\nlookup(\"example.com\", 60)"}]}} caption="The first lookup went to the network. Thirty seconds later the answer was still fresh, so it came from the cache. After 100 seconds the 60-second **TTL** had run out, so the resolver asked again. TTL (time to live) is set by the domain owner. Short TTLs (60 seconds) allow quick changes, long ones (a day) lower load and delay." />
+
+Caches exist at **every** level: the browser, the operating system, the router, the ISP's resolver. That is why "I changed my DNS but it still shows the old site" is so common: the old answer is being remembered somewhere, until its TTL expires. This is also called **propagation**, though nothing is really travelling.
+
+## Record types
+
+| Type | Meaning | Example |
+| --- | --- | --- |
+| **A** | Name to IPv4 address | `example.com → 93.184.216.34` |
+| **AAAA** | Name to IPv6 address | `example.com → 2606:2800:...` |
+| **CNAME** | This name is an alias of another | `www → example.com` |
+| **MX** | Where to deliver the domain's mail (with priority) | `10 mail.example.com` |
+| **TXT** | Free text: ownership proofs, **SPF/DKIM/DMARC** (anti-spam) | `v=spf1 include:...` |
+| **NS** | Which servers are authoritative for the zone | `ns1.example.com` |
+| **SOA** | Zone details (serial, refresh) | |
+
+Try it: `dig example.com` (Linux, macOS) or `nslookup example.com` (everywhere, including Windows) shows the answer and the TTL.
+
+## DNS as the internet's steering wheel
+
+Because every connection starts with a lookup, DNS is a very powerful place to **steer traffic**:
+
+- **Load balancing:** one name returns several addresses.
+- **Geo-routing:** the answer depends on where you are, so you reach the nearest server. CDNs rely on this (a later lesson).
+- **Failover:** health checks remove dead servers from the answer.
+- **Blocking:** a resolver that refuses to answer for known bad domains (family filters, Pi-hole, corporate security).
+
+## Real systems
+
+| | DNS on the machine |
+| --- | --- |
+| **Linux** | `/etc/resolv.conf` or **systemd-resolved** (`resolvectl`). The program calls `getaddrinfo()` |
+| **macOS** | **mDNSResponder** handles unicast and local `.local` names (Bonjour) |
+| **Windows** | The **DNS Client** service, with a cache (`ipconfig /displaydns`, `ipconfig /flushdns`) |
+| **Resolver software** | **BIND**, **Unbound**, **Knot**, Windows DNS Server. Public resolvers: 1.1.1.1 (Cloudflare), 8.8.8.8 (Google), 9.9.9.9 (Quad9) |
+
+**Why do they differ?** All speak the same protocol (usually UDP port 53, TCP for big answers). The operating systems differ in **how the local cache and settings are kept**, and in extras: macOS adds local-name discovery by default, and Linux distributions vary in which service manages `resolv.conf`. This is a frequent source of "works on my laptop, not on the server".
+
+## Privacy and security
+
+Classic DNS is **unencrypted** and **unauthenticated**: anyone on the path can read your lookups or forge answers (**DNS spoofing** or **cache poisoning**).
+
+- **DoT / DoH** (DNS over TLS / HTTPS) encrypt the lookup between you and the resolver. Browsers and Android/iOS support them.
+- **DNSSEC** adds **signatures** to records, so a resolver can verify an answer is genuine (it proves authenticity, not secrecy).
+- **Hijacking** (a changed registrar login, a stolen account) lets attackers redirect a whole domain. Lock your registrar account with two-factor authentication.
+
+## Going deeper: why DNS is so reliable
+
+DNS runs with enormous **redundancy** and **caching**: the root has hundreds of copies spread by **anycast** (the same address announced from many places, so your packets go to the nearest). Even if all root servers vanished, most of the internet would keep working for hours from caches. When it does fail (**Dyn, 2016**, a huge attack on a DNS provider took many big sites offline), it often shows that sites **depended on a single DNS provider**. Large sites use several.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting TTL** when planning a change: lower it a day before, then change.
+- **Putting a CNAME at the root** of a domain (`example.com` itself). It conflicts with the other records there.
+- **Blaming "the internet is down"** when only DNS is failing: try the IP address directly.
+- **Using one DNS provider** for something critical.
+
+</Note>
+
+<Note kind="life" title="DNS around you">
+
+- The contacts app: you tap "Mama" and the phone dials the number.
+- A signposted road: you follow "Alexandria", and each junction knows the next sign.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does DNS do?", o: ["Encrypts traffic", "Maps names to addresses and other data", "Routes packets", "Assigns IPs"], a: 1, why: "A distributed directory." },
+  { q: "What decides how long an answer may be cached?", o: ["The browser", "The record's TTL", "The router", "The ISP"], a: 1, why: "Set by the domain owner." },
+  { q: "Which record points `www` at another name?", o: ["A", "MX", "CNAME", "NS"], a: 2, why: "An alias." },
+  { q: "Which tells where a domain's email goes?", o: ["A", "MX", "TXT", "NS"], a: 1, why: "Mail exchange." }]} />
+
+<Exercise title="a longer lookup">
+
+Resolve `shop.example.org` with the same function, after adding the `org` data to the tables. Print the answer.
+<Fragment slot="solution">
+
+```text
+tld = {}
+tld["example.org"] = "ns1.example.org"
+zones = {}
+zones["shop.example.org"] = "198.51.100.7"
+function resolve(name):
+  parts = name.split(".")
+  last = parts[length(parts) - 1]
+  domain = parts[length(parts) - 2] + "." + last
+  return zones[name]
+print(resolve("shop.example.org"))
+```
+
+It prints `198.51.100.7`: the domain is `example.org`, and its name server holds the address of `shop`.
+
+</Fragment>
+</Exercise>

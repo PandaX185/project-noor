@@ -1,0 +1,147 @@
+---
+summary: "Before you create a table you must decide what the tables should be. Entity-relationship design is the habit of listing the things you keep facts about, the facts, and how the things relate, and turning that picture into tables, keys and links. Learn one-to-many, many-to-many and the junction table."
+mission: "A new records office is being built from scratch. Nobody has drawn a table yet. The clerks sit with paper and answer three questions: what kinds of things do we keep, what do we know about each, and how are they connected. Get this right and the tables nearly write themselves. Get it wrong and every later lesson hurts."
+minutes: 30
+needs: ["relational-model", "joins"]
+takeaways:
+  - "An entity is a kind of thing (student, course). Attributes are its facts. A relationship links entities."
+  - "Relationships come in three shapes: one-to-one, one-to-many (the foreign key goes on the \"many\" side), and many-to-many (needs a third, junction table)."
+  - "Each entity becomes a table with a primary key. Each one-to-many becomes a foreign key. Each many-to-many becomes a junction table."
+  - "Design starts from the questions the system must answer, and from the nouns in the description."
+refs:
+  - { title: "Lucidchart: Entity relationship diagram tutorial", url: "https://www.lucidchart.com/pages/er-diagrams", note: "How to draw the boxes and lines." }
+  - { title: "Database Design for Mere Mortals (Hernandez)", url: "https://www.informit.com/store/database-design-for-mere-mortals-9780136788041", note: "A friendly book on designing tables from requirements." }
+---
+
+## From a description to tables
+
+Suppose the school says: *"Students enrol in courses. Each course is taught by one teacher. A student can take many courses, and a course has many students."* Underline the **nouns**: student, course, teacher. These are the **entities**. For each, list the **facts** (attributes): a student has a name and a city; a course has a title and a number of credits. And look at the verbs: *enrol in*, *teach*: these are **relationships**.
+
+A common drawing is the **ER diagram**: a box per entity, and a line per relationship, with marks on the ends for "one" and "many".
+
+## The three shapes of relationship
+
+| Shape | Example | In tables |
+| --- | --- | --- |
+| **One-to-one** | A person and their passport | A foreign key with a UNIQUE constraint (or merge into one table) |
+| **One-to-many** | One teacher, many courses | A foreign key on the **many** side (`courses.teacher_id`) |
+| **Many-to-many** | Students and courses | A **junction** table with two foreign keys |
+
+### One-to-many: the key lives on the many side
+
+Each course has exactly one teacher, so a course row carries `teacher_id`. You cannot put the course ids into the teacher's row: a cell holds one value, and the list would break every rule of the last lessons.
+
+### Many-to-many: the junction table
+
+A student takes many courses, and a course has many students. No column can hold that. The solution is a **third table**, one row per **pair**:
+
+```sql
+CREATE TABLE enrolments (
+  student_id INTEGER REFERENCES students(id),
+  course_id  INTEGER REFERENCES courses(id),
+  PRIMARY KEY (student_id, course_id)
+);
+```
+
+The junction table is also the right home for facts about **the pair itself**: the date of enrolment, the grade. The primary key is the **two columns together**, so a student cannot enrol in the same course twice.
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}]
+courses = [{id: 10, title: "math"}, {id: 20, title: "art"}]
+enrolments = [{student: 1, course: 10}, {student: 1, course: 20}, {student: 2, course: 10}]
+for e in enrolments:
+  who = ""
+  what = ""
+  for s in students:
+    if s["id"] == e["student"]:
+      who = s["name"]
+  for c in courses:
+    if c["id"] == e["course"]:
+      what = c["title"]
+  print(who, "takes", what)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Reading the pairs", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}]\ncourses = [{id: 10, title: \"math\"}, {id: 20, title: \"art\"}]\nenrolments = [{student: 1, course: 10}, {student: 1, course: 20}, {student: 2, course: 10}]\nfor e in enrolments:\n  who = \"\"\n  what = \"\"\n  for s in students:\n    if s[\"id\"] == e[\"student\"]:\n      who = s[\"name\"]\n  for c in courses:\n    if c[\"id\"] == e[\"course\"]:\n      what = c[\"title\"]\n  print(who, \"takes\", what)"}]}} caption="Each row of `enrolments` is a pair of ids. Looking up the two names recovers who takes what. The tables on both ends are untouched, and a new enrolment is just a new row." />
+
+## A method that works
+
+1. **Collect the questions.** "Which students take math?", "What is each teacher's workload?"
+2. **List nouns and facts.** Each noun is a candidate table.
+3. **Choose the primary keys.** A meaningless number, usually.
+4. **Draw the relationships and their shapes.** Ask both ways: can one X have many Y? Can one Y have many X?
+5. **Put the foreign keys in.** On the many side, or in a junction table.
+6. **Check against the questions.** Can each be answered by joining these tables?
+7. **Normalise** (the next lesson), so that each fact lives once.
+
+## Naming and style
+
+- **Singular or plural:** pick one (`student` or `students`) and keep to it.
+- **Names** in lower case with underscores (`student_id`) are safe on every database.
+- **Do not hide two facts in one column** ("Cairo, Egypt"). Split them.
+- **Timestamps** (`created_at`) are cheap and often valuable later.
+
+## Tools, and the real world
+
+| | Notes |
+| --- | --- |
+| **Diagram tools** | dbdiagram.io, draw.io, MySQL Workbench, pgModeler, SQL Server Management Studio |
+| **Code first** | Many frameworks (Django, Rails, Entity Framework) generate the tables from classes, and the migrations from changes |
+| **Reverse** | Most databases can draw the diagram of an existing schema |
+
+**Why diagram?** The cost of a design mistake grows. A wrong column is easy to fix on day one, and painful with ten million rows and fifty programs using it.
+
+## Going deeper: patterns
+
+- **Hierarchies** (employee and manager) use a foreign key to **the same table**.
+- **Inheritance** (a person is a student or a teacher) has three common designs: one table with a type column, one table per type, or a shared table plus one per type.
+- **Time:** to keep history ("where did Maya live in 2020?") store rows with a start and an end date, instead of overwriting.
+- **Soft facts:** tags, preferences and unusual attributes can go in a JSON column when a table would be too rigid.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Comma-separated lists in a cell.** Make a table instead.
+- **One giant table** with everything in it. It repeats facts and breeds anomalies.
+- **Using names as keys.** They change and repeat.
+- **Designing from the screen layout.** Design from the facts, and the screens can change freely.
+
+</Note>
+
+<Note kind="life" title="Design around you">
+
+- A school timetable: teachers, rooms, classes and times, each with its own list, joined by who is where, when.
+- A wedding plan: guests, tables and seats, and who sits next to whom.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Where does the foreign key go in a one-to-many relationship?", o: ["On the \"one\" side", "On the \"many\" side", "In a third table", "Nowhere"], a: 1, why: "Each course row says which teacher it has." },
+  { q: "How do you represent a many-to-many relationship?", o: ["A list in a cell", "Two columns", "A junction table with two foreign keys", "A bigger table"], a: 2, why: "One row per pair." },
+  { q: "What would be the primary key of the enrolments table?", o: ["A name", "The two ids together", "The date", "None needed"], a: 1, why: "It prevents enrolling twice." },
+  { q: "Where would \"the grade a student got in a course\" be stored?", o: ["In `students`", "In `courses`", "In the junction table", "In a new database"], a: 2, why: "It is a fact about the pair." }]} />
+
+<Exercise title="a designer's turn">
+
+A library: books, members, and loans (a member borrows many books, and a book is borrowed by many members over time). List the tables, their keys and the foreign keys. Where do you store the due date?
+<Fragment slot="solution">
+
+```text
+books = [{id: 1, title: "Dune"}, {id: 2, title: "Emma"}]
+members = [{id: 7, name: "Maya"}, {id: 8, name: "Omar"}]
+loans = [{book: 1, member: 7, due: "05-01"}, {book: 2, member: 7, due: "05-08"}, {book: 1, member: 8, due: "05-15"}]
+for l in loans:
+  title = ""
+  name = ""
+  for b in books:
+    if b["id"] == l["book"]:
+      title = b["title"]
+  for m in members:
+    if m["id"] == l["member"]:
+      name = m["name"]
+  print(name, "has", title, "until", l["due"])
+```
+
+Tables: `books(id)`, `members(id)`, and the junction `loans(book_id, member_id, loan_date, due, returned)`. The due date is a fact about the **pair** at one **moment**, so it lives in the junction table. Because the same member may borrow the same book again later, the key would include the loan date, or a loan id of its own.
+
+</Fragment>
+</Exercise>

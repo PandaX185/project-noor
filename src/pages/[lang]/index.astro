@@ -24,7 +24,7 @@ const first = href(`${lang}/machine/why-binary/`);
   </div>
 </Base>
 <script>
-  import { done, save } from '../../sims/progress';
+  import { done, exportFile, importFile } from '../../sims/progress';
   const go = document.getElementById('go') as HTMLAnchorElement;
   const last = localStorage.getItem('nour:last');
   if (last && /^[a-z]+\/[a-z0-9-]+$/.test(last)) { go.href = `${go.dataset.root}${last}/`; go.textContent = go.dataset.resume!; }
@@ -33,18 +33,7 @@ const first = href(`${lang}/machine/why-binary/`);
   if (!last || d.includes(last.split('/')[1])) { const n = d.length ? [...document.querySelectorAll<HTMLElement>('#bench [data-for]')].find((x) => !d.includes(x.dataset.for!)) : undefined; if (n) { go.href = n.getAttribute('href')!; go.textContent = `${go.dataset.build} ${n.querySelector('b')!.textContent}`; } }
   const file = document.getElementById('file') as HTMLInputElement;
   const msg = document.getElementById('pmsg')!;
-  document.getElementById('exp')!.addEventListener('click', () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ nour: 1, done: done() })], { type: 'application/json' }));
-    a.download = 'nour-progress.json'; a.click(); URL.revokeObjectURL(a.href);
-  });
+  document.getElementById('exp')!.addEventListener('click', exportFile);
   document.getElementById('imp')!.addEventListener('click', () => file.click());
-  file.addEventListener('change', async () => {
-    try {
-      const v = JSON.parse(await file.files![0].text());
-      if (v.nour !== 1 || !Array.isArray(v.done) || !v.done.every((x: unknown) => typeof x === 'string')) throw 0;
-      save([...done(), ...v.done]); msg.textContent = msg.dataset.ok!;
-    } catch { msg.textContent = msg.dataset.bad!; }
-    file.value = '';
-  });
+  file.addEventListener('change', async () => { msg.textContent = (await importFile(file.files![0])) ? msg.dataset.ok! : msg.dataset.bad!; file.value = ''; });
 </script>

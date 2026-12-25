@@ -1,0 +1,255 @@
+---
+summary: "Dynamic programming is a small family of standard tables, and most new problems turn out to be one of them with the labels changed. This lesson fills four: routes across a grid (up + left), knapsack (take it or skip it), longest common subsequence (two strings on the two axes) and edit distance (delete, insert, replace). Each one starts with the same sentence: what does one cell mean? Once you can answer that, the code almost writes itself."
+mission: "The pattern room in the warehouse has a tiled floor and a wall covered with sample grids. The foreman hands me four jobs that look nothing alike: count the routes across the tiled floor, pack the most useful tools into one sack, find the longest shared thread between two scrolls, and measure how far apart two words are. Four puzzles, four notebooks? I want to see whether it is really one table with the labels swapped, and walk out with a recipe I can use on the next problem before writing a single line."
+minutes: 35
+needs: ["dp-intro"]
+takeaways:
+  - "Most DP tables are one idea: a cell holds the best answer for a small piece of the problem and is built from a few neighbours that are already filled. Which neighbours (up, left, diagonal) is the whole secret."
+  - "Grid paths: `dp[r][c] = dp[r - 1][c] + dp[r][c - 1]`, because the last step into a cell came from above or from the left. Base: every edge cell is 1."
+  - "Knapsack: rows are items, columns are capacity. For item i either skip it (`dp[i - 1][w]`) or take it (`value + dp[i - 1][w - wt]`). The take branch reads row i - 1, so an item is never used twice."
+  - "With two strings, put one on the rows and one on the columns: equal letters look diagonally, different letters look up and left. The bottom-right cell is the answer."
+refs:
+  - { title: "Longest common subsequence (Wikipedia)", url: "https://en.wikipedia.org/wiki/Longest_common_subsequence", note: "The two-string table, the diagonal match, and how to walk back for the answer itself." }
+  - { title: "Knapsack problem (Wikipedia)", url: "https://en.wikipedia.org/wiki/Knapsack_problem", note: "Take it or skip it, the 0/1 table, and the variant where an item can be taken many times." }
+  - { title: "Edit distance (Wikipedia)", url: "https://en.wikipedia.org/wiki/Edit_distance", note: "Delete, insert, replace: measuring the gap between two words with a table." }
+---
+
+## Four puzzles, one notebook
+
+The previous lesson showed the trick: work out each small answer once, write it down, read it back. But which small answer do you write down? Almost every DP problem is the same table in different clothes: a grid of cells, each cell reading a few neighbours that are already filled and keeping the best of what they say. This lesson fills four famous tables. The code for each one is about the same length as the one before, and the idea is exactly the same in all four.
+
+## Counting routes on a tiled floor
+
+Picture a floor of square tiles, `rows + 1` tiles tall and `cols + 1` tiles wide. A robot starts on the top-left tile and wants to reach the bottom-right tile. Every move goes one tile down or one tile right. How many different routes can it take?
+
+You do not have to walk every route by hand. Look at the **last move** into tile (r, c). Any route that ends there came either from the tile directly above, (r - 1, c), with a step down, or from the tile directly left, (r, c - 1), with a step right. No route is counted twice, because its last step is one or the other. So
+
+`dp[r][c] = dp[r - 1][c] + dp[r][c - 1]`
+
+with one base rule: on the top edge (r = 0) or the left edge (c = 0) there is exactly one route, the straight one. `dp[r][c]` means **the number of routes from the start to tile (r, c)**.
+
+```text
+function paths(rows, cols):
+  dp = []
+  for r in range(0, rows + 1):
+    row = []
+    for c in range(0, cols + 1):
+      if r == 0 or c == 0:
+        row.add(1)
+      else:
+        row.add(dp[r - 1][c] + row[c - 1])
+    dp.add(row)
+  return dp[rows][cols]
+print(paths(2, 3))
+print(paths(4, 4))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "How many routes across the floor", "src": "function paths(rows, cols):\n  dp = []\n  for r in range(0, rows + 1):\n    row = []\n    for c in range(0, cols + 1):\n      if r == 0 or c == 0:\n        row.add(1)\n      else:\n        row.add(dp[r - 1][c] + row[c - 1])\n    dp.add(row)\n  return dp[rows][cols]\nprint(paths(2, 3))\nprint(paths(4, 4))"}]}} caption="`paths(2, 3)` prints 10 and `paths(4, 4)` prints 70. `dp` is a list of rows: the outer loop walks the rows from top to bottom, and the inner loop walks the columns from left to right. When `dp[r][c]` is computed, `dp[r - 1][c]` is the finished row above and `row[c - 1]` is the cell just to its left, so both numbers are already there. For `paths(2, 3)` the table is `[[1, 1, 1, 1], [1, 2, 3, 4], [1, 3, 6, 10]]`. The answer is the bottom-right cell, `dp[rows][cols]`. The two loops are the fill order: swap them and the code reads cells that are still missing." />
+
+Why not just count by hand? The number of routes grows fast: 70 for a 5 by 5 floor, 184756 for an 11 by 11 one. Walking every route takes time proportional to the answer, while the table does one addition per tile: 25 tiles for the first floor, 121 for the second. Each cell is a tiny question with a one-line answer, and every answer is reused by the cells to its right and below.
+
+And if a tile is broken? Give it the value 0: no route can leave a tile nobody can stand on. The sum takes care of the rest, and changing the code for that is the exercise at the end.
+
+## Take it or skip it: knapsack
+
+Cables and tools are lined up at the door, each with a weight and a value (how useful it will be on the job). You have one sack that holds at most `cap` kilos, and every item is a single piece: it goes in or it stays out. What is the most valuable load?
+
+Now two things change at once: how many items you are allowed to choose from, and how much room is left in the sack. One axis for each. `dp[i][w]` means **the best total value you can get from the first i items with a sack that holds w kilos**. Row 0 (no items yet) and column 0 (no room) are all 0.
+
+For cell (i, w), the only new thing in the world is item i. Either you skip it, and the answer is what the first i - 1 items manage with the same room: `dp[i - 1][w]`. Or you take it, if it fits (`wt <= w`): it fills `wt` kilos and brings `val`, and the first i - 1 items have to share what is left, `w - wt`. So taking it gives `val + dp[i - 1][w - wt]`. Keep the larger of the two. Taking is not a greedy promise here; it is just one of two candidates for the cell.
+
+```text
+function knapsack(weights, values, cap):
+  n = length(weights)
+  dp = []
+  for i in range(0, n + 1):
+    row = []
+    for w in range(0, cap + 1):
+      if i == 0 or w == 0:
+        row.add(0)
+      else:
+        wt = weights[i - 1]
+        val = values[i - 1]
+        best = dp[i - 1][w]
+        if wt <= w:
+          take = val + dp[i - 1][w - wt]
+          if take > best:
+            best = take
+        row.add(best)
+    dp.add(row)
+  return dp[n][cap]
+w = [2, 3, 4, 5]
+v = [3, 4, 5, 6]
+print(knapsack(w, v, 5))
+print(knapsack(w, v, 8))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A sack of 5 kilos and a sack of 8", "src": "function knapsack(weights, values, cap):\n  n = length(weights)\n  dp = []\n  for i in range(0, n + 1):\n    row = []\n    for w in range(0, cap + 1):\n      if i == 0 or w == 0:\n        row.add(0)\n      else:\n        wt = weights[i - 1]\n        val = values[i - 1]\n        best = dp[i - 1][w]\n        if wt <= w:\n          take = val + dp[i - 1][w - wt]\n          if take > best:\n            best = take\n        row.add(best)\n    dp.add(row)\n  return dp[n][cap]\nw = [2, 3, 4, 5]\nv = [3, 4, 5, 6]\nprint(knapsack(w, v, 5))\nprint(knapsack(w, v, 8))"}]}} caption="`knapsack(w, v, 5)` prints 7 and `knapsack(w, v, 8)` prints 10. With capacity 5 the best load is the 2-kilo item (value 3) plus the 3-kilo item (value 4): 5 kilos, value 7. With capacity 8 it is the 3-kilo item plus the 5-kilo item: 8 kilos, value 10. Each item goes in at most once: there is one 2-kilo item, not four. The table for capacity 5 is `[[0, 0, 0, 0, 0, 0], [0, 0, 3, 3, 3, 3], [0, 0, 3, 4, 4, 7], [0, 0, 3, 4, 5, 7], [0, 0, 3, 4, 5, 7]]`. Look at row 2 (the items of weights 2 and 3), column 5: skipping item 2 gives `dp[1][5] = 3`; taking it gives `4 + dp[1][5 - 3] = 4 + 3 = 7`. So `dp[2][5] = 7`. Row 4 copies row 3 in every column, because the 5-kilo item of value 6 never beats what the first three items already manage." />
+
+Keep an eye on which row the take branch reads: `dp[i - 1][w - wt]`, the row above, which only knows the first i - 1 items. That is exactly what stops item i from being taken again. Swap it for `row[w - wt]`, the row being built, and the same item can go into the sack as many times as the capacity allows: capacity 8 would print 12, from four copies of the 2-kilo item. That variant has a name of its own, unbounded knapsack, and for coins it is the `min_coins` table from the previous lesson.
+
+## Two strings on the two axes: longest common subsequence
+
+A subsequence of a string is what remains after deleting some of its letters without changing the order of the rest. `stone` has subsequences such as `one`, `toe`, `sne` and `sone`, but not `noe` (the n comes after the o). The **longest common subsequence** (LCS for short) of two strings is the longest string that is a subsequence of both. `ABCBDAB` and `BDCABA` share `BCBA` and `BDAB`, both of length 4, and nothing longer, even though the two strings never share more than two equal letters in a row. Where would you start looking for something so scattered?
+
+Put one string on the rows and the other on the columns. `dp[i][j]` means **the length of the LCS of the first i letters of a and the first j letters of b**. Row 0 and column 0 are 0: one of the two prefixes is empty, so nothing is shared. For every other cell, look at the last letter of each prefix, `a[i - 1]` and `b[j - 1]`.
+
+- **Same letter.** There is always a best answer that uses this pair: `dp[i - 1][j - 1] + 1`. The `1` is the matched letter, and the rest of the answer lives in the two shorter prefixes.
+- **Different letters.** They cannot be matched with each other, so at least one of them is thrown away. The answer is the better of `dp[i - 1][j]` (throw away `a[i - 1]`) and `dp[i][j - 1]` (throw away `b[j - 1]`).
+
+```text
+function lcs(a, b):
+  n = length(a)
+  m = length(b)
+  dp = []
+  for i in range(0, n + 1):
+    row = []
+    for j in range(0, m + 1):
+      if i == 0 or j == 0:
+        row.add(0)
+      else:
+        if a[i - 1] == b[j - 1]:
+          row.add(dp[i - 1][j - 1] + 1)
+        else:
+          up = dp[i - 1][j]
+          if row[j - 1] > up:
+            up = row[j - 1]
+          row.add(up)
+    dp.add(row)
+  return dp[n][m]
+print(lcs("ABCBDAB", "BDCABA"))
+print(lcs("stone", "strong"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The longest shared thread", "src": "function lcs(a, b):\n  n = length(a)\n  m = length(b)\n  dp = []\n  for i in range(0, n + 1):\n    row = []\n    for j in range(0, m + 1):\n      if i == 0 or j == 0:\n        row.add(0)\n      else:\n        if a[i - 1] == b[j - 1]:\n          row.add(dp[i - 1][j - 1] + 1)\n        else:\n          up = dp[i - 1][j]\n          if row[j - 1] > up:\n            up = row[j - 1]\n          row.add(up)\n    dp.add(row)\n  return dp[n][m]\nprint(lcs(\"ABCBDAB\", \"BDCABA\"))\nprint(lcs(\"stone\", \"strong\"))"}]}} caption="`lcs(“ABCBDAB”, “BDCABA”)` prints 4 and `lcs(“stone”, “strong”)` prints 4. The table for `stone` and `strong` is `[[0, 0, 0, 0, 0, 0, 0], [0, 1, 1, 1, 1, 1, 1], [0, 1, 2, 2, 2, 2, 2], [0, 1, 2, 2, 3, 3, 3], [0, 1, 2, 2, 3, 4, 4], [0, 1, 2, 2, 3, 4, 4]]`. The rows are prefixes of `stone` (empty, s, st, sto, ston, stone) and the columns are prefixes of `strong` (empty, s, st, str, stro, stron, strong). Cell (4, 5) compares `n` with `n`: same letter, so it copies the diagonal `dp[3][4] = 3` and adds 1, giving 4 (`ston`). Cell (3, 3) compares `o` with `r`: different, so it takes the bigger of up (2) and left (2) and stays 2. Only the matches make a number rise, and they rise diagonally; every mismatch copies the bigger neighbour." />
+
+The function returns `dp[n][m]`, the bottom-right cell. That is the length. To see the shared string itself you have to walk back through the table, and that walk is the same for every table in this lesson (it is in Going deeper).
+
+## Three moves: edit distance
+
+How many single-letter edits does it take to turn `cat` into `cart`? One: insert an `r`. And `kitten` into `sitting`? Three: replace `k` with `s`, replace `e` with `i`, insert a `g`. The **edit distance** between two strings is the fewest edits like these that get you from one to the other, where one edit deletes a letter, inserts a letter, or replaces a letter.
+
+`dp[i][j]` means **the fewest edits that turn the first i letters of a into the first j letters of b**. The first row and the first column are the easy cases: turning the empty string into the first j letters of b needs j insertions, so `dp[0][j] = j`, and turning the first i letters of a into the empty string needs i deletions, so `dp[i][0] = i`. For every other cell, compare `a[i - 1]` with `b[j - 1]` and try all three possible last moves:
+
+- **Delete** `a[i - 1]`: one edit, and what remains is the first i - 1 letters of a against the first j letters of b: `dp[i - 1][j] + 1`.
+- **Insert** `b[j - 1]` at the end: one edit, and what remains is a's first i letters against b's first j - 1 letters: `dp[i][j - 1] + 1`.
+- **Replace** `a[i - 1]` with `b[j - 1]`: `dp[i - 1][j - 1] + cost`, where `cost` is 0 when the two letters are already equal and 1 when they are not. When the letters are equal, this move is "keep this letter".
+
+Take the smallest of the three.
+
+```text
+function edit(a, b):
+  n = length(a)
+  m = length(b)
+  dp = []
+  for i in range(0, n + 1):
+    row = []
+    for j in range(0, m + 1):
+      if i == 0:
+        row.add(j)
+      else:
+        if j == 0:
+          row.add(i)
+        else:
+          cost = 1
+          if a[i - 1] == b[j - 1]:
+            cost = 0
+          best = dp[i - 1][j] + 1
+          if row[j - 1] + 1 < best:
+            best = row[j - 1] + 1
+          if dp[i - 1][j - 1] + cost < best:
+            best = dp[i - 1][j - 1] + cost
+          row.add(best)
+    dp.add(row)
+  return dp[n][m]
+print(edit("cat", "cart"))
+print(edit("kitten", "sitting"))
+print(edit("", "abc"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "How far apart two words are", "src": "function edit(a, b):\n  n = length(a)\n  m = length(b)\n  dp = []\n  for i in range(0, n + 1):\n    row = []\n    for j in range(0, m + 1):\n      if i == 0:\n        row.add(j)\n      else:\n        if j == 0:\n          row.add(i)\n        else:\n          cost = 1\n          if a[i - 1] == b[j - 1]:\n            cost = 0\n          best = dp[i - 1][j] + 1\n          if row[j - 1] + 1 < best:\n            best = row[j - 1] + 1\n          if dp[i - 1][j - 1] + cost < best:\n            best = dp[i - 1][j - 1] + cost\n          row.add(best)\n    dp.add(row)\n  return dp[n][m]\nprint(edit(\"cat\", \"cart\"))\nprint(edit(\"kitten\", \"sitting\"))\nprint(edit(\"\", \"abc\"))"}]}} caption="`edit(“cat”, “cart”)` prints 1, `edit(“kitten”, “sitting”)` prints 3, and `edit(“”, “abc”)` prints 3 (three insertions). `best` starts as the delete option and is lowered by the other two one at a time, which is the same as taking the smallest of the three. The code reads like the table: up, left, diagonal. The delete and insert options both cost exactly 1 here; the diagonal option costs 0 only when the letters match. That single `cost` is the difference between “these two letters are a match” and “I had to change one”." />
+
+<Sim name="dpviz" opts={{"rows": ["", "c", "a", "t"], "cols": ["", "c", "a", "r", "t"], "values": [[0, 1, 2, 3, 4], [1, 0, 1, 2, 3], [2, 1, 0, 1, 2], [3, 2, 1, 1, 1]], "diag": true}} caption="Press “Next cell” to fill the edit distance table that turns cat into cart. Rows are prefixes of cat and columns are prefixes of cart. Each cell looks at three neighbours: above (delete), left (insert) and diagonal (replace or keep). Try to guess each number before it appears. When the table is done, the last cell shows the edit distance, 1." />
+
+## One table, many stories
+
+Here are the four tables side by side. Look at the column called "reads", because that column is the whole lesson.
+
+| Problem | What one cell means | Reads | Base case |
+| --- | --- | --- | --- |
+| Grid paths | routes from the start to tile (r, c) | up and left | top edge and left edge are 1 |
+| Knapsack | best value from the first i items with capacity w | up (skip), and row above in column w - wt (take) | row 0 and column 0 are 0 |
+| LCS | longest common subsequence of the first i letters of a and the first j of b | diagonal + 1 if the letters match, otherwise up and left | row 0 and column 0 are 0 |
+| Edit distance | fewest edits between the first i letters of a and the first j of b | up + 1, left + 1, diagonal + cost | row 0 is 0, 1, 2, ...; column 0 is 0, 1, 2, ... |
+
+So when a new problem lands on your desk, do not start typing a loop. Answer these five questions on paper first:
+
+1. **What does one cell mean?** Write it as a sentence with no code in it: "`dp[i][j]` is the ... of the first i ... and the first j ...". If you cannot say it in a sentence, the table is not ready.
+2. **Which smaller cells does it read?** Look at the last decision the problem makes (the last step, the last item, the last letter). Each choice leads to a cell one row up, one column left, or one step diagonally.
+3. **What are the base cases?** The empty cases (no items, no room, an empty string, the edges of the floor) go in row 0 and column 0, or on the edges.
+4. **In what order do you fill?** Row by row, left to right works when every cell only reads up, left or diagonal. Check that a cell never needs a cell that comes later in your loops.
+5. **Where is the answer?** Usually the bottom-right cell: the whole of both inputs. Sometimes it is the best cell of the last row, so read the question again before returning.
+
+Most "new" DP problems are one of these four with a different story and, maybe, a small twist (a broken tile, a cost for using an item, a third word). Find which table it is closest to, and change as little as possible.
+
+## Going deeper
+
+- **You rarely need the whole table.** Every cell in this lesson reads only the row above it and the row being built. So you can keep just two rows: `prev` for the row above and `row` for the current one, fill `row` using `prev`, and then set `prev = row`. Memory drops from "items × capacity" to "capacity", which matters when the capacity is 100000 and the items number in the thousands. The cost: once a row is thrown away you can no longer walk back through it.
+- **Walking back gives the answer itself.** The last cell is a number, not the choices. For LCS, start at `dp[n][m]`: if the letters match and the number equals the diagonal plus 1, write the letter down and step diagonally; otherwise step to whichever of the up and left neighbours holds the same number. Stop at row 0 or column 0, and reverse the letters you wrote. The walk takes at most n + m steps and never looks at the whole table. Knapsack has the same walk with items: at `dp[i][w]`, if the number equals `val + dp[i - 1][w - wt]`, item i is in the sack; step up and subtract its weight. Otherwise step up.
+- **Same code, other problems.** Counting the ways to climb stairs is grid paths in one line. Counting the ways to pay an amount with coins is knapsack with take reading `row[w - c]` (unlimited copies) and the `min` of the options instead of the `max`. Finding the longest increasing subsequence of a list is also a table, just with a different sentence for what the cell means.
+- **Three axes.** Comparing three strings at once needs `dp[i][j][k]`: the same rules with a third index and a third loop nest. The table grows as the product of the prefix lengths (for three strings of length 20: 9261 cells), which is fine; for many strings it stops being fine, and that is where the last lesson of the warehouse begins.
+- **Why the fill order is safe.** Every cell reads only cells with a smaller row, a smaller column, or both. Filling row by row and left to right inside each row guarantees that all of them are done. If you ever find a cell that needs something not yet filled, the loops are in the wrong order, or the meaning you gave the cell is not quite right.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Taking an item more than once.** In knapsack, `take = val + row[w - wt]` reads the row being built, so the same item can be packed again and again: capacity 8 prints 12 from four copies of the 2-kilo item. The take branch must read the row above, `dp[i - 1][w - wt]`.
+- **Reading a neighbour that is not filled yet.** Rows and columns run from 0 to n, so the table has `n + 1` rows and `cap + 1` columns (or `n + 1` by `m + 1` for two strings). Item i is at `weights[i - 1]`, letter j at `b[j - 1]`. Writing `weights[i]` reads the next item or runs off the end, and computing cells before the ones they depend on reads `dp[-1]`, which Sahl refuses with an error.
+- **A diagonal match on different letters.** In LCS, `dp[i - 1][j - 1] + 1` is for equal letters only. On a mismatch the answer comes from above or from the left; matching unlike letters gives an answer that is too long for the wrong reason.
+- **A broken tile on the edge.** `paths2` must check the broken tile before the edge rule: a broken tile in the corner is 0, not 1, and every cell after it on that edge is 0 too.
+- **Forgetting column 0 in edit distance.** Row 0 is 0, 1, 2, 3, ... and so is column 0: turning the first i letters of a into an empty string costs i deletions, not 0. If the code gives the whole first row and first column zeros, `edit("", "abc")` prints 0 instead of 3, and `edit("abc", "")` does the same. `edit("kitten", "sitting")` still prints 3, so a quick test on two ordinary words can miss it.
+
+<Note kind="life" title="These tables around you">
+
+- The spell checker and the phone keyboard: when a word is not in the dictionary, the suggestion is the dictionary word with the smallest edit distance to what you typed.
+- `diff` between two versions of a file: the lines both versions share are a longest common subsequence, and the lines in between are what changed.
+- Packing a bag for a trip with a weight limit: the useful things you choose is a knapsack, and your brain fills the same table without calling it one.
+- A draft that keeps sending coins back over a counter: the fewest coins for every amount is a small table, filled once for the whole day.
+- Matching two strands of DNA in biology: what they have in common in the same order is an LCS of the two strands.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "In the grid paths table, what does `dp[r][c]` count?", o: ["The shortest route from the start to (r, c)", "The number of routes from the start to (r, c) using only down and right steps", "The number of tiles above (r, c)", "The number of tiles in the first row"], a: 1, why: "`dp[r][c]` is the number of routes from the top-left tile to tile (r, c). Every route ends with a step down from above or a step right from the left, so the cell adds those two neighbours." },
+  { q: "Why does the take branch of knapsack read `dp[i - 1][w - wt]` and not `dp[i][w - wt]`?", o: ["So item i can be used only once: the rest of the sack is for items 1 to i - 1", "Because row i is not filled yet", "Because w - wt is always smaller than i", "Because the items are sorted by weight"], a: 0, why: "The row above only knows the first i - 1 items, so taking item i and then reading that row leaves item i out of the rest. Reading the current row would allow the same item to be taken again and again." },
+  { q: "In LCS, when `a[i - 1] == b[j - 1]`, the cell is `dp[i - 1][j - 1] + 1`. What is the 1?", o: ["The first letter of the alphabet", "The number of strings", "The matched letter, added to the answer for the two shorter prefixes", "The penalty for a mismatch"], a: 2, why: "Equal letters are matched with each other: the 1 counts that matched letter, and the diagonal cell is the best answer for the two prefixes before it." },
+  { q: "Which three moves does each cell of the edit distance table choose from?", o: ["Sort a, reverse b, swap two letters", "Delete a letter of a, insert the next letter of b, replace a letter of a with the next letter of b", "Delete a letter or insert a letter only", "Delete a word, insert a word, replace a word"], a: 1, why: "Edit distance uses three single-letter edits: delete from a (up + 1), insert from b (left + 1), and replace or keep a letter by moving diagonally (diagonal + cost)." },
+  { q: "You are given a new DP problem. What is the first question to answer?", o: ["Which sorting algorithm do I need?", "How many rows and columns does the table have?", "What does one cell mean, in one sentence?", "How big can the numbers get?"], a: 2, why: "First say in words what `dp[i][j]` stands for. Then the neighbours it reads, then the base cases, then the fill order, then where the answer is." }]} />
+
+<Exercise title="One broken tile">
+
+A tile can be broken. `paths2(rows, cols, br, bc)` is the `paths` program with one extra rule: tile (br, bc) is broken, so the number of routes into it is 0. Start from the `paths` code, put the rule in the right place, and print `paths2(4, 4, 1, 1)`. Expected output: `30`. Check for yourself that `paths2(4, 4, 0, 0)` prints 0 and `paths2(4, 4, 4, 4)` prints 0 as well.
+<Fragment slot="solution">
+
+```text
+function paths2(rows, cols, br, bc):
+  dp = []
+  for r in range(0, rows + 1):
+    row = []
+    for c in range(0, cols + 1):
+      if r == br and c == bc:
+        row.add(0)
+      else:
+        if r == 0 or c == 0:
+          row.add(1)
+        else:
+          row.add(dp[r - 1][c] + row[c - 1])
+    dp.add(row)
+  return dp[rows][cols]
+print(paths2(4, 4, 1, 1))
+```
+A broken tile can never be stood on, so the number of routes into it is 0. Every other cell is computed exactly as before: it adds the routes coming from above and from the left, and a 0 simply contributes nothing further. For `paths2(4, 4, 1, 1)` the table is `[[1, 1, 1, 1, 1], [1, 0, 1, 2, 3], [1, 1, 2, 4, 7], [1, 2, 4, 8, 15], [1, 3, 7, 15, 30]]`, so the answer is 30 instead of 70. The broken check has to come before the edge rule: if the broken tile is the start (0, 0) or the finish (4, 4), nothing can get through and the answer is 0, not 1.
+
+</Fragment>
+</Exercise>

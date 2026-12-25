@@ -1,0 +1,165 @@
+---
+summary: "عنوان IP بيوصّل الـ packet للكمبيوتر الصح، لكن الكمبيوتر بيشغّل برامج كتير مرة واحدة. رقم الـ port بيقول أنهي برنامج جوّه. هتتعلم الـ ports إيه، والمعروفة منها، وإزاي UDP بيضيف ports وchecksum بس فوق IP، وليه البساطة \"غير الموثوقة\" دي هي الصح بالظبط لـ DNS والمكالمات والألعاب وQUIC، وبتتقارن بـ TCP إزاي."
+mission: "الـ packet وصلت المبنى الصح، ودلوقتي لازم توصل المكتب الصح. المبنى فيه مئات المكاتب: واحد لطلبات الويب، وواحد لدليل التليفونات، وواحد للوقت. رقم قصير على المظروف بيسمّي المكتب. وبعض الجوابات صغيرة ومستعجلة لدرجة إن محدش عايز إيصال: كارت بوستال بيسأل سؤال واحد، \"الساعة كام؟\"."
+minutes: 28
+needs: ["nat"]
+takeaways:
+  - "الـ **port** رقم 16 بت (من 0 لـ 65535) بيختار **برنامج** على جهاز. عنوان IP + port = نقطة نهاية دقيقة."
+  - "ports معروفة: 80 HTTP، 443 HTTPS، 53 DNS، 22 SSH، 25 SMTP. السيرفرات **بتسمع** على port؛ والعملاء بيستخدموا واحد مؤقت (**ephemeral**)."
+  - "الـ **UDP** بيضيف ports (وchecksum اختياري) بس فوق IP: مفيش اتصال ولا ترتيب ولا إعادة إرسال ولا flow control. الـ header: 8 بايت."
+  - "الـ UDP هو الأداة الصح لما **السرعة وقلة التأخير** أهم من الكمال: DNS ومكالمات الصوت/الفيديو والألعاب، وكأساس لـ **QUIC** (HTTP/3)."
+refs:
+  - { title: "RFC 768: User Datagram Protocol", url: "https://www.rfc-editor.org/rfc/rfc768", note: "مواصفة UDP كلها حوالي تلات صفحات." }
+  - { title: "IANA: Service names and port numbers", url: "https://www.iana.org/assignments/service-names-port-numbers/", note: "القايمة الرسمية للـ ports المعروفة." }
+  - { title: "QUIC explained (Cloudflare)", url: "https://www.cloudflare.com/learning/ddos/what-is-quic/", note: "إزاي protocol حديث بيتبني فوق UDP." }
+---
+
+## الـ Ports: أنهي برنامج؟
+
+كمبيوتر واحد بيشغّل متصفح وmail client ولعبة وتطبيق موسيقى، كلهم بيستخدموا الشبكة مرة واحدة. لما packet توصل، نظام التشغيل لازم يعرف هي تبع أنهي واحد. **رقم الـ port** بيعمل ده: **demultiplexing** (فرز الـ packets الداخلة للبرنامج الصح).
+
+```text
+services = {}
+services["53"] = "DNS server"
+services["80"] = "web server"
+services["443"] = "secure web server"
+services["123"] = "time server"
+function deliver(port, data):
+  if text(port) in services:
+    print("port", port, "->", services[text(port)], "gets", data)
+  else:
+    print("port", port, "-> nobody listens, the packet is dropped")
+deliver(80, "GET /")
+deliver(53, "who is example.com?")
+deliver(9999, "hello?")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "سنترال خدمات", "src": "services = {}\nservices[\"53\"] = \"DNS server\"\nservices[\"80\"] = \"web server\"\nservices[\"443\"] = \"secure web server\"\nservices[\"123\"] = \"time server\"\nfunction deliver(port, data):\n  if text(port) in services:\n    print(\"port\", port, \"->\", services[text(port)], \"gets\", data)\n  else:\n    print(\"port\", port, \"-> nobody listens, the packet is dropped\")\ndeliver(80, \"GET /\")\ndeliver(53, \"who is example.com?\")\ndeliver(9999, \"hello?\")"}]}} caption="كل port زي رقم داخلي. الـ packets لـ 80 بتوصل لسيرفر الويب، واللي لـ 53 لسيرفر الـ DNS. وpacket لـ port 9999، حيث محدش بيسمع، بتترمي (TCP كان هيبعت “refused”، وUDP بيبعت ICMP “port unreachable”)." />
+
+الاتصال بيتحدد بـ **أربع حاجات**: IP المصدر، وport المصدر، وIP الوجهة، وport الوجهة (زائد الـ protocol). عشان كده سيرفر واحد على port 443 يقدر يكلّم آلاف العملاء: كل عميل ليه عنوان أو port مصدر مختلف.
+
+| المدى | الاستخدام |
+| --- | --- |
+| 0 لـ 1023 | **Well-known**: خدمات مخصصة؛ على Linux/macOS المسؤول بس يقدر يسمع هنا |
+| 1024 لـ 49151 | **Registered**: تطبيقات (PostgreSQL 5432 وMySQL 3306 وألعاب كتير) |
+| 49152 لـ 65535 | **Ephemeral**: نظام التشغيل بيختارها للاتصالات الخارجة |
+
+معروفين لازم تعرفهم: **22** SSH، و**25/587** إرسال إيميل، و**53** DNS، و**80** HTTP، و**123** NTP (الوقت)، و**443** HTTPS، و**3389** Remote Desktop، و**5432** PostgreSQL، و**6379** Redis.
+
+## الـ UDP: الكارت البوستال
+
+الـ **UDP** (User Datagram Protocol) رفيع قد ما protocol يقدر يبقى. الـ header بتاعه فيه أربع حقول بس:
+
+| الحقل | الحجم |
+| --- | --- |
+| Port المصدر | 2 بايت |
+| Port الوجهة | 2 بايت |
+| الطول | 2 بايت |
+| Checksum | 2 بايت |
+
+وكل حاجة تانية ناقصة، قصدًا:
+
+- **مفيش اتصال:** مفيش handshake. ابعت أول datagram فورًا.
+- **مفيش توصيل مضمون:** الـ datagrams الضايعة مبتتلاحظش ومبتتبعتش تاني.
+- **مفيش ترتيب:** الـ datagram 3 ممكن توصل قبل 2.
+- **مفيش flow أو congestion control:** UDP بيبعت بأسرع ما البرنامج يطلب.
+- **حدود الرسايل بتتحفظ:** send واحدة = datagram واحدة (عكس stream البايتات بتاع TCP).
+
+```text
+sent = [1, 2, 3, 4, 5, 6]
+lost = [2, 5]
+received = []
+for p in sent:
+  if not (p in lost):
+    received.add(p)
+print("sent", sent)
+print("received", received)
+print("UDP does not resend, so the application decides what missing", lost, "means")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "اللي UDP مبيصلّحوش", "src": "sent = [1, 2, 3, 4, 5, 6]\nlost = [2, 5]\nreceived = []\nfor p in sent:\n  if not (p in lost):\n    received.add(p)\nprint(\"sent\", sent)\nprint(\"received\", received)\nprint(\"UDP does not resend, so the application decides what missing\", lost, \"means\")"}]}} caption="ست رسايل اتبعتوا وأربعة وصلوا. محدش قال للمرسل، ومحدش أعادهم. هل ده مهم ولا لأ بيعتمد على **التطبيق**: مكالمة فيديو ببساطة بتتخطى الـ frame الضايعة، واللعبة بتستخدم أحدث موضع على كل حال." />
+
+<Sim name="net" opts={{"mode": "path", "hops": ["phone", "wifi", "router", "ISP", "server"], "loss": 30}} caption="ابعت packet على مسار بيضيّع، من غير إعادة محاولة. دوس الزرار كذا مرة: أحيانًا بتوصل، وأحيانًا بتختفي، ومحدش بيتقاله." />
+
+## حد يختار غير موثوق ليه؟
+
+لأن الموثوقية بتكلّف **وقت**. لو frame فيديو ضاعت، استنى ثانية عشان تتبعت هيجمّد الصورة، وبحلول ده الـ frame بقت قديمة. frame طازة أحسن من قديمة كاملة. وكده:
+
+| الاستخدام | ليه UDP |
+| --- | --- |
+| **DNS** | سؤال صغير وإجابة صغيرة. الـ handshake كان هيضاعف الوقت. التطبيق بيعيد المحاولة |
+| **مكالمات الصوت والفيديو** | بيانات متأخرة = بيانات ملهاش لازمة. اتخطّاها |
+| **الألعاب أونلاين** | تحديثات موضع 60 مرة في الثانية. القديمة مش مهمة |
+| **Live streaming** | نفس الفكرة |
+| **DHCP وNTP وSNMP** | طلب ورد صغيرين |
+| **QUIC / HTTP/3** | بيبني موثوقيته وstreams وتشفيره **جوّه UDP**، فيقدر يتحسن من غير ما يستنى أنظمة التشغيل تغيّر TCP |
+| **Broadcast / multicast** | واحد لكتير (TCP واحد لواحد) |
+
+## UDP قدام TCP (نظرة سريعة)
+
+| | UDP | TCP (الدرس الجاي) |
+| --- | --- | --- |
+| الاتصال | مفيش | handshake الأول |
+| التوصيل | Best effort | مضمون، بالترتيب |
+| السرعة والتأخير | الأقل | أعلى (setup واستنى ACKs) |
+| الـ Header | 8 بايت | 20 بايت أو أكتر |
+| معتاد | real-time وتبادلات قصيرة | صفحات ويب وإيميل وملفات |
+
+## أنظمة حقيقية
+
+| | ملاحظات |
+| --- | --- |
+| **Linux وmacOS وWindows** | كلهم بيوفّروا UDP عبر sockets (درس جاي). الـ kernel بيحتفظ بـ **buffer** لكل socket: لو البرنامج بطيء، الـ buffer بيمتلي والـ kernel **بيرمي datagrams في صمت**. أحجام الـ buffer الافتراضية بتختلف لكل نظام وممكن تتزوّد |
+| **Firewalls وNAT** | بيتعاملوا مع UDP بحرص. لأن مفيش اتصال، بيتتبعوا "flow" بـ **timeout** (غالبًا من 30 لـ 120 ثانية) |
+| **بعض شبكات الشركات** | بتحجب أو بتحدد معدل UDP، وعشان كده مكالمات الفيديو بتنزل لـ TCP هناك |
+
+**ليه مختلفين؟** الـ protocol معيار من 1980 محدش بيغيّره. اللي بيختلف هو **defaults وحدود** كل نظام تشغيل، زي الـ socket buffer، اللي سبب مخفي شائع لـ "خدمة UDP بتاعتي بتضيّع packets تحت الحمل".
+
+## ندخل أعمق: UDP بيتساء استخدامه كمان
+
+لأن UDP مش محتاج handshake وعنوان المصدر ممكن **يتزيّف**، المهاجمين بيستخدموه في هجمات **amplification**: بيبعتوا طلب صغير لسيرفر عام (DNS أو NTP أو memcached) بـ **عنوان الضحية** كمصدر، والسيرفر بيبعت رد أكبر بكتير للضحية. الحل على السيرفرات (rate limits وتقييد الخدمات المفتوحة) وعلى الشبكات (حجب المصادر المزيّفة). درس الـ attacks بيرجع لده.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تستخدم UDP وتتوقع ضمانات TCP.** ضيف ack وretry بتوعك لو محتاجهم.
+- **تبعت datagrams ضخمة** بتتقسم. خليها تحت حوالي 1,200 بايت للأمان.
+- **متتعاملش مع الرسايل الضايعة أو المتلخبطة** في البرنامج.
+- **تسيب خدمات UDP مفتوحة على الإنترنت** ممكن تتستخدم في amplification.
+
+</Note>
+
+<Note kind="life" title="الـ Ports والـ UDP حواليك">
+
+- عمارة سكنية: عنوان العمارة هو الـ IP، ورقم الشقة هو الـ port.
+- كارت بوستال "وحشتني" قدام طرد مسجّل: الكارت ممكن يضيع، ورخيص وسريع.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "رقم الـ port بيختار إيه؟", o: ["كمبيوتر", "برنامج على كمبيوتر", "router", "كابل"], a: 1, why: "مع الـ IP، نقطة نهاية." },
+  { q: "أنهي صح عن UDP؟", o: ["بيضمن التوصيل", "بيضيف ports وchecksum، مفيش أكتر", "بيرتّب الـ packets", "محتاج handshake"], a: 1, why: "طبقة رفيعة فوق IP." },
+  { q: "ليه الألعاب والمكالمات بتختار UDP غالبًا؟", o: ["محتاجين تشفير", "البيانات القديمة ملهاش لازمة، والانتظار بيكلّف أكتر من الضياع", "UDP آمن", "UDP مبيضيّعش"], a: 1, why: "الطازة أحسن من الكاملة." },
+  { q: "أنهي port بيستخدمه HTTPS افتراضيًا؟", o: ["80", "22", "443", "25"], a: 2, why: "443 للويب الآمن." }]} />
+
+<Exercise title="جدول ports">
+
+ضيف port 22 كـ "SSH server" للجدول، وسلّم له رسالة.
+<Fragment slot="solution">
+
+```text
+services = {}
+services["22"] = "SSH server"
+services["80"] = "web server"
+function deliver(port, data):
+  if text(port) in services:
+    print("port", port, "->", services[text(port)], "gets", data)
+  else:
+    print("port", port, "-> nobody listens")
+deliver(22, "login")
+```
+
+بيطبع `port 22 -> SSH server gets login`.
+
+</Fragment>
+</Exercise>

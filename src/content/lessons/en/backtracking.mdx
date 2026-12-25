@@ -1,0 +1,190 @@
+---
+summary: "Backtracking is the organised way of trying every option: make one choice, go forward with the rest of the problem, and if that road leads nowhere, undo the choice and try the next one. This lesson walks through all binary strings, all orderings of a list, the subsets that add up to a target, and the classic N-Queens puzzle. The step that makes it work is the undo: it puts everything back exactly as it was, so every branch starts from a clean state."
+mission: "A new map of the warehouse aisles arrived this morning, and half the junctions end in dead ends. I want to walk a route without ever losing my place: pick a corridor, and if it hits a wall, step back to the last junction and take the next one. I also want a program that does this walk for me without getting dizzy or repeating a corridor. Is there a method for try it, go back, try the next?"
+minutes: 35
+needs: ["recursion"]
+takeaways:
+  - "Backtracking = choose one option, recurse on the smaller problem, then undo the choice before trying the next option. Every call must move forward by one decision (start + 1, i + 1, row + 1), or the recursion never ends."
+  - "If every branch shares one list, the undo has to be done by hand: swap the two values back, `pop()` the value you added. A missing undo lets changes from one branch leak into the next."
+  - "The search tree grows fast: 2^n binary strings and subsets, n! orderings, about n choices per row in N-Queens. Pruning (like `safe` in N-Queens, or `total > target` in the subset sum) cuts dead branches as early as possible and is the main way to make it usable."
+  - "Saving a branch's list with `out.add(a)` stores a link to the shared list, which later undos keep changing. Use `a.copy()` to keep the state you found."
+refs:
+  - { title: "Backtracking (Wikipedia)", url: "https://en.wikipedia.org/wiki/Backtracking", note: "The general method, with the maze walk that gives it its name." }
+  - { title: "Eight queens puzzle (Wikipedia)", url: "https://en.wikipedia.org/wiki/Eight_queens_puzzle", note: "Why there are 92 boards for 8 queens and how solvers count them." }
+  - { title: "LeetCode 46: Permutations", url: "https://leetcode.com/problems/permutations/", note: "Generate every ordering of a list yourself." }
+---
+
+## The maze and the rule
+
+The warehouse's new aisles came with a map, and at every junction the courier has to pick a corridor. Pick one and walk. If it dead-ends, walk back to the last junction and take the next corridor. When no corridors are left there, step back one more. In the end the route either reaches the desk or the courier is back at the door with every road already tried.
+
+Computers do this with recursion. At every point the function makes one **choice**, calls itself on what is left, and when that call returns without a result it **undoes** the choice and moves on to the next option. Try, recurse, undo: that loop is the whole of **backtracking**.
+
+Two things are needed at each step: the list of choices still open, and a way to tell "finished" from "dead end". A dead end returns "nothing for you here", and the caller then tries its next option.
+
+## Trying every branch: all binary strings
+
+Start with the simplest decision: each position of a string is either `0` or `1`. The call `strings(n, so_far, out)` takes what it has built so far. If `so_far` already has length n, there is nothing left to decide: add it to `out`. Otherwise try both choices, `0` first and then `1`.
+
+```text
+function strings(n, so_far, out):
+  if length(so_far) == n:
+    out.add(so_far)
+    return
+  strings(n, so_far + "0", out)
+  strings(n, so_far + "1", out)
+out = []
+strings(2, "", out)
+print(out)
+out = []
+strings(3, "", out)
+print(out)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Every string of length 2, then length 3", "src": "function strings(n, so_far, out):\n  if length(so_far) == n:\n    out.add(so_far)\n    return\n  strings(n, so_far + \"0\", out)\n  strings(n, so_far + \"1\", out)\nout = []\nstrings(2, \"\", out)\nprint(out)\nout = []\nstrings(3, \"\", out)\nprint(out)"}]}} caption="`strings(2, “”, out)` fills out with `[“00”, “01”, “10”, “11”]`, and length 3 gives the eight strings from `“000”` to `“111”`. Each call puts one more bit at the end and recurses, so the recursion tree has two branches under every call. The number of leaves doubles each time n grows by one: it is 2^n. For n = 20 that is a million strings, and for n = 60 it is more than a billion billion. Backtracking is a systematic way to try everything; it does not make the number of things smaller." />
+
+Nothing has to be undone here, because `so_far + "0"` builds a new string and the caller's string is never touched. When the choices all share one list, like in the next program, the undo must be written by hand.
+
+## Undo: all the orderings of a list
+
+`permute(a, start)` arranges the part of the list from position `start` onward. For each later position i it swaps `a[start]` with `a[i]`, which chooses `a[i]` as the value at position `start`, and calls itself with `start + 1` for the rest. After that call returns, it swaps the same two values back.
+
+```text
+function permute(a, start):
+  if start == length(a):
+    print(a.copy())
+    return
+  for i in range(start, length(a)):
+    temp = a[start]
+    a[start] = a[i]
+    a[i] = temp
+    permute(a, start + 1)
+    temp = a[start]
+    a[start] = a[i]
+    a[i] = temp
+permute([1, 2, 3], 0)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Six orderings of three numbers", "src": "function permute(a, start):\n  if start == length(a):\n    print(a.copy())\n    return\n  for i in range(start, length(a)):\n    temp = a[start]\n    a[start] = a[i]\n    a[i] = temp\n    permute(a, start + 1)\n    temp = a[start]\n    a[start] = a[i]\n    a[i] = temp\npermute([1, 2, 3], 0)"}]}} caption="`permute([1, 2, 3], 0)` prints `[1, 2, 3]`, `[1, 3, 2]`, `[2, 1, 3]`, `[2, 3, 1]`, `[3, 2, 1]` and `[3, 1, 2]`: 3! = 6 orderings. There is only one list `a`, shared by every call. The first swap makes the choice, and the second swap undoes it, putting the list back exactly as it was so the next turn of the loop starts clean. Remove the second swap and the leftover changes leak from one branch into the next: the program starts printing lists like `[2, 1, 2]`, which are not even orderings of 1, 2 and 3." />
+
+The undo is the part beginners forget, because on paper a choice feels free. In code, a choice is a change to memory, and a change has to be reversed. The same count grows like n!: 4! = 24, 8! = 40,320, 10! = 3,628,800.
+
+## Choose or skip: subsets that add up to a target
+
+Four boxes weigh 2, 3, 5 and 8 kg, and a parcel has to weigh exactly 10 kg. For each box there are two choices: take it, or leave it. `count_subsets(a, i, total, target)` makes that decision for box `i`, with `total` being the weight taken so far.
+
+```text
+function count_subsets(a, i, total, target):
+  if total == target:
+    return 1
+  if i == length(a) or total > target:
+    return 0
+  take = count_subsets(a, i + 1, total + a[i], target)
+  skip = count_subsets(a, i + 1, total, target)
+  return take + skip
+print(count_subsets([2, 3, 5, 8], 0, 0, 10))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two subsets make 10", "src": "function count_subsets(a, i, total, target):\n  if total == target:\n    return 1\n  if i == length(a) or total > target:\n    return 0\n  take = count_subsets(a, i + 1, total + a[i], target)\n  skip = count_subsets(a, i + 1, total, target)\n  return take + skip\nprint(count_subsets([2, 3, 5, 8], 0, 0, 10))"}]}} caption="`count_subsets([2, 3, 5, 8], 0, 0, 10)` prints 2, for the subsets 2 + 8 and 2 + 3 + 5. If `total == target` a combination has been found and the call returns 1. If `i == length(a)` there are no boxes left and this road is a dead end: return 0. There is one more dead-end test: `total > target`. Since every weight is positive, a total that has already passed the target can never come back down, so the whole branch is dropped at once. Dropping a branch early like that is called **pruning**, and it is what makes backtracking usable at all." />
+
+Otherwise the answer is the number of combinations that take box `i` plus the number that skip it: `take + skip`. Each box is taken or skipped once, which is why the same combination is never counted twice.
+
+## N-Queens: no two queens attack each other
+
+The classic puzzle of backtracking: place n queens on an n×n board so that no two share a row, a column or a diagonal. Since a solution has exactly one queen per row, the board is just a list `cols`: `cols[row]` is the column of the queen in that row.
+
+```text
+function safe(cols, row, col):
+  for r in range(0, row):
+    if cols[r] == col:
+      return false
+    diff = cols[r] - col
+    if diff < 0:
+      diff = 0 - diff
+    if diff == row - r:
+      return false
+  return true
+function place(cols, row, n):
+  if row == n:
+    return 1
+  count = 0
+  for col in range(0, n):
+    if safe(cols, row, col):
+      cols.add(col)
+      count = count + place(cols, row + 1, n)
+      cols.pop()
+  return count
+print(place([], 0, 4))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Four queens, two boards", "src": "function safe(cols, row, col):\n  for r in range(0, row):\n    if cols[r] == col:\n      return false\n    diff = cols[r] - col\n    if diff < 0:\n      diff = 0 - diff\n    if diff == row - r:\n      return false\n  return true\nfunction place(cols, row, n):\n  if row == n:\n    return 1\n  count = 0\n  for col in range(0, n):\n    if safe(cols, row, col):\n      cols.add(col)\n      count = count + place(cols, row + 1, n)\n      cols.pop()\n  return count\nprint(place([], 0, 4))"}]}} caption="`place([], 0, 4)` prints 2: there are two 4×4 boards that work, with columns 1, 3, 0, 2 and 2, 0, 3, 1 for rows 0 to 3. `safe(cols, row, col)` checks the new queen against every queen already placed above it: same column, or same diagonal. Two squares (r, c1) and (row, col) share a diagonal exactly when the gap between the columns equals the gap between the rows (minus signs do not matter), which is the test `diff == row - r`. If the square is safe: add the column, recurse for `row + 1`, and `pop()` the column afterwards. That pop is the undo. The board shrinks back before the next column is tried." />
+
+For bigger boards the counts are 1 for n = 1, 2 for n = 4, 10 for n = 5, 4 for n = 6 and 92 for n = 8. Sahl stops a run after 1,500 steps, so the example only asks for n = 4; the same function on a normal computer finds all 92 boards for 8 queens in a blink, because `safe` prunes almost every branch before it is explored.
+
+## What backtracking costs
+
+| Problem | Choice at each step | Branches in the worst case |
+| --- | --- | --- |
+| binary strings of length n | 0 or 1 | 2^n |
+| orderings of n values | any remaining value | n! |
+| subsets of n numbers | take or skip | 2^n |
+| N-Queens | one of n columns per row | about n!, far fewer with pruning |
+
+Backtracking is "try everything" with good manners: recursion remembers the path and the undo keeps the state clean. The tree of calls is where the time goes, and the only lever on its size is pruning: spotting a dead end as high in the tree as possible. In N-Queens, checking `safe` before placing a queen turns a search over every possible board into a short walk; for 8 queens it visits only a couple of thousand positions instead of millions of boards.
+
+## Going deeper
+
+- **Undo has to be exact, and saving needs a copy.** Every change made before the recursive call must be reversed after it: a swap back, a `pop()`, a value put back. And saving a branch with `out.add(a)` stores a link to the one shared list, which the next undo keeps changing: you end up with six copies of the same final list. `out.add(a.copy())` stores a snapshot instead. That is why `permute` prints `a.copy()`.
+- **Pruning is everything.** Checking `safe` before placing a queen rejects a bad column immediately. Without it you would fill all n rows and check the whole board at the end, which visits about n^n boards: for 8 queens that is 16,777,216 instead of a few thousand positions.
+- **Recursion has to move forward.** Each call must reduce what is left: `start + 1` in permute, `i + 1` in the subsets, `row + 1` in N-Queens. A call that passes the same state again never reaches its base case, and Sahl stops it with a stack overflow.
+- **When backtracking becomes dynamic programming.** Sometimes two different roads reach the exact same state with the same choices left. Plain backtracking then solves the same subproblem again and again, once per road. Writing the answer down the first time and reading it afterwards is dynamic programming, which the next lessons cover.
+- **Sudoku is the same function.** Find an empty cell, try the digits 1 to 9, check the row, column and box, recurse, and undo the digit. Every sudoku solver in the world is this program, maybe with a prettier face.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the undo.** A missing swap-back or a missing `pop()` lets changes from one branch show up in the next. The program runs, prints lists like `[2, 1, 2]`, and looks fine until you read the output.
+- **Saving the list instead of a copy.** `out.add(a)` keeps a link to the shared list; every later undo edits it too. Use `a.copy()`.
+- **A call that does not move forward.** Calling `permute(a, start)` from inside `permute(a, start)`, or `place(cols, row, n)` from row to row, never reaches the base case: stack overflow.
+- **Checking for dead ends at the bottom.** Building the whole board or the whole subset before looking for a conflict wastes almost all the work. Test what you can as early as you can.
+- **Expecting it to be fast for big n.** 2^20 is already a million branches and n! grows even faster. When n is large, look for pruning, or for a DP where the branches overlap.
+
+<Note kind="life" title="Backtracking around you">
+
+- Walking a maze or finding a route on a map: try a corridor, hit a wall, back up to the last junction, try the next one.
+- Sudoku, crosswords and chess programs try a move and take it back when it leads to trouble.
+- Packing a bag: try putting an item in, and if it no longer fits or the weight is too big, take it out again.
+- The undo key in a text editor is the same deal: try a change, and if it turns out wrong, put things back the way they were.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "When a choice leads to a dead end, what does backtracking do?", o: ["Keeps the choice and starts again from the beginning", "Undoes the choice and tries the next option", "Prints an error and stops", "Skips the rest of the list"], a: 1, why: "That is the step that gives backtracking its name: go back to the last decision, take the choice out, and try the next option. If none is left, go back one more." },
+  { q: "In `permute`, why are the two values swapped back after the recursive call?", o: ["To sort the list", "To print the list twice", "So the next try starts from the list as it was before the swap", "Because Sahl needs it to run"], a: 2, why: "Every call shares one list. The swap back puts it in the state it had before the choice, so branch two does not inherit branch one's changes." },
+  { q: "How many binary strings of length n does the first program print?", o: ["2^n", "n squared", "n!", "2n"], a: 0, why: "Each of the n positions has two choices, so the tree has 2^n leaves: one leaf per string." },
+  { q: "In the N-Queens code, what does `cols.pop()` do after `place(cols, row + 1, n)` returns?", o: ["Removes the first queen placed", "Removes the queen just placed, so the next column is tried on the board as it was", "Adds a new row to the board", "Resets the whole count to zero"], a: 1, why: "`cols.add(col)` placed the queen at this row and `cols.pop()` takes it back: the undo step. The next column then starts from the same board above this row." },
+  { q: "How many branches does the simple backtracking try for n numbers in the worst case?", o: ["O(n)", "O(n squared)", "O(2^n)", "O(log n)"], a: 2, why: "Each of the n numbers is either taken or skipped, two options per number, so the search tree has about 2^n branches: one per subset." }]} />
+
+<Exercise title="Which boxes make the weight?">
+
+Four boxes weigh `[2, 3, 5, 8]` kg and the scale has to show exactly 10. Print every combination of boxes that adds up to 10 using choose or skip: for each box either take it (add its weight to the running total and push it onto `chosen`) or leave it. Stop as soon as the total reaches 10 (print a copy of `chosen`) or as soon as there are no boxes left or the total has passed 10 (return). Start with `find([2, 3, 5, 8], 0, [], 0, 10)`. Expected output: `[2, 3, 5]` and then `[2, 8]`.
+<Fragment slot="solution">
+
+```text
+function find(a, i, chosen, tot, tar):
+  if tot == tar:
+    print(chosen.copy())
+    return
+  if i == length(a) or tot > tar:
+    return
+  chosen.add(a[i])
+  find(a, i + 1, chosen, tot + a[i], tar)
+  chosen.pop()
+  find(a, i + 1, chosen, tot, tar)
+find([2, 3, 5, 8], 0, [], 0, 10)
+```
+The output is `[2, 3, 5]` and then `[2, 8]`. The program takes 2, then 3, then 5, reaches 10 and prints; on the way back it pops 5 and tries the branches below without it, and the branch that takes 2 and skips 3, 5 finds 8. The line `chosen.pop()` is the undo: without it the later branch would still carry the 5 inside `chosen`, and the program would print lists that do not add up to 10. No combination is printed twice, because every box is decided once: taken, or skipped.
+
+</Fragment>
+</Exercise>

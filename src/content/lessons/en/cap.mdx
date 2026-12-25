@@ -1,0 +1,152 @@
+---
+summary: "When a network splits a database into two groups that cannot talk, it must choose: stay available and risk disagreeing, or stop answering to stay correct. That is the CAP theorem. Learn consistency, availability and partitions, the PACELC refinement, quorums, eventual consistency, and how real databases choose."
+mission: "The telephone lines between two records offices go down. Both still have clerks and visitors. A visitor asks for a file that was just changed in the other office. The clerk can answer from the old copy, and be quick but possibly wrong. Or the clerk can refuse until the line returns, and be right but unhelpful. There is no third way, and the offices must decide in advance."
+minutes: 30
+needs: ["replication", "sharding", "transactions"]
+takeaways:
+  - "**C**onsistency: every read sees the latest write. **A**vailability: every request gets an answer. **P**artition tolerance: the system keeps working when the network splits."
+  - "Networks **do** fail, so partitions will happen. The real choice is **C or A during a partition**."
+  - "When there is no partition, the trade is **latency against consistency** (PACELC)."
+  - "**Quorums** (W + R > N) and **consensus** (Raft, Paxos) give strong consistency. **Eventual consistency** gives availability and speed."
+refs:
+  - { title: "Brewer: CAP twelve years later", url: "https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/", note: "The author revisits what CAP really says." }
+  - { title: "Jepsen: Analyses", url: "https://jepsen.io/analyses", note: "Independent tests of what databases really guarantee." }
+---
+
+## The three letters
+
+- **Consistency (C):** all clients see the same data at the same time, as if there were one copy. (Not the "C" of ACID.)
+- **Availability (A):** every request to a working node gets a **non-error** response, even if it is not the newest.
+- **Partition tolerance (P):** the system carries on although messages between nodes are lost or delayed.
+
+The **CAP theorem** (Brewer 2000, proved 2002) says that when a **partition** happens, you cannot have both C and A.
+
+## Why P is not optional
+
+Cables break, switches crash, data centres lose their link. If your data is on more than one machine, partitions **will** occur. "CA" systems exist only on a single machine (no network between parts). So the real question is: **when the network splits, which do you give up, C or A?**
+
+```text
+replica_a = {x: 1}
+replica_b = {x: 1}
+replica_a["x"] = 2
+function read_cp(replica, connected):
+  if not connected:
+    throw "unavailable: cannot confirm the latest value"
+  return replica["x"]
+try:
+  read_cp(replica_b, false)
+catch e:
+  print("CP choice:", e)
+print("AP choice: answer from B anyway:", replica_b["x"], "(stale, A has", replica_a["x"], ")")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The choice in code", "src": "replica_a = {x: 1}\nreplica_b = {x: 1}\nreplica_a[\"x\"] = 2\nfunction read_cp(replica, connected):\n  if not connected:\n    throw \"unavailable: cannot confirm the latest value\"\n  return replica[\"x\"]\ntry:\n  read_cp(replica_b, false)\ncatch e:\n  print(\"CP choice:\", e)\nprint(\"AP choice: answer from B anyway:\", replica_b[\"x\"], \"(stale, A has\", replica_a[\"x\"], \")\")"}]}} caption="A write reached replica A but not B, because the line is cut. **CP**: B refuses to answer, since it cannot be sure it is current. Correct, but the user sees an error. **AP**: B answers with what it has, and the user gets a quick, possibly **stale** value. Neither is wrong. It depends on what the data is." />
+
+| | Chooses | During a partition | Good for |
+| --- | --- | --- | --- |
+| **CP** | Consistency | Some requests fail or wait | Money, inventory, locks, leader election |
+| **AP** | Availability | Everyone answers, maybe with old data; fix later | Social feeds, carts, "likes", caches, DNS |
+
+## After the partition: reconciling
+
+AP systems let both sides take writes, so afterwards they **disagree** and must merge:
+
+- **Last write wins:** simple, but silently drops one write (clocks can lie).
+- **Version vectors:** detect that two writes were **concurrent**, and keep both for the app to resolve.
+- **CRDTs:** special data types (counters, sets) designed to merge automatically and correctly. Used in collaborative editors and some databases (Riak, Redis Enterprise).
+
+## Not just during partitions: PACELC
+
+Partitions are rare. What about the rest of the time? **PACELC** adds: **if** Partition, choose **A or C**; **E**lse, choose **L**atency or **C**onsistency. Waiting for a faraway copy to confirm a write is **slow**. So even when all is well, a stronger guarantee costs time, and designers choose where to sit.
+
+## Quorums: tuning the dial
+
+With **N** copies, a write waits for **W** acknowledgements, and a read asks **R** copies. If **W + R > N**, every read overlaps at least one up-to-date copy, so it sees the latest write.
+
+```text
+replicas = [{v: 1, val: "old"}, {v: 1, val: "old"}, {v: 1, val: "old"}]
+for i in range(0, 2):
+  replicas[i] = {v: 2, val: "new"}
+best = replicas[1]
+other = replicas[2]
+if other["v"] > best["v"]:
+  best = other
+print("quorum read of replicas 1 and 2:", best["val"], "(W + R = 4 > N = 3)")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Overlap guarantees freshness", "src": "replicas = [{v: 1, val: \"old\"}, {v: 1, val: \"old\"}, {v: 1, val: \"old\"}]\nfor i in range(0, 2):\n  replicas[i] = {v: 2, val: \"new\"}\nbest = replicas[1]\nother = replicas[2]\nif other[\"v\"] > best[\"v\"]:\n  best = other\nprint(\"quorum read of replicas 1 and 2:\", best[\"val\"], \"(W + R = 4 > N = 3)\")"}]}} caption="The write reached two of three replicas (W = 2). A read of two (R = 2), even if it picked the two that include the stale one, always finds at least one new copy, and takes the highest version. W + R = 4 is more than N = 3. Choosing W = 1 and R = 1 would be fast but could read stale data." />
+
+## Consistency levels
+
+From strongest to weakest:
+
+| Level | Meaning |
+| --- | --- |
+| **Linearizable** (strong) | Behaves like one copy, in real time order |
+| **Sequential** | All see the same order, maybe lagging |
+| **Causal** | Cause comes before effect, unrelated things in any order |
+| **Read-your-writes / session** | You see your own changes |
+| **Eventual** | If writes stop, all copies **eventually** agree |
+
+Weaker levels are faster and more available, and harder for programmers to reason about.
+
+## How real databases choose
+
+| | Leaning | Notes |
+| --- | --- | --- |
+| **PostgreSQL / MySQL (single leader)** | CP | If the leader is unreachable, writes stop until a failover |
+| **MongoDB** | CP by default | With "majority" write and read concerns, minority-side nodes stop accepting writes |
+| **Spanner** | CP, with high availability | Uses synchronised atomic clocks (TrueTime) and Paxos, and pays in write latency |
+| **etcd, ZooKeeper, Consul** | CP | Built on Raft or similar, to coordinate other systems |
+| **Cassandra** | AP, **tunable** | Per query: `ONE`, `QUORUM`, `ALL` |
+| **DynamoDB** | AP by default | Reads are **eventually consistent** unless you ask for strongly consistent ones |
+| **Redis Cluster** | AP-ish | Asynchronous replication, so acknowledged writes can be lost on failover |
+
+**Why do they differ?** Because the right answer depends on the **damage**. A bank must not show two different balances. A social network can show a "like" count that is a second late. DNS answers from caches, since a slightly old IP address beats no answer. Each system was built for its kind of damage.
+
+## Going deeper: what CAP does not say
+
+- It talks about **one** kind of consistency (linearizability), one kind of availability (every request), and the moment of a partition. It does not describe latency, or the many partial guarantees in between.
+- "CA, CP, AP" are **tendencies**, not labels for whole products. Many are configurable, and most are different for reads and for writes.
+- It does not mean "you can only have two for ever". Outside a partition you can have all three, and engineers design for fast recovery afterwards.
+
+<Note kind="trap" title="Common mistakes">
+
+- **"Pick any two of three."** P is forced on you. The choice is C or A, and only during a partition.
+- **Assuming "eventual" means "soon, and safe".** Without care, concurrent writes can still be lost.
+- **Assuming all reads are fresh** in a replicated system.
+- **Using the product's marketing label** instead of reading its real guarantees (Jepsen tests help).
+
+</Note>
+
+<Note kind="life" title="CAP around you">
+
+- Two ATMs with no link to the bank: refuse to pay (CP), or allow a small limit and sort it out later (AP).
+- A shared shopping list on two phones, offline: both edit, then merge when back online.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does CAP say about partitions?", o: ["They never happen", "During one, you cannot have both consistency and availability", "They improve speed", "They are impossible to detect"], a: 1, why: "You choose C or A." },
+  { q: "What does a CP system do during a partition?", o: ["Answers with stale data", "Refuses or delays some requests, to stay correct", "Deletes data", "Merges clients"], a: 1, why: "It protects correctness." },
+  { q: "What makes a quorum read see the latest write?", o: ["Luck", "W + R > N, so read and write sets overlap", "A bigger disk", "A faster network"], a: 1, why: "Some replica has the new version." },
+  { q: "What does PACELC add to CAP?", o: ["A fourth letter", "The latency against consistency trade-off when there is no partition", "Encryption", "Sharding"], a: 1, why: "Even good times cost something." }]} />
+
+<Exercise title="will the read be fresh?">
+
+With N = 5, W = 3, R = 2, is a read guaranteed to see the latest write? Print the sum and the answer.
+<Fragment slot="solution">
+
+```text
+n = 5
+w = 3
+r = 2
+total = w + r
+print(total, total > n)
+```
+
+W + R = 5, which is **not** greater than N = 5, so it prints `5 false`: a read might miss the newest copy. With R = 3, it would be 6, which is greater, so the read would be safe.
+
+</Fragment>
+</Exercise>

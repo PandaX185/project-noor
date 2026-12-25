@@ -1,0 +1,134 @@
+---
+summary: "الاستعلامات بتقرا بس. الأنظمة الحقيقية كمان بتضيف وتغيّر وتشيل بيانات، والتلات جمل دي هي اللي ناس مهملة بتبوّظ بيها جداول. هتتعلم INSERT وUPDATE وDELETE، وليه الـ WHERE هي أهم سطر هتكتبه، وإزاي تغيّر بيانات بأمان."
+mission: "لحد دلوقتي كنا بنبص على السجلات بس. النهارده الموظفين ممكن يكتبوا. طالب جديد جه، وحد انتقل بيته، وحد مشي. قلم في إيد غلط ممكن يمسح سجل كامل بسطر مهمل واحد. عايز أتعلم التلات أفعال، والعادات اللي بتخليها آمنة."
+minutes: 28
+needs: ["sql-queries", "relational-model"]
+takeaways:
+  - "INSERT بتضيف صفوف، وUPDATE بتغيّر قيم في صفوف موجودة، وDELETE بتشيل صفوف."
+  - "UPDATE وDELETE من غير WHERE بيأثروا على كل صفوف الجدول."
+  - "كل جملة بتبلّغ عن عدد الصفوف اللي اتغيّرت. قارن الرقم ده بالمتوقع."
+  - "الـ constraints (مفاتيح وNOT NULL وCHECK) بتحمي من التغييرات الوحشة. والـ transactions بتخليك ترجّع، زي ما الدروس الجاية بتوضح."
+refs:
+  - { title: "SQLBolt: Inserting, updating and deleting", url: "https://sqlbolt.com/lesson/inserting_rows", note: "تمرين على تغيير البيانات بأمان." }
+  - { title: "SQLite: UPSERT", url: "https://www.sqlite.org/lang_upsert.html", note: "ضيف، أو حدّث لو موجود، في جملة واحدة." }
+---
+
+## إضافة صفوف: INSERT
+
+```sql
+INSERT INTO students VALUES (6, 'Nada', 'Cairo', 23);
+```
+
+بتدّي قيمة لكل عمود، بترتيب الجدول. الكود الحقيقي بيسمّي الأعمدة، عشان ينجو لو عمود اتضاف بعدين: `INSERT INTO students (id, name, city, age) VALUES (6, 'Nada', 'Cairo', 23)`. وممكن كذا صف يجوا بعد `VALUES` واحدة، بفواصل.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["INSERT INTO students VALUES (6, 'Nada', 'Cairo', 23)", "UPDATE students SET city = 'Cairo' WHERE name = 'Omar'", "DELETE FROM students WHERE age > 24", "SELECT * FROM students", "UPDATE students SET age = age + 1", "DELETE FROM grades WHERE score < 60"]}} caption="شغّل تغيير، وبعدين شغّل `SELECT * FROM students` عشان تشوف الحالة الجديدة. “رجّع الجداول” بترجّع كل حاجة. جرّب الـ update من غير WHERE وشوف بتعمل إيه." />
+
+## تغيير صفوف: UPDATE
+
+```sql
+UPDATE students SET city = 'Cairo' WHERE name = 'Omar';
+```
+
+الـ `SET` بتعدّد القيم الجديدة، والـ `WHERE` بتقول **أنهي صفوف**. القيمة الجديدة ممكن تستخدم القديمة: `SET age = age + 1`.
+
+## شيل صفوف: DELETE
+
+```sql
+DELETE FROM grades WHERE score < 60;
+```
+
+**الـ WHERE هي اللي بتحدد أنهي صفوف تروح.** الجدول نفسه بيفضل، حتى لو كل صفوفه اتشالت. (مسح الجدول هو `DROP TABLE`، وتفريغه بسرعة هو `TRUNCATE`. الاتنين أخطر.)
+
+## أغلى سطر ناقص
+
+```text
+students = [{name: "Maya", city: "Cairo"}, {name: "Omar", city: "Giza"}, {name: "Lina", city: "Cairo"}]
+for s in students:
+  s["city"] = "Aswan"
+print(students)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "من غير WHERE", "src": "students = [{name: \"Maya\", city: \"Cairo\"}, {name: \"Omar\", city: \"Giza\"}, {name: \"Lina\", city: \"Cairo\"}]\nfor s in students:\n  s[\"city\"] = \"Aswan\"\nprint(students)"}]}} caption="كل الطلبة اتنقلوا لـ Aswan. الجملة كانت سليمة تمامًا، والـ database عملت اللي اتقالها بالظبط. مفيش “متأكد؟”." />
+
+```text
+students = [{name: "Maya", city: "Cairo"}, {name: "Omar", city: "Giza"}, {name: "Lina", city: "Cairo"}]
+changed = 0
+for s in students:
+  if s["name"] == "Omar":
+    s["city"] = "Aswan"
+    changed = changed + 1
+print(changed, students)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "بـ WHERE، وعدّاد", "src": "students = [{name: \"Maya\", city: \"Cairo\"}, {name: \"Omar\", city: \"Giza\"}, {name: \"Lina\", city: \"Cairo\"}]\nchanged = 0\nfor s in students:\n  if s[\"name\"] == \"Omar\":\n    s[\"city\"] = \"Aswan\"\n    changed = changed + 1\nprint(changed, students)"}]}} caption="Omar بس اتغيّر، والبرنامج بيبلّغ: `1`. بعد أي جملة، قارن دايمًا عدد الصفوف اللي اتغيّرت بالمتوقع. لو كنت قاصد صف واحد واتغيّر 5,000، وقّف." />
+
+عادات المحترفين:
+
+1. **اكتب الـ SELECT الأول.** شغّل `SELECT * FROM students WHERE name = 'Omar'`، وشوف الصفوف اللي قاصدها بالظبط، وبعدين حوّل SELECT لـ UPDATE أو DELETE.
+2. **اعملها جوّه transaction** (درس جاي)، عشان الغلطة تترجّع.
+3. **خلّي عندك backups**، ومتجرّبش على الـ database الحية.
+4. **فضّل الـ soft deletes** للبيانات المهمة: عمود `deleted_at` بيخبّي الصف، فمفيش حاجة بتضيع.
+
+## الـ constraints بتحميك
+
+التغييرات اللي بتكسر القواعد بتترفض: إضافة id مكرر، أو تحويل عمود `NOT NULL` لـ NULL، أو مسح طالب لسه عنده درجات (لو الـ foreign key بيمنع). والـ foreign key كمان ممكن يقول يعمل إيه بدل كده: `ON DELETE CASCADE` (امسح الدرجات كمان) أو `ON DELETE SET NULL` أو `RESTRICT` (ارفض).
+
+## منتجات حقيقية، فروق صغيرة
+
+| | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| رجّع الصفوف المتغيرة | `RETURNING` | `RETURNING` | لأ (`LAST_INSERT_ID()`) | `OUTPUT` |
+| ضيف أو حدّث | `ON CONFLICT DO UPDATE` | `ON CONFLICT DO UPDATE` | `ON DUPLICATE KEY UPDATE` | `MERGE` |
+| فضّي جدول | `DELETE FROM t` | `TRUNCATE` | `TRUNCATE` | `TRUNCATE` |
+
+**ليه؟** احتياج "ضيف أو حدّث" (**upsert**) اتلبّى من زمان قبل ما المعيار يكون فيه `MERGE`، فكل منتج اخترع كلماته. الأفكار واحدة، واستعلاماتك محتاجة ترجمات صغيرة لما تغيّر الـ database.
+
+## ندخل أعمق: bulk loads وmigrations
+
+- **Bulk loading:** إضافة ملايين الصفوف جملة جملة بطيئة. استخدم أدوات الـ bulk (`COPY` في PostgreSQL وـ`LOAD DATA` في MySQL وـ`BULK INSERT` في SQL Server).
+- **تغييرات الـ schema** (`ALTER TABLE ... ADD COLUMN`) هي كمان تغييرات. المشاريع الحقيقية بتحتفظ بيها في ملفات **migration** مرقّمة، في version control، بتتطبق بالترتيب على كل بيئة.
+- **Auditing:** الـ triggers أو سجلات التغيير بتسجّل مين غيّر إيه وإمتى.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **UPDATE أو DELETE من غير WHERE.** اكتب الـ WHERE الأول.
+- **متفحصش عدّاد الصفوف المتغيرة.** هو أرخص شبكة أمان.
+- **تمسح نهائيًا بيانات ممكن تحتاجها.** تعليم الصف كمحذوف غالبًا أحكم.
+- **تشغّل تغييرات على production قبل الاختبار.** جرّب على نسخة.
+
+</Note>
+
+<Note kind="life" title="التغييرات حواليك">
+
+- صراف بنك لازم يملا رقم الحساب قبل ما يدوس "سحب".
+- محرر بيحدد جملة قبل ما يدوس delete، مش قبلها.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "`DELETE FROM students` (من غير WHERE) بتعمل إيه؟", o: ["ولا حاجة", "بتمسح الجدول نفسه", "بتمسح كل الصفوف، وبتسيب الجدول فاضي", "بتطلب تأكيد"], a: 2, why: "الـ WHERE هي اللي بتحدد الصفوف." },
+  { q: "تعمل إيه قبل UPDATE خطيرة؟", o: ["ولا حاجة", "تشغّل نفس الشرط كـ SELECT الأول، وتتأكد من الصفوف", "تعمل restart للسيرفر", "تقفل المفاتيح"], a: 1, why: "بيوريك بالظبط أنهي صفوف هتتغيّر." },
+  { q: "عدّاد الصفوف المتغيّرة بيقولك إيه؟", o: ["حجم الـ disk", "الجملة لمست كام صف، عشان تقارنه بالمتوقع", "الوقت المستغرق", "عدد الجداول"], a: 1, why: "أي مفاجأة هنا معناها وقّف." },
+  { q: "الـ ON DELETE CASCADE بتعمل إيه؟", o: ["بترفض المسح", "بتتجاهل المفتاح", "بتمسح الصفوف المعتمدة كمان", "بتخليهم صفر"], a: 2, why: "بتمشي ورا الـ foreign key." }]} />
+
+<Exercise title="تغيير آمن">
+
+انقل **كل طلبة Giza** لـ Cairo، في صندوق الـ SQL، واقرا عدّاد "changed". وبعدين رجّعها بـ Reset وفكّر: إيه اللي كان هيحصل من غير WHERE؟
+<Fragment slot="solution">
+
+```text
+students = [{name: "Maya", city: "Cairo"}, {name: "Omar", city: "Giza"}, {name: "Mona", city: "Giza"}]
+changed = 0
+for s in students:
+  if s["city"] == "Giza":
+    s["city"] = "Cairo"
+    changed = changed + 1
+print(changed)
+print(students)
+```
+
+الـ SQL هي `UPDATE students SET city = 'Cairo' WHERE city = 'Giza'`، وبتبلّغ عن 2 صف (Omar وMona). ومن غير WHERE كانت هتغيّر الـ 5.
+
+</Fragment>
+</Exercise>

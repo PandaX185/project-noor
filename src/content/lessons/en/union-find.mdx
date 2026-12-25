@@ -1,0 +1,233 @@
+---
+summary: "A graph answers \"who is joined to whom\" well, but one question is slow: \"are these two on the same team?\" asked a thousand times as teams merge. Union-find keeps a forest of groups where each tree is one team and its root wears the team's name. Joining two teams is one line, asking is a short walk, and two small tricks make both almost instant."
+mission: "Every hour a courier tells me two counters that now share a cable. I need to answer, in a blink, whether a customer's two favourite counters are on the same line yet, and shout if a new cable would make a loop. The counter list is long, so the answer has to be fast even after hundreds of merges. Build me a book that keeps track of who belongs to whom?"
+minutes: 40
+needs: ["graphs"]
+takeaways:
+  - "Union-find (also called a disjoint-set) keeps a `parent` record. A root points to itself; every other box points to its parent. The root is the name of the group."
+  - "`find(x)` follows the parent pointers until it reaches a root: that root is the group of x. Two items are in the same group exactly when their roots are the same."
+  - "`union(a, b)` finds both roots and makes one root point to the other. If the roots are already equal, the two are in the same group and nothing changes."
+  - "Union by size hangs the smaller tree under the bigger root, and path compression points every box on the path straight to the root. Together they make each operation almost O(1), written O(α(n))."
+refs:
+  - { title: "Disjoint-set data structure (Wikipedia)", url: "https://en.wikipedia.org/wiki/Disjoint-set_data_structure", note: "Union by size, path compression and the famous inverse Ackermann bound." }
+  - { title: "LeetCode 547: Number of Provinces", url: "https://leetcode.com/problems/number-of-provinces/", note: "Count the groups without building a graph at all." }
+  - { title: "VisuAlgo: union-find", url: "https://visualgo.net/en/ufds", note: "Press a few unions and finds and watch the trees flatten." }
+---
+
+## The problem: "are these two on the same team?"
+
+The warehouse has a list of pairs: A with B, C with D, B with C, and so on. Each pair means the two counters are now on the same cable line. Customers keep asking: "is my counter on the same line as my friend's counter?" and you need the answer after every new pair.
+
+You could build a graph and run a DFS each time. That costs O(V + E) per question, and with a thousand pairs it gets slow. What you really want is a structure that only cares about **groups**, not about the shape of the wiring inside a group. For "same group?", the only thing that matters is the group's name.
+
+That structure is **union-find**, also called a disjoint-set. It supports two operations, and their names say what they do:
+
+- **find(x)**: which group does x belong to?
+- **union(a, b)**: put the groups of a and b together into one.
+
+<Sim name="ufviz" opts={{"n": 8, "ops": [[0, 1], [2, 3], [4, 5], [0, 2], [1, 3], [5, 0], [6, 7]]}} caption="Press Next union and watch the trees grow. Each box points to its parent, and a root points to itself. Press any box to run a find and see the path it walks. Press 3 after the fourth union: its path goes through 2 and lands on the root 0." />
+
+## The forest of groups
+
+Each group is stored as a little tree of boxes. Every box has a **parent**, and a box that is its own parent is a **root**. The root's number is the group's name.
+
+- At the start every box is alone: each one is its own root, so each one is its own group.
+- `find(x)` walks `x → parent[x] → parent[parent[x]] → …` until it arrives at a root. That root is the answer.
+- `union(a, b)` finds the roots of a and b. If they are different, it makes one root the parent of the other, and the two trees become one.
+
+```text
+parent = {"A": "A", "B": "B", "C": "C", "D": "D"}
+function find(parent, x):
+  while parent[x] != x:
+    x = parent[x]
+  return x
+function union(parent, a, b):
+  ra = find(parent, a)
+  rb = find(parent, b)
+  parent[ra] = rb
+union(parent, "A", "B")
+union(parent, "C", "D")
+union(parent, "B", "C")
+print(find(parent, "A"), find(parent, "D"))
+print(parent)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three unions", "src": "parent = {\"A\": \"A\", \"B\": \"B\", \"C\": \"C\", \"D\": \"D\"}\nfunction find(parent, x):\n  while parent[x] != x:\n    x = parent[x]\n  return x\nfunction union(parent, a, b):\n  ra = find(parent, a)\n  rb = find(parent, b)\n  parent[ra] = rb\nunion(parent, \"A\", \"B\")\nunion(parent, \"C\", \"D\")\nunion(parent, \"B\", \"C\")\nprint(find(parent, \"A\"), find(parent, \"D\"))\nprint(parent)"}]}} caption="A joins B, C joins D, and then B's group joins C's group. Now A, B, C and D all walk to the root D, so they are one group. Notice that `parent` is a record, so any labels work; here they are letters, in the simulator they are numbers." />
+
+## The problem with quick joining: long chains
+
+Look at what happens if you always do `parent[ra] = rb`. Suppose you union A with B, then B with C, then C with D, and so on. Each new union puts the big tree under a single new box, and you get a chain A → B → C → D → E → … A find on A then walks through every box, O(n).
+
+The fix is a rule about which root becomes the child: hang the **smaller** tree under the **bigger** root. To know which is smaller, each root keeps a **size**, the number of boxes in its tree.
+
+```text
+parent = {"A": "A", "B": "B", "C": "C", "D": "D"}
+size = {"A": 1, "B": 1, "C": 1, "D": 1}
+function find(parent, x):
+  while parent[x] != x:
+    x = parent[x]
+  return x
+function union(parent, size, a, b):
+  ra = find(parent, a)
+  rb = find(parent, b)
+  if ra == rb:
+    return false
+  big = ra
+  small = rb
+  if size[big] < size[small]:
+    big = rb
+    small = ra
+  parent[small] = big
+  size[big] = size[big] + size[small]
+  return true
+print(union(parent, size, "A", "B"))
+print(union(parent, size, "C", "D"))
+print(union(parent, size, "A", "C"))
+print(union(parent, size, "B", "D"))
+print(parent)
+print(size["A"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Union by size", "src": "parent = {\"A\": \"A\", \"B\": \"B\", \"C\": \"C\", \"D\": \"D\"}\nsize = {\"A\": 1, \"B\": 1, \"C\": 1, \"D\": 1}\nfunction find(parent, x):\n  while parent[x] != x:\n    x = parent[x]\n  return x\nfunction union(parent, size, a, b):\n  ra = find(parent, a)\n  rb = find(parent, b)\n  if ra == rb:\n    return false\n  big = ra\n  small = rb\n  if size[big] < size[small]:\n    big = rb\n    small = ra\n  parent[small] = big\n  size[big] = size[big] + size[small]\n  return true\nprint(union(parent, size, \"A\", \"B\"))\nprint(union(parent, size, \"C\", \"D\"))\nprint(union(parent, size, \"A\", \"C\"))\nprint(union(parent, size, \"B\", \"D\"))\nprint(parent)\nprint(size[\"A\"])"}]}} caption="A and B join under A (size 2). C and D join under C (size 2). Then A's group and C's group meet, both size 2, so C goes under A and A's size becomes 4. The last pair B, D returns false: their roots are both A, so they are already on the same team." />
+
+Why does this help? A box's tree only grows when a tree at least as big is hung above it, so its depth can at most double each time. The depth is therefore at most log n, and every find walks at most log n steps. Already much better than a chain.
+
+## Path compression: flatten as you go
+
+The second trick is even simpler. When `find(x)` walks a path to the root, it can make every box on that path point **straight to the root**. So the next time anyone asks about them, the walk is one step.
+
+```text
+parent = {"A": "B", "B": "C", "C": "D", "D": "D"}
+function find(parent, x):
+  root = x
+  while parent[root] != root:
+    root = parent[root]
+  while parent[x] != x:
+    nxt = parent[x]
+    parent[x] = root
+    x = nxt
+  return root
+print(find(parent, "A"))
+print(parent)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Flattening the chain", "src": "parent = {\"A\": \"B\", \"B\": \"C\", \"C\": \"D\", \"D\": \"D\"}\nfunction find(parent, x):\n  root = x\n  while parent[root] != root:\n    root = parent[root]\n  while parent[x] != x:\n    nxt = parent[x]\n    parent[x] = root\n    x = nxt\n  return root\nprint(find(parent, \"A\"))\nprint(parent)"}]}} caption="The chain A → B → C → D becomes four boxes all pointing at D. Two walks do it: the first finds the root, the second re-points every box on the way. A future find on B, C or A now takes one step instead of two or three." />
+
+## Cycle detection: when a cable would make a loop
+
+Here is a use you can build today. A loop in the wiring means a new cable joins two counters that are already connected through other cables. Read the pairs one at a time and union them; if a pair's roots are already equal, that pair would close a loop.
+
+```text
+parent = {"A": "A", "B": "B", "C": "C", "D": "D"}
+function find(parent, x):
+  while parent[x] != x:
+    x = parent[x]
+  return x
+for edge in [["A", "B"], ["B", "C"], ["C", "A"], ["C", "D"]]:
+  a = edge[0]
+  b = edge[1]
+  ra = find(parent, a)
+  rb = find(parent, b)
+  if ra == rb:
+    print(a, b, "makes a loop")
+  else:
+    parent[ra] = rb
+    print(a, b, "joined")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One loop caught", "src": "parent = {\"A\": \"A\", \"B\": \"B\", \"C\": \"C\", \"D\": \"D\"}\nfunction find(parent, x):\n  while parent[x] != x:\n    x = parent[x]\n  return x\nfor edge in [[\"A\", \"B\"], [\"B\", \"C\"], [\"C\", \"A\"], [\"C\", \"D\"]]:\n  a = edge[0]\n  b = edge[1]\n  ra = find(parent, a)\n  rb = find(parent, b)\n  if ra == rb:\n    print(a, b, \"makes a loop\")\n  else:\n    parent[ra] = rb\n    print(a, b, \"joined\")"}]}} caption="A–B and B–C join, C–A is refused because C and A already share the root B, and then C–D joins. The refused edge is the only loop. This is the same check Kruskal's algorithm uses to pick cheap cables without making loops." />
+
+## What it costs
+
+Let n be the number of items and m the number of union and find calls.
+
+| Version | One find | Why |
+| --- | --- | --- |
+| Plain trees, `parent[ra] = rb` | up to O(n) | a chain of n boxes is possible |
+| Union by size only | O(log n) | depth never grows past log n |
+| Path compression only | O(log n) on average, over many calls | paths keep flattening, but a single call can still be long |
+| Both tricks | O(α(n)) | α is the inverse Ackermann function, below 5 for any n you will ever store |
+
+α(n) is one of those functions you will never need to compute: it is smaller than 5 for any number of items smaller than a tower of twos taller than the universe. In plain words, with both tricks a union or find is **constant time for all practical purposes**. Memory is O(n): one parent per item, plus one size per root.
+
+## Going deeper: where union-find lives
+
+### Kruskal's minimum spanning tree
+
+Sort the cables by cost, cheapest first, and go down the list: take a cable if its two ends are in different groups, skip it if union returns false. You skip the loops automatically, and the forest you build is the cheapest way to connect everything. You will meet this again in the spanning-trees lesson.
+
+### Friends, provinces and islands
+
+"Given a list of friendships, how many friend circles are there?" starts with n people, each alone, and runs union on every friendship. The number of groups is the number of roots left at the end. The number of islands in a graph works the same way: every cable is a union, and the remaining roots are the islands.
+
+### Grids and labelled pictures
+
+For a picture of pixels, union each pixel with its neighbour above and to the left when they have the same colour. At the end each root is one blob of colour. Counting connected regions in a medical scan is that exact loop.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Comparing two items directly to decide "same group?"** Their numbers are not the group name. Only `find(a) == find(b)` answers the question.
+- **Calling `union` on something that is not a root.** Always find the roots first; pointing a non-root at another tree cuts off everything above it.
+- **Forgetting the `if ra == rb` check.** Setting a root's parent to itself is harmless, but counting the union as a success is not.
+- **Updating `size` on the child instead of the new root.** Only the root that stays on top keeps the size of the whole merged tree.
+- **Looking for short paths without either trick.** Without union by size a chain of unions can make `find` linear, and with many questions that is slow.
+
+</Note>
+
+<Note kind="life" title="Union-find around you">
+
+- Kruskal's algorithm and network planners deciding which cables to lay without creating loops.
+- Networks of people, computers or shops merging into the same group as connections are announced.
+- Labeling regions in a picture or cells in a game board that touch each other.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does `find(x)` return?", o: ["The number of items in x's group", "The root of x's tree, which is the name of x's group", "The parent of x only", "The index of x in the list"], a: 1, why: "Following parents from x reaches the root. Every box in the same tree gives the same root, so the root is the group's name." },
+  { q: "Why does union by size hang the smaller tree under the bigger root?", o: ["To keep the numbers sorted", "Because roots must be even", "So the depth of the trees stays at most log n", "To make find return the smaller number"], a: 2, why: "A box's tree only grows when a tree at least as big goes above it. That bounds the depth by log n, and every find walks at most log n steps." },
+  { q: "Which question does the `if ra == rb` check answer inside union?", o: ["Are a and b neighbours?", "Are a and b already in the same group?", "Is a a root?", "Which tree is bigger?"], a: 1, why: "If the two roots are equal, both items are in the same tree, so there is nothing to join, and in a graph it means this edge would make a loop." },
+  { q: "A chain A → B → C → D → E exists. After `find(parent, \"A\")` with path compression, what does `parent[\"B\"]` hold?", o: ["C", "E", "A", "B"], a: 1, why: "The find sets every box on the path to point straight at the root, E. So A, B, C and D all point to E." },
+  { q: "Which job is union-find the wrong tool for?", o: ["Checking if adding a cable makes a loop", "Counting groups of friends", "Finding the shortest route between two counters", "Counting islands in a map"], a: 2, why: "Union-find only knows groups, not distances or directions. For the shortest route you need a search such as BFS or Dijkstra." }]} />
+
+<Exercise title="Count the groups">
+
+Start with `parent` and `size` for items 0 to 5, every item alone. Apply these unions using union by size: (0, 1), (2, 3), (1, 2), (4, 5). Then print how many items share the root of 0, and how many groups are left.
+<Fragment slot="solution">
+
+```text
+parent = {}
+size = {}
+for i in range(0, 6):
+  parent[i] = i
+  size[i] = 1
+function find(parent, x):
+  while parent[x] != x:
+    x = parent[x]
+  return x
+function union(parent, size, a, b):
+  ra = find(parent, a)
+  rb = find(parent, b)
+  if ra == rb:
+    return false
+  big = ra
+  small = rb
+  if size[big] < size[small]:
+    big = rb
+    small = ra
+  parent[small] = big
+  size[big] = size[big] + size[small]
+  return true
+for pair in [[0, 1], [2, 3], [1, 2], [4, 5]]:
+  union(parent, size, pair[0], pair[1])
+print(size[find(parent, 0)])
+groups = 0
+for i in range(0, 6):
+  if parent[i] == i:
+    groups = groups + 1
+print(groups)
+```
+Item 0 ends up root of &#123;0, 1, 2, 3&#125;, so its size is 4. Only roots point to themselves, so counting boxes whose parent is themselves gives 2: the group &#123;0, 1, 2, 3&#125; and the group &#123;4, 5&#125;.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,176 @@
+---
+summary: "An index is a second, sorted structure that lets the database jump to rows instead of reading them all. It is the single most effective tool for speed, and also the easiest to misuse. Learn how a B-tree index works, composite and covering indexes, and why indexes slow writes."
+mission: "The archive has ten million boxes and the clerks keep getting the same request: \"find the file of this person\". Walking every shelf takes hours. A card catalogue, sorted by name, takes seconds. But every new file means a new card. I want to know when a catalogue is worth it."
+minutes: 32
+needs: ["storage-engine"]
+takeaways:
+  - "An index is a sorted structure (usually a B-tree) of key values, each pointing to its row."
+  - "A lookup in an index takes a handful of steps (logarithmic) instead of reading the whole table."
+  - "Every index must be updated on every write, so indexes cost space and make inserts and updates slower."
+  - "An index helps only if the query uses it: functions on the column, or `LIKE '%x'`, defeat it. Order of columns in a composite index matters."
+refs:
+  - { title: "Use The Index, Luke", url: "https://use-the-index-luke.com", note: "The best free guide to indexes, with real examples." }
+  - { title: "PostgreSQL: Index types", url: "https://www.postgresql.org/docs/current/indexes-types.html", note: "B-tree, hash, GIN, GiST and BRIN explained." }
+---
+
+## The idea in one picture
+
+Without an index, finding "Lina" means reading **every row** (a **full table scan**). With an index on `name`, the engine keeps a second, **sorted** list of `(name, where the row is)` and searches it quickly, like a phone book.
+
+```text
+data = []
+for i in range(0, 64):
+  data.add(i * 2)
+target = 98
+i = 0
+scan = 1
+while data[i] != target:
+  i = i + 1
+  scan = scan + 1
+low = 0
+high = length(data) - 1
+steps = 0
+found = -1
+while low <= high:
+  mid = (low + high) // 2
+  steps = steps + 1
+  if data[mid] == target:
+    found = mid
+    low = high + 1
+  else:
+    if data[mid] < target:
+      low = mid + 1
+    else:
+      high = mid - 1
+print("scan:", scan, "checks; sorted index:", steps, "checks; found at", found)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Scan against sorted search", "src": "data = []\nfor i in range(0, 64):\n  data.add(i * 2)\ntarget = 98\ni = 0\nscan = 1\nwhile data[i] != target:\n  i = i + 1\n  scan = scan + 1\nlow = 0\nhigh = length(data) - 1\nsteps = 0\nfound = -1\nwhile low <= high:\n  mid = (low + high) // 2\n  steps = steps + 1\n  if data[mid] == target:\n    found = mid\n    low = high + 1\n  else:\n    if data[mid] < target:\n      low = mid + 1\n    else:\n      high = mid - 1\nprint(\"scan:\", scan, \"checks; sorted index:\", steps, \"checks; found at\", found)"}]}} caption="Finding the value at position 49 needed **50 checks** by scanning, but only **5** with a sorted search that halves the range every time. With 64 entries the gap is 10 times. With a billion entries it is about 30 against a billion. This is why indexes feel like magic." />
+
+The real structure is the **B-tree** from the previous lesson: wide, short, every node a page. A lookup is about 3 to 4 page reads for even a very big table.
+
+## Making and using an index
+
+```sql
+CREATE INDEX idx_students_name ON students (name);
+SELECT * FROM students WHERE name = 'Lina';   -- can use the index
+```
+
+Nothing changes in your query. The engine's **planner** (the next lesson) decides whether the index is worth using. A **primary key** and a **unique** constraint create an index for you automatically (they need one to check duplicates quickly).
+
+## The price: writes
+
+An index is not free:
+
+- **Space:** it is a copy of the column, plus pointers.
+- **Write time:** every insert, delete and update of the column must also update **each** index.
+
+```text
+rows = [{name: "Maya", city: "Cairo"}, {name: "Omar", city: "Giza"}]
+by_name = {Maya: 0, Omar: 1}
+stats = {writes: 0}
+function add_row(name, city):
+  rows.add({name: name, city: city})
+  stats["writes"] = stats["writes"] + 1
+  by_name[name] = length(rows) - 1
+  stats["writes"] = stats["writes"] + 1
+add_row("Lina", "Cairo")
+print(rows[by_name["Lina"]], "writes for one insert:", stats["writes"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One insert, two writes", "src": "rows = [{name: \"Maya\", city: \"Cairo\"}, {name: \"Omar\", city: \"Giza\"}]\nby_name = {Maya: 0, Omar: 1}\nstats = {writes: 0}\nfunction add_row(name, city):\n  rows.add({name: name, city: city})\n  stats[\"writes\"] = stats[\"writes\"] + 1\n  by_name[name] = length(rows) - 1\n  stats[\"writes\"] = stats[\"writes\"] + 1\nadd_row(\"Lina\", \"Cairo\")\nprint(rows[by_name[\"Lina\"]], \"writes for one insert:\", stats[\"writes\"])"}]}} caption="Adding one row also had to update the name index. A table with six indexes does seven writes per insert. An index on a column that is read rarely and written constantly is a loss." />
+
+## Kinds of index
+
+- **Composite (multi-column):** `INDEX (city, name)` is sorted by city first and then by name. It serves `WHERE city = 'Cairo'` and `WHERE city = 'Cairo' AND name = 'Lina'`, but **not** `WHERE name = 'Lina'` alone (like a phone book sorted by surname: useless to search by first name). **Put the column used in equality first.**
+- **Covering:** if the index holds **all the columns the query needs**, the engine never opens the table at all (an **index-only scan**).
+- **Unique:** also forbids duplicates.
+- **Partial:** indexes only some rows (`WHERE active`), so it is small.
+- **Hash:** very fast for equality only (`=`), useless for ranges or sorting.
+- **Full-text, GIN, spatial:** for words, JSON, arrays, maps.
+
+## When an index does not help
+
+- **A function on the column:** `WHERE lower(name) = 'lina'` cannot use an index on `name`. (Index the expression, or store it lowercase.)
+- **A leading wildcard:** `LIKE '%ina'` cannot, but `LIKE 'Lin%'` can.
+- **Low selectivity:** an index on a column with two values (a yes/no flag) hardly narrows anything, and the engine may prefer a scan.
+- **Type mismatch:** comparing a text column with a number can force a conversion, and a scan.
+- **Small tables:** reading three pages is faster than going through an index.
+
+**Selectivity** is the fraction of rows a condition keeps. Indexes shine on **highly selective** conditions (one in a million).
+
+## Index types in real products
+
+| | Notes |
+| --- | --- |
+| **SQLite** | B-tree indexes. A table is itself a B-tree on its rowid |
+| **PostgreSQL** | **B-tree** (default), hash, **GIN** (arrays, JSON, text), **GiST** (geometry), **BRIN** (huge, naturally ordered tables, tiny), partial and expression indexes |
+| **MySQL (InnoDB)** | The primary key **is** the table. Other (secondary) indexes store the primary key, so a lookup is two B-tree walks |
+| **SQL Server** | One **clustered** index (the table order) plus **nonclustered** ones, with `INCLUDE` columns for covering |
+| **MongoDB** | B-tree indexes too, with compound and multikey (arrays) |
+
+**Why so many kinds?** Questions differ. "Equal to" suits hashes. "Between" suits trees. "Contains this word" suits an inverted index. "Near this point" suits spatial trees. One structure cannot be best at all of them.
+
+## Going deeper: the cost of a bad index set
+
+Too few indexes means slow reads. Too many means slow writes, big backups and a planner that gets confused. A good routine:
+
+1. Find the **slow queries** (the database logs them).
+2. Check each plan (next lesson) and look for scans on big tables.
+3. Add **one** index, measure, and keep it only if it wins.
+4. Remove indexes that are **never used** (databases keep usage statistics).
+5. Recheck after data grows: the right index set today is not the same in two years.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Indexing every column "just in case".** Each one slows every write.
+- **Composite indexes in the wrong order.** The leading column must be the one you filter on.
+- **Wrapping the indexed column in a function** and wondering why the index is ignored.
+- **Never testing with real data sizes.** A scan on 100 rows is fine, and a disaster on 100 million.
+
+</Note>
+
+<Note kind="life" title="Indexes around you">
+
+- The index at the back of a textbook. It costs pages, and must be redone with every new edition.
+- Your phone's contacts sorted by name, and the "search" box that jumps to the match.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does an index trade for faster reads?", o: ["Nothing", "Space and slower writes", "Correctness", "Types"], a: 1, why: "Every write must update it." },
+  { q: "Which query can NOT use an index on `name`?", o: ["`WHERE name = 'Lina'`", "`WHERE name LIKE 'Lin%'`", "`WHERE lower(name) = 'lina'`", "`WHERE name > 'M'`"], a: 2, why: "A function on the column defeats a plain index." },
+  { q: "Which queries can use an index on `(city, name)`?", o: ["Only name", "City alone, or city and name", "Neither", "Only both together"], a: 1, why: "The leading column must be used." },
+  { q: "What is a covering index?", o: ["One that is unique", "One that holds every column the query needs, so the table is never opened", "One on the primary key", "One that is hashed"], a: 1, why: "An index-only scan." }]} />
+
+<Exercise title="find it fast">
+
+Search the sorted list of even numbers `0..198` for `120` with halving, and report the number of checks.
+<Fragment slot="solution">
+
+```text
+data = []
+for i in range(0, 100):
+  data.add(i * 2)
+target = 120
+low = 0
+high = length(data) - 1
+steps = 0
+while low <= high:
+  mid = (low + high) // 2
+  steps = steps + 1
+  if data[mid] == target:
+    print("found at", mid, "after", steps, "checks")
+    low = high + 1
+  else:
+    if data[mid] < target:
+      low = mid + 1
+    else:
+      high = mid - 1
+```
+
+Position 60 is found after about 7 checks, where a scan needs 61.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,168 @@
+---
+summary: "الـ Wi-Fi هو Ethernet من غير الكابل، والتغيير الواحد ده بيكسر افتراضات كتير: الهوا مشترك وفيه ضوضاء وأي حد يقدر يسمع. هتتعلم إزاي الأجهزة بتتناوب على channel، والـ bands والـ standards بتختلف إزاي، والموبايل بينضم لشبكة إزاي، وإزاي WPA بيحافظ على traffic بتاعك خاص."
+mission: "في البوسطة شباك من غير حيطان: الكل بيزعّق جواباته عبر نفس الأوضة المفتوحة. محدش يقدر يتكلم ويسمع في نفس الوقت، وباب تقيل بيكتم الصوت، والغرباء بيسمعوا كل حاجة. عايز أتعلم الأدب اللي بيخلّي أوضة زحمة تشتغل."
+minutes: 28
+needs: ["ethernet"]
+takeaways:
+  - "الـ Wi-Fi (عيلة **802.11** من IEEE) هو link layer لاسلكي. وفوقه IP وكل حاجة تانية زي ما هي."
+  - "قناة الراديو **مشتركة**: جهاز واحد بس يقدر يتكلم بفايدة في المنطقة، فالأجهزة **بتسمع الأول**، وبتضيف انتظار عشوائي (**CSMA/CA**)."
+  - "الراديو بيضيّع، فكل frame **بتتأكد** وبتتبعت تاني لو ضاعت. والسرعة بتقل مع المسافة والحيطان."
+  - "**WPA2/WPA3** بيشفّروا الهوا. والشبكة المفتوحة، أو WEP، مش آمنة."
+refs:
+  - { title: "Wi-Fi Alliance: Discover Wi-Fi", url: "https://www.wi-fi.org/discover-wi-fi", note: "الأجيال والمميزات بلغة بسيطة." }
+  - { title: "Cloudflare: What is Wi-Fi?", url: "https://www.cloudflare.com/learning/network-layer/", note: "إزاي الشبكات اللاسلكية بتتشارك الهوا." }
+---
+
+## نفس الفكرة، مشاكل جديدة
+
+الـ Wi-Fi بيشيل نفس نوع frames بتاعة Ethernet، بـ MAC address وpayload. اللي بيتغيّر هو **الوسط**:
+
+| الكابل | الهوا |
+| --- | --- |
+| خاص بالطرفين | **مشترك** مع كل اللي في المدى |
+| أخطاء قليلة | أخطاء كتير: حيطان وWi-Fi تاني وميكروويف وBluetooth |
+| الجهاز بيسمع الـ collision وهو بيبعت | مبيقدرش يسمع وهو بيبعت |
+| آمن من القراءة من برّا | أي حد قريب يقدر يسمع |
+
+## التناوب: CSMA/CA
+
+في Ethernet المرسل بيكتشف الـ collision. في الراديو مبيقدرش، لأن إشارته هو بتغرق كل حاجة. فالـ Wi-Fi **بيتجنب** الـ collisions:
+
+1. **اسمع** القناة.
+2. لو مشغولة، استنى. لو فاضية، استنى **backoff** عشوائي قصير (عدد slots فاضية).
+3. ابعت. المستقبل بيرد بـ **acknowledgement (ACK)**.
+4. **مفيش ACK** معناه collision أو ضياع، فاستنى وقت عشوائي أطول وحاول تاني.
+
+```text
+channels = [1, 6, 11]
+crowd = [0, 0, 0]
+for n in [1, 6, 6, 11, 6, 1]:
+  for i in range(0, 3):
+    if channels[i] == n:
+      crowd[i] = crowd[i] + 1
+best = 0
+for i in range(1, 3):
+  if crowd[i] < crowd[best]:
+    best = i
+print("neighbours on channels", channels, "=", crowd, "-> pick channel", channels[best])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أقصر انتظار بيتكلم الأول", "src": "channels = [1, 6, 11]\ncrowd = [0, 0, 0]\nfor n in [1, 6, 6, 11, 6, 1]:\n  for i in range(0, 3):\n    if channels[i] == n:\n      crowd[i] = crowd[i] + 1\nbest = 0\nfor i in range(1, 3):\n  if crowd[i] < crowd[best]:\n    best = i\nprint(\"neighbours on channels\", channels, \"=\", crowd, \"-> pick channel\", channels[best])"}]}} caption="تلات أجهزة سحبوا انتظار عشوائي 5 و2 و9 slots. الـ 2 بتاعة الموبايل خلصت الأول، فاتكلم والباقي سمعوا القناة بقت مشغولة و**جمّدوا** عدّاداتهم. العشوائية هي اللي بتمنعهم يتكلموا كلهم في نفس اللحظة. ولما اتنين يسحبوا نفس الرقم، بيعملوا collision وبيسحبوا تاني، من مدى أوسع." />
+
+عشان كده الـ Wi-Fi بيبطّأ مع **أجهزة كتير**: وقت الهوا بيتقسم، وكل جهاز بيصرف جزء منه في الانتظار.
+
+## الـ Bands والـ channels والـ standards
+
+| الاسم التسويقي | المعيار | الـ Bands | ملاحظات |
+| --- | --- | --- | --- |
+| **Wi-Fi 4** | 802.11n | 2.4 و5 GHz | لحد ~600 Mbps |
+| **Wi-Fi 5** | 802.11ac | 5 GHz | لحد كام Gbps نظريًا |
+| **Wi-Fi 6 / 6E** | 802.11ax | 2.4 و5 و(6E) **6 GHz** | أحسن مع أجهزة كتير (OFDMA) |
+| **Wi-Fi 7** | 802.11be | 2.4 و5 و6 GHz | بيجمّع الـ bands، وسرعة قصوى عالية جدًا |
+
+| الـ Band | المدى عبر الحيطان | السرعة | الزحمة |
+| --- | --- | --- | --- |
+| **2.4 GHz** | أحسن | أقل | زحمة (جيران وBluetooth وميكروويف) |
+| **5 GHz** | أسوأ | أعلى | زحمة أقل |
+| **6 GHz** | الأسوأ | الأعلى | فاضي تقريبًا، أجهزة أحدث بس |
+
+كل band متقسم لـ **channels**. في 2.4 GHz الـ channels بتتداخل، و**1 وـ6 وـ11** بس مش بيتداخلوا مع بعض، فهم الاختيارات المنطقية.
+
+```text
+backoffs = {laptop: 5, phone: 2, tv: 9}
+winner = ""
+lowest = 1000
+for name in ["laptop", "phone", "tv"]:
+  if backoffs[name] < lowest:
+    lowest = backoffs[name]
+    winner = name
+print(winner, "transmits first after", lowest, "idle slots; the others keep waiting")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "اختار أهدى channel", "src": "backoffs = {laptop: 5, phone: 2, tv: 9}\nwinner = \"\"\nlowest = 1000\nfor name in [\"laptop\", \"phone\", \"tv\"]:\n  if backoffs[name] < lowest:\n    lowest = backoffs[name]\n    winner = name\nprint(winner, \"transmits first after\", lowest, \"idle slots; the others keep waiting\")"}]}} caption="ست شبكات جيران بتستخدم channels 1 وـ6 وـ6 وـ11 وـ6 وـ1. عدّهم بيوري إن channel 11 هي الأقل زحمة، فـ router موضوع هناك بيسمع أقل تشويش. معظم الـ routers بتعمل ده لوحدها، والـ “auto” غالبًا صح." />
+
+## الانضمام لشبكة
+
+1. **Scan:** الـ router بيعلن اسمه (**SSID**) في frames اسمها **beacon**، كذا مرة في الثانية. وموبايلك كمان بيسمع أو بيسأل (probe request).
+2. **Authenticate وassociate:** مع WPA، الطرفين بيثبتوا إنهم عارفين الباسورد من غير ما يبعتوه (**handshake**)، وبيتفقوا على مفاتيح.
+3. **خد عنوان:** الدرس اللي بعد اللي بعده (**DHCP**) بيديك عنوان IP.
+4. **Roam:** وإنت ماشي في بيت أو مكتب، الجهاز ممكن يبدّل لـ **access point** أقوى بنفس الـ SSID.
+
+## أمان الـ Wi-Fi
+
+| | الحالة |
+| --- | --- |
+| **Open** (من غير باسورد) | أي حد قريب يقدر يقرا traffic بتاعك. استخدمها مع HTTPS أو VPN بس |
+| **WEP** | بيتكسر في دقايق، متستخدمهوش أبدًا |
+| **WPA2-Personal (AES)** | المعيار من زمان. آمن مع باسورد قوي. المهاجم اللي بيسجّل الـ handshake يقدر يحاول يخمّن الباسورد offline |
+| **WPA3** | handshake أقوى (SAE) بيقاوم التخمين offline، وبيحمي traffic اللي فات لو الباسورد اتسرب بعدين |
+| **WPA2/3-Enterprise** | كل مستخدم بيدخل بحسابه (802.1X)، فموظف بيسيب مش بيحتاج تغيير باسورد مشترك |
+
+الـ SSID "المخفي" مبيدّيش أمان حقيقي: لسه بيتبعت في frames تانية. و"MAC filtering" ضعيف كمان: العناوين بتتنسخ.
+
+## أنظمة حقيقية
+
+| | إزاي بتتحكم في الـ Wi-Fi |
+| --- | --- |
+| **Linux** | `wpa_supplicant` وـ`iwd` بيعملوا الـ handshake، وNetworkManager هو الواجهة المعتادة. الأدوات: `iw` وـ`nmcli` |
+| **macOS** | framework اسمه CoreWLAN، وأيقونة في menu bar. `networksetup` من الـ terminal. بيتكامل مع مميزات **Apple** زي Handoff وAirDrop |
+| **Windows** | خدمة **WLAN AutoConfig**، وـ`netsh wlan show interfaces` للتفاصيل |
+| **Routers** | غالبًا بتشغّل **Linux** (OpenWrt وfirmwares كتير للشركات)، مع chip راديو على اللوحة |
+
+**ليه مختلفين؟** الـ air interface (802.11) معيار ثابت، فأي جهاز بينضم لأي router. اللي بيختلف هو البرنامج حواليه: إزاي بيتقرر الـ roaming، والقايمة بتعرض إيه، وبيوفّر الطاقة بشراسة قد إيه. القرارات دي بتفسّر ليه موبايلين على نفس الـ Wi-Fi ممكن يتصرفوا مختلف.
+
+## ندخل أعمق: ليه الـ Wi-Fi بيحسّس إنه أبطأ من الرقم
+
+الرقم الكبير "1,200 Mbps" هو **link rate** في ظروف مثالية. الـ **throughput** الحقيقي غالبًا النص، أو أقل، بسبب:
+
+- **الـ Overhead:** كل frame شايلة headers وبتستنى ACK.
+- **Half duplex:** الهوا بيستخدمه متكلم واحد في الوقت.
+- **المسافة والحيطان والتشويش،** اللي بتجبر الراديو يستخدم ترميز أبطأ وأأمن.
+- **أبطأ جهاز** على الشبكة بيبطّأ غيره، لأنه بيمسك الهوا وقت أطول لنفس البيانات.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تحط الـ router في دولاب** أو ركن الشقة. الحيطان بتاكل الإشارة.
+- **تستخدم repeater** بيقسم السرعة للنص، لما سلك (أو mesh بـ backhaul سلكي) كان أحسن.
+- **تستخدم شبكات open أو WEP** من غير حماية.
+- **تثق في SSID مخفي أو MAC filter** كأمان.
+
+</Note>
+
+<Note kind="life" title="الـ Wi-Fi حواليك">
+
+- شلة أصحاب في كافيه زحمة: اسمع لحد فجوة، وبعدين اتكلم، وكرر لو محدش سمعك.
+- محطة راديو: كل اللي في المدى بيسمعها، فالحاجات الخاصة محتاجة شفرة.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ Wi-Fi بيستخدم انتظار عشوائي ليه؟", o: ["عشان يوفّر طاقة", "عشان الأجهزة المتشاركة في الهوا متتكلمش كلها مرة واحدة", "عشان يخبّي الباسورد", "عشان يقلل السرعة"], a: 1, why: "العشوائية بتتجنب الـ collisions." },
+  { q: "أنهي 2.4 GHz channels مش بيتداخلوا؟", o: ["1 و2 و3", "1 و6 و11", "4 و5 و6", "7 و8 و9"], a: 1, why: "متباعدين كفاية." },
+  { q: "غياب الـ ACK معناه إيه؟", o: ["الـ frame وصلت", "ضياع أو collision، فالمرسل بيعيد", "الباسورد غلط", "الـ band مليانة"], a: 1, why: "مفيش رد، يبقى ابعت تاني." },
+  { q: "أنهي أحسن اختيار لشبكة بيت؟", o: ["Open", "WEP", "WPA3 أو WPA2 قوي", "اسم مخفي"], a: 2, why: "تشفير قوي مع باسورد قوي." }]} />
+
+<Exercise title="اختار channel">
+
+الجيران بيستخدموا channels `[1, 1, 6, 11, 11, 11, 6]`. عدّهم لكل channel من 1 وـ6 وـ11، واطبع الأهدى.
+<Fragment slot="solution">
+
+```text
+channels = [1, 6, 11]
+crowd = [0, 0, 0]
+for n in [1, 1, 6, 11, 11, 11, 6]:
+  for i in range(0, 3):
+    if channels[i] == n:
+      crowd[i] = crowd[i] + 1
+best = 0
+for i in range(1, 3):
+  if crowd[i] < crowd[best]:
+    best = i
+print(crowd, channels[best])
+```
+
+العدّ `[2, 2, 3]`. channel 1 وchannel 6 متعادلين على 2، والكود بيحتفظ بالأول، فبيطبع channel 1.
+
+</Fragment>
+</Exercise>

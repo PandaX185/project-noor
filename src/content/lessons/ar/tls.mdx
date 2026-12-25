@@ -1,0 +1,183 @@
+---
+summary: "كل اللي فات بيعدّي على أجهزة غرباء في العلن. الـ TLS بيعمل نفق خاص ومحمي من التلاعب فوق TCP، عشان HTTPS تحمي الباسوردات والمدفوعات. هتتعلم التلات وعود (الخصوصية والسلامة والهوية)، والتشفير symmetric قدام asymmetric، وتبادل المفاتيح، والشهادات وسلسلة الثقة، وhandshake بتاع TLS 1.3، وإزاي Windows وmacOS وLinux بيقرروا يثقوا في مين."
+mission: "الجواب بيعدّي على إيدين كتير. أي حد ممكن يفتحه أو يغيّره أو يستبدله بتزوير. البوسطة بتقدم تلات أدوات: قفل بس الطرفين يفتحوه، وختم شمع بيبيّن لو حاجة اتغيّرت، وطابع رسمي من حد الكل بيثق فيه بيثبت إن المخبز فعلًا هو المخبز. عايز أشوف التلاتة بيتركبوا مع بعض إزاي من غير ما الطرفين يتقابلوا الأول."
+minutes: 34
+needs: ["http"]
+takeaways:
+  - "الـ **TLS** بيدّي تلات حاجات: **confidentiality** (محدش يقدر يقرا) و**integrity** (محدش يغيّر من غير ما يتكشف) و**authentication** (إنت بتكلم الموقع الحقيقي)."
+  - "التشفير **Symmetric** (مفتاح واحد مشترك) سريع وبيتستخدم للبيانات. والـ **Asymmetric** (زوج مفتاح public وprivate) بيحل الجزء الصعب: الاتفاق على مفتاح مع غريب."
+  - "الـ **certificate**، موقّعة من **certificate authority** (CA) جهازك بيثق فيها، بتربط public key باسم domain."
+  - "**HTTPS** = HTTP فوق TLS. الـ handshake بيظبّط المفاتيح في حوالي **round trip واحدة** في TLS 1.3."
+refs:
+  - { title: "The Illustrated TLS 1.3 Connection", url: "https://tls13.xargs.org", note: "كل بايت في handshake حقيقي، مشروحة." }
+  - { title: "Let's Encrypt: How it works", url: "https://letsencrypt.org/how-it-works/", note: "شهادات مجانية، تلقائيًا." }
+  - { title: "Diffie-Hellman key exchange, visually (Khan Academy)", url: "https://www.khanacademy.org/computing/computer-science/cryptography", note: "قصة خلط الألوان للأسرار المشتركة." }
+---
+
+## التلات وعود
+
+من غير حماية، أي حد في الطريق (صاحب كافيه Wi-Fi أو ISP أو router مخترق) يقدر **يقرا** traffic بتاعك، و**يغيّره**، و**يتظاهر** إنه الموقع. الـ TLS (**Transport Layer Security**، خليفة SSL) بيصلّح التلاتة:
+
+| الوعد | إزاي |
+| --- | --- |
+| **Confidentiality** | البيانات متشفرة بمفتاح الطرفين بس عارفينه |
+| **Integrity** | كل رسالة شايلة كود تحقق، فالتلاعب بيتكشف |
+| **Authentication** | السيرفر بيثبت هويته بـ certificate (واختياريًا العميل كمان) |
+
+## التشفير Symmetric: مفتاح واحد، سريع
+
+في التشفير **symmetric** نفس المفتاح بيقفل وبيفتح. مثال بسيط (وضعيف جدًا) هو **Caesar cipher**: زحزح كل حرف بعدد ثابت.
+
+```text
+alphabet = "abcdefghijklmnopqrstuvwxyz"
+function shift(message, key):
+  result = ""
+  for ch in message:
+    place = -1
+    for i in range(0, 26):
+      if alphabet[i] == ch:
+        place = i
+    moved = place + key
+    moved = moved - 26 * (moved // 26)
+    result = result + alphabet[moved]
+  return result
+secret = shift("hello", 3)
+print("encrypted:", secret)
+print("decrypted:", shift(secret, -3))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "اقفل وافتح بنفس المفتاح", "src": "alphabet = \"abcdefghijklmnopqrstuvwxyz\"\nfunction shift(message, key):\n  result = \"\"\n  for ch in message:\n    place = -1\n    for i in range(0, 26):\n      if alphabet[i] == ch:\n        place = i\n    moved = place + key\n    moved = moved - 26 * (moved // 26)\n    result = result + alphabet[moved]\n  return result\nsecret = shift(\"hello\", 3)\nprint(\"encrypted:\", secret)\nprint(\"decrypted:\", shift(secret, -3))"}]}} caption="زحزحة بـ 3 حوّلت “hello” لـ “khoor”، والزحزحة الراجعة بـ 3 رجّعتها. الـ ciphers الحقيقية (**AES** وChaCha20) بتعمل نفس الشغلانة برياضيات أقوى بكتير ومفاتيح 128 أو 256 بت: تجربة كل مفتاح هتاخد أطول من عمر الكون. وهي كمان **سريعة** جدًا، غالبًا مبنية في الـ CPU، وعشان كده TLS بيستخدمها للبيانات الفعلية." />
+
+المشكلة: إزاي غريبين يتفقوا على المفتاح **من غير** ما حد يسمعه؟ لو بعتّ المفتاح عبر الشبكة، المستمع هيبقى عنده هو كمان.
+
+## التشفير Asymmetric وتبادل المفاتيح
+
+التشفير **Asymmetric** بيستخدم **زوج** مفاتيح: مفتاح **public** تدّيه للكل، ومفتاح **private** تحتفظ بيه سري. اللي الـ public بيقفله، الـ private بس بيفتحه (تشفير)، واللي الـ private **بيوقّعه**، أي حد يتحقق منه بالـ public (توقيعات). هو أبطأ بحوالي ألف مرة من symmetric، فبيتستخدم في اللحظات الأولى بس.
+
+حيلة جميلة، تبادل مفاتيح **Diffie-Hellman**، بتخلّي طرفين يعملوا **سر مشترك** وهم بيتكلموا في العلن:
+
+```text
+function power_mod(base, exp, mod):
+  result = 1
+  for i in range(0, exp):
+    result = result * base
+    result = result - mod * (result // mod)
+  return result
+p = 23
+g = 5
+a = 6
+b = 15
+public_a = power_mod(g, a, p)
+public_b = power_mod(g, b, p)
+print("Alice sends", public_a, "and Bob sends", public_b)
+print("Alice computes", power_mod(public_b, a, p), "and Bob computes", power_mod(public_a, b, p))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "سر اتصنع في العلن", "src": "function power_mod(base, exp, mod):\n  result = 1\n  for i in range(0, exp):\n    result = result * base\n    result = result - mod * (result // mod)\n  return result\np = 23\ng = 5\na = 6\nb = 15\npublic_a = power_mod(g, a, p)\npublic_b = power_mod(g, b, p)\nprint(\"Alice sends\", public_a, \"and Bob sends\", public_b)\nprint(\"Alice computes\", power_mod(public_b, a, p), \"and Bob computes\", power_mod(public_a, b, p))"}]}} caption="Alice بعتت 8 وBob بعت 19، في العلن. كل واحد دمج رقم التاني برقمه الـ private (6 وـ15) و**الاتنين طلعوا 2**، سر عمره ما سافر. مستمع شاف 8 وـ19 كان لازم يحل **discrete logarithm**، وده سهل مع أرقام زي 23، و**شبه مستحيل** مع الأرقام الضخمة اللي الأنظمة الحقيقية بتستخدمها (أو مع elliptic curves). وبعدين السر بيبقى مفتاح الـ symmetric." />
+
+## الشهادات: مين على الطرف التاني؟
+
+تبادل المفاتيح لوحده مبيقولكش **إنت بتكلم مين**. مهاجم في النص ممكن يعمل تبادل واحد معاك وواحد تاني مع الموقع الحقيقي (**man-in-the-middle**). فالسيرفر بيعرض **certificate**: بيان موقّع "الـ public key ده بتاع `shop.example.com`"، صادر من **certificate authority**.
+
+```text
+trusted = ["RootCA"]
+certs = {}
+certs["shop.example.com"] = {issuer: "MidCA"}
+certs["MidCA"] = {issuer: "RootCA"}
+certs["fake.example.com"] = {issuer: "UnknownCA"}
+function verify(name):
+  current = name
+  steps = 0
+  while steps < 5:
+    if current in trusted:
+      return "trusted, chain ends at " + current
+    if not (current in certs):
+      return "NOT trusted: unknown issuer " + current
+    current = certs[current]["issuer"]
+    steps = steps + 1
+  return "chain too long"
+print("shop.example.com:", verify("shop.example.com"))
+print("fake.example.com:", verify("fake.example.com"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "سلسلة الثقة", "src": "trusted = [\"RootCA\"]\ncerts = {}\ncerts[\"shop.example.com\"] = {issuer: \"MidCA\"}\ncerts[\"MidCA\"] = {issuer: \"RootCA\"}\ncerts[\"fake.example.com\"] = {issuer: \"UnknownCA\"}\nfunction verify(name):\n  current = name\n  steps = 0\n  while steps < 5:\n    if current in trusted:\n      return \"trusted, chain ends at \" + current\n    if not (current in certs):\n      return \"NOT trusted: unknown issuer \" + current\n    current = certs[current][\"issuer\"]\n    steps = steps + 1\n  return \"chain too long\"\nprint(\"shop.example.com:\", verify(\"shop.example.com\"))\nprint(\"fake.example.com:\", verify(\"fake.example.com\"))"}]}} caption="شهادة المحل اتوقّعت من CA وسيط، اللي اتوقّع من root CA الجهاز واثق فيه أصلًا، فالسلسلة اتقبلت. وشهادة موقّعة من جهة مجهولة بتترفض، والمتصفح بيعرض تحذير. جهازك جاي بقايمة **root CAs موثوقة** (**trust store**)، والثقة بتنزل منها." />
+
+والمتصفح كمان بيفحص: **اسم** الشهادة مطابق للموقع، و**مش منتهية** و**مش ملغية**، و(لمعظم المواقع) مسجّلة في logs الـ **Certificate Transparency**، سجلات عامة بتخلّي الشهادات المصدرة غلط باينة.
+
+**Let's Encrypt** (من 2015) وزّعت شهادات مجانية تلقائية، فمعظم الويب دلوقتي HTTPS: القفل بقى روتين مش رفاهية.
+
+## handshake بتاع TLS 1.3
+
+1. **ClientHello:** "بدعم الـ ciphers دي، وده نصيبي في تبادل المفاتيح."
+2. **ServerHello + Certificate + Finished:** السيرفر بيختار cipher، وبيبعت نصيبه والشهادة، وبيثبت إنه بيملك الـ private key.
+3. **Client Finished:** العميل بيفحص الشهادة، وبيكمّل التبادل. **الاتنين دلوقتي عندهم نفس المفاتيح**، وبيانات التطبيق بتتدفق، مشفّرة.
+
+ده **round trip واحدة** (TLS 1.2 كان محتاج اتنين)، وزائر راجع ممكن حتى يبعت بيانات في أول رسالة (**0-RTT**، مع مخاطر replay). فبعد handshake بتاع TCP، الـ HTTPS بتكلّف round trip واحدة زيادة قبل أول بايت من الصفحة.
+
+الـ TLS الأحدث فيه **forward secrecy**: كل session بتستخدم مفاتيح مؤقتة جديدة، فلو private key السيرفر اتسرّب مستقبلًا، **الـ traffic القديم المسجّل بيفضل مش مقروء**.
+
+## بنثق في مين؟ أنظمة حقيقية
+
+| | الـ trust store ومكتبة TLS فين |
+| --- | --- |
+| **Windows** | **Certificate Store** بتاع النظام (`certmgr.msc`)، وTLS بـ **SChannel** |
+| **macOS / iOS** | الـ **Keychain** وtrust store بتاع Apple، وTLS بـ Secure Transport / Network.framework |
+| **Linux** | ملفات زي `/etc/ssl/certs` (بتظبطها التوزيعة)، وTLS غالبًا بـ **OpenSSL** أو GnuTLS أو BoringSSL |
+| **Firefox** | عنده trust store **خاص بيه**، منفصل عن الـ OS (وChrome كمان عنده برنامج root خاص دلوقتي) |
+| **السيرفرات** | nginx وApache وغيرهم بيستخدموا OpenSSL؛ وGo وJava وRust ليهم مكتباتهم |
+
+**ليه مختلفين؟** الثقة **سياسة**، مش رياضيات: مين يبقى root CA قرار، وApple وMicrosoft وGoogle وMozilla كل واحدة بتدير برنامجها وتقدر تشيل CA بتتصرف وحش (زي ما حصل لـ **DigiNotar** بعد اختراقها سنة 2011، وبعدها لغيرها). التشفير مشترك، لكن القوايم مختلفة، فشهادة موثوقة في نظام ممكن تترفض في تاني. وخد بالك إن **المكتبة** هدف كبير: bug الـ **Heartbleed** (2014) في OpenSSL سرّب ذاكرة السيرفر، بالأسرار.
+
+## ندخل أعمق: اللي TLS مبيخبّيهوش
+
+الـ TLS بيحمي **المحتوى**، مش كل حاجة. أي حد بيراقب لسه يقدر يشوف **أنهي عنوان IP** بتتصل بيه، و**حجم وتوقيت** الرسايل، وغالبًا **اسم الموقع**، من حقل **SNI** في الـ ClientHello (**Encrypted ClientHello** بيقفل ده). القفل معناه "خاص والموقع الصح"، مش "موقع **كويس**": النصابين بياخدوا شهادات كمان، لـ domains بتاعتهم. افحص **الـ domain**، مش القفل.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تدوس على تحذيرات الشهادات وتكمّل.** معناها فيه حاجة غلط في الهوية أو الانتهاء.
+- **تثق في القفل كعلامة أمانة.** هو بيقول بس إن الاتصال خاص ولـ domain ده.
+- **تسيب شهادة تنتهي.** المواقع بتقع في اليوم ده. أتمت التجديد.
+- **تقفل فحص الشهادات** في الكود "عشان الـ error يمشي". بيشيل ضمان الهوية، وهو ده اللي بيحصل بيه اختراقات حقيقية.
+- **تخترع تشفير خاص بيك.** استخدم المكتبات القياسية.
+
+</Note>
+
+<Note kind="life" title="الـ TLS حواليك">
+
+- مظروف مقفول بطابع من مسؤول: خاص ومتغيّرش ومن المرسل الصح.
+- جاسوسين بيتفقوا على كلمة سر في أوضة زحمة، كل واحد بيهمس بنص لغز بس هما اللي يكمّلوه.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "أنهي تشفير بيتستخدم لمعظم البيانات في TLS؟", o: ["Asymmetric", "Symmetric", "ولا واحد", "Caesar"], a: 1, why: "هو سريع." },
+  { q: "الـ certificate بتثبت إيه؟", o: ["الموقع آمن", "public key بتاع domain، بشهادة CA موثوقة", "السرعة", "مكان السيرفر"], a: 1, why: "الهوية، مش الأمانة." },
+  { q: "الـ Diffie-Hellman بيحقق إيه؟", o: ["كابل أسرع", "طرفين بيعملوا سر مشترك عبر قناة عامة", "ضغط", "توقيع رقمي"], a: 1, why: "السر عمره ما بيسافر." },
+  { q: "الـ forward secrecy بتحمي إيه؟", o: ["الـ traffic المستقبلي بس", "الـ traffic القديم المسجّل لو private key اتسرّب بعدين", "الباسوردات", "DNS"], a: 1, why: "كل session استخدمت مفاتيح مؤقتة." }]} />
+
+<Exercise title="فك الشفرة">
+
+حد بعت "khoor" بزحزحة 3. فك "zruog" بنفس الطريقة واطبعها.
+<Fragment slot="solution">
+
+```text
+alphabet = "abcdefghijklmnopqrstuvwxyz"
+function shift(message, key):
+  result = ""
+  for ch in message:
+    place = -1
+    for i in range(0, 26):
+      if alphabet[i] == ch:
+        place = i
+    moved = place + key
+    moved = moved - 26 * (moved // 26)
+    result = result + alphabet[moved]
+  return result
+print(shift("zruog", -3))
+```
+
+الزحزحة العكسية بـ 3 بتطبع `world`. (شفرة فيها 25 مفتاح بس ممكن تتكسر بتجربتهم كلهم: عشان كده المفاتيح الحقيقية 128 بت أو أكتر.)
+
+</Fragment>
+</Exercise>

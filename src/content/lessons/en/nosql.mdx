@@ -1,0 +1,139 @@
+---
+summary: "\"NoSQL\" is a family, not one thing: key-value stores, document stores, wide-column stores and graph databases. Each gives up part of the relational model to gain something: scale, flexibility or a better fit. Learn the four families, when each wins, and when plain SQL is still the right answer."
+mission: "Some of the records are not neat rows. A customer's order is a bundle, to be read together. A map of who knows whom is mostly links. A huge feed of events needs to be written faster than any single desk can write. The office adds different kinds of cabinets for these jobs, and I need to know which cabinet fits which paper."
+minutes: 30
+needs: ["normalization", "sharding"]
+takeaways:
+  - "**Key-value:** a giant dictionary. Fast and simple. (Redis, DynamoDB)"
+  - "**Document:** self-contained JSON-like records, with flexible shape. (MongoDB, Firestore)"
+  - "**Wide-column:** rows with huge, sparse sets of columns, spread across many servers. (Cassandra, HBase)"
+  - "**Graph:** nodes and relationships as first-class data, for traversing links. (Neo4j)"
+  - "The choice is about **access patterns**: how you read the data decides the store."
+refs:
+  - { title: "MongoDB: Data modelling", url: "https://www.mongodb.com/docs/manual/data-modeling/", note: "When to embed and when to reference." }
+  - { title: "Redis: Data types", url: "https://redis.io/docs/latest/develop/data-types/", note: "Strings, lists, sets, hashes and more." }
+  - { title: "Neo4j: What is a graph database?", url: "https://neo4j.com/docs/getting-started/", note: "Nodes and relationships as first-class data." }
+---
+
+## Why "NoSQL" appeared
+
+Around 2005 to 2010, web companies hit limits of one-server SQL: huge scale, flexible and changing shapes, and the need to stay up across data centres. They built stores that gave up some things (joins, strict schemas, multi-row transactions) to get others. The name "NoSQL" means "not only SQL", and many of these stores now offer SQL-like queries and transactions, while SQL databases gained JSON columns. The line is blurred today.
+
+## Family 1: key-value
+
+Like a dictionary or a Sahl record: `key → value`, and the store does not look inside the value. Operations are `get`, `put`, `delete`, and they are extremely fast and easy to spread across servers.
+
+Good for: **caches**, sessions, shopping carts, counters, leaderboards (Redis sorted sets), feature flags. Not for: "find all values where..." (it only knows keys).
+
+## Family 2: document
+
+```text
+order = {id: 1, customer: {name: "Maya", city: "Cairo"}, items: [{name: "pen", price: 5}, {name: "book", price: 40}]}
+total = 0
+for it in order["items"]:
+  total = total + it["price"]
+print(order["customer"]["name"], "from", order["customer"]["city"], "owes", total, "- one read, no join")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A whole order in one read", "src": "order = {id: 1, customer: {name: \"Maya\", city: \"Cairo\"}, items: [{name: \"pen\", price: 5}, {name: \"book\", price: 40}]}\ntotal = 0\nfor it in order[\"items\"]:\n  total = total + it[\"price\"]\nprint(order[\"customer\"][\"name\"], \"from\", order[\"customer\"][\"city\"], \"owes\", total, \"- one read, no join\")"}]}} caption="The order carries its customer and its items inside. One read gives everything needed, without joining three tables. This is **embedding**. The price: Maya's city is **copied** into every order she makes (the denormalising trade-off), and changing it means updating many documents." />
+
+```text
+products = [{name: "pen", price: 5}, {name: "shirt", price: 120, size: "M"}, {name: "phone", price: 9000, storage: 128}]
+for p in products:
+  extra = ""
+  if "size" in p:
+    extra = " size " + p["size"]
+  if "storage" in p:
+    extra = " storage " + text(p["storage"]) + " GB"
+  print(p["name"], p["price"], extra)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A flexible shape", "src": "products = [{name: \"pen\", price: 5}, {name: \"shirt\", price: 120, size: \"M\"}, {name: \"phone\", price: 9000, storage: 128}]\nfor p in products:\n  extra = \"\"\n  if \"size\" in p:\n    extra = \" size \" + p[\"size\"]\n  if \"storage\" in p:\n    extra = \" storage \" + text(p[\"storage\"]) + \" GB\"\n  print(p[\"name\"], p[\"price\"], extra)"}]}} caption="Products can have different fields: a shirt has a size, a phone has storage. No `ALTER TABLE`, no empty columns. This **schema-on-read** freedom is a document store's strength, and its danger: nothing stops a typo in a field name unless you add validation." />
+
+Good for: content, catalogues, user profiles, data whose shape varies or changes. Examples: **MongoDB**, **Firestore**, **CouchDB**. MongoDB lets you query inside documents, index them, and (since 4.0) use multi-document transactions.
+
+## Family 3: wide-column
+
+Rows are found by a key, and hold a large, sparse set of columns, grouped in families. Data is stored **sorted** by key, and **spread over many servers** with write-optimised engines (LSM trees). Examples: **Cassandra**, **HBase**, **Bigtable**, **ScyllaDB**.
+
+Good for: huge write volumes, time series, IoT, messaging inboxes, event logs. The catch: you must **design the table around the query** (one table per query), with no joins and limited ad hoc questions.
+
+## Family 4: graph
+
+```text
+friends = {maya: ["omar", "lina"], omar: ["maya", "adam"], lina: ["maya"], adam: ["omar"]}
+result = []
+for f in friends["maya"]:
+  for ff in friends[f]:
+    if ff != "maya" and not (ff in result) and not (ff in friends["maya"]):
+      result.add(ff)
+print("friends of friends of Maya:", result)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Friends of friends", "src": "friends = {maya: [\"omar\", \"lina\"], omar: [\"maya\", \"adam\"], lina: [\"maya\"], adam: [\"omar\"]}\nresult = []\nfor f in friends[\"maya\"]:\n  for ff in friends[f]:\n    if ff != \"maya\" and not (ff in result) and not (ff in friends[\"maya\"]):\n      result.add(ff)\nprint(\"friends of friends of Maya:\", result)"}]}} caption="“Friends of Maya's friends who are not her friends already” is a two-step walk along links. In SQL, each step is a self-join, and the cost grows quickly with depth. A graph database stores the **links as data**, so walking them is cheap. Examples: **Neo4j**, Amazon Neptune." />
+
+Good for: social networks, recommendations, fraud rings, maps and routes, knowledge graphs.
+
+## Which one, and when plain SQL is still best
+
+| Need | Likely fit |
+| --- | --- |
+| Cache, session, counter | Key-value (Redis) |
+| Content with flexible fields, one read per object | Document (MongoDB) |
+| Massive writes, time series, always on | Wide-column (Cassandra) |
+| Relationships are the question | Graph (Neo4j) |
+| Reports, many joins, strict rules, money | **Relational SQL** (PostgreSQL, MySQL, SQL Server) |
+| Full-text search | A search engine (Elasticsearch, OpenSearch) or PostgreSQL full-text |
+| Big analytics | A column store (ClickHouse, BigQuery) |
+
+**Why do they differ?** Each store chose a **data model** that makes one kind of question cheap and another expensive. A relational database is the best general-purpose choice because its model can answer questions **you have not thought of yet**. A specialised store is faster for the **one** question it was designed for.
+
+**Polyglot persistence** means using several: PostgreSQL for the core records, Redis for caching, Elasticsearch for search, and a warehouse for reports. Each added system also costs operations and consistency headaches, so add one only for a clear need.
+
+## Going deeper: modelling by queries
+
+Relational design starts from **the facts** (normalise, then query). Document and wide-column design starts from **the questions** (list your queries, then shape the data so each is one read). Embed what is **read together** and changes together; reference what is shared or large or changes alone. Changing your queries later can mean rewriting the data, so think first.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Choosing NoSQL "because it scales"** for a small app that fits a single PostgreSQL.
+- **Many-to-many data in a document store**, then re-inventing joins by hand in the application.
+- **No validation** in a "schemaless" store: the schema exists, in your head and your code.
+- **Assuming transactions and consistency** that the store may not give. Read the guarantees.
+
+</Note>
+
+<Note kind="life" title="NoSQL around you">
+
+- A fridge door (key-value): put things in, grab by name, nothing is sorted.
+- A medical folder (document): everything about one patient together, no matter what.
+- A subway map (graph): the connections are the point.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which family stores nodes and links as first-class data?", o: ["Key-value", "Document", "Wide-column", "Graph"], a: 3, why: "Walking relationships is cheap." },
+  { q: "What is the price of embedding a customer inside every order?", o: ["Nothing", "The copies must be updated when the customer changes", "A slower read", "A broken key"], a: 1, why: "It is denormalised." },
+  { q: "Which store suits a session cache?", o: ["A graph database", "A key-value store", "A column store", "A search engine"], a: 1, why: "Get and put by key, fast." },
+  { q: "When is relational SQL usually the best default?", o: ["Never", "Reports, many joins, strict rules, unknown future questions", "Only tiny apps", "Only for logs"], a: 1, why: "Its model answers unplanned questions." }]} />
+
+<Exercise title="friends of friends">
+
+Using the friends record, print the friends of Omar's friends who are not Omar and not already his friends.
+<Fragment slot="solution">
+
+```text
+friends = {maya: ["omar", "lina"], omar: ["maya", "adam"], lina: ["maya"], adam: ["omar"]}
+result = []
+for f in friends["omar"]:
+  for ff in friends[f]:
+    if ff != "omar" and not (ff in result) and not (ff in friends["omar"]):
+      result.add(ff)
+print(result)
+```
+
+Omar's friends are Maya and Adam. Maya knows Omar and Lina, and Adam knows only Omar, so the answer is `["lina"]`.
+
+</Fragment>
+</Exercise>

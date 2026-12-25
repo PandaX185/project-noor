@@ -1,0 +1,159 @@
+---
+summary: "إنت بتقول عايز إيه، والـ database بتقرر تجيبه إزاي. القرار ده هو query plan. هتتعلم تطلب الخطة بـ EXPLAIN، وتقرا الـ scans والـ index lookups وطرق الـ join، وتشوف ليه query بطيئة قبل ما تخمّن."
+mission: "موظف بيدّيني سؤال. أقدر أجاوب عليه بعشر طرق: أمشي على كل الرفوف، أو أستخدم الكتالوج، أو أجيب الليستتين على ترابيزة وأطابق. planner شاطر بيختار الأرخص، وأقدر أطلب أشوف خطته على ورقة. لما حاجة تبقى بطيئة، الخطة بتقولي الوقت رايح فين بالظبط."
+minutes: 30
+needs: ["indexes", "joins"]
+takeaways:
+  - "SQL بتقول **إيه**. الـ **planner** (الـ optimiser) بيختار **إزاي**: أنهي indexes وأنهي طريقة join وبأنهي ترتيب."
+  - "هو **cost-based**: بيقدّر تكلفة كل اختيار من **إحصائيات** عن بياناتك، وبيختار الأرخص."
+  - "`EXPLAIN` بتوريك الخطة. و`EXPLAIN ANALYZE` بتشغّلها كمان وبتوريك أوقات حقيقية وأعداد صفوف."
+  - "اقرا الخطط عشان: full scans على جداول كبيرة، وتقديرات صفوف غلط، وjoins على أعمدة من غير indexes."
+refs:
+  - { title: "PostgreSQL: Using EXPLAIN", url: "https://www.postgresql.org/docs/current/using-explain.html", note: "إزاي تقرا خطة حقيقية، بالتكاليف." }
+  - { title: "SQLite: EXPLAIN QUERY PLAN", url: "https://www.sqlite.org/eqp.html", note: "شكل خطة قصير ومقروء." }
+---
+
+## الخطة إيه
+
+الخطة **شجرة خطوات**. كل خطوة بتاخد صفوف وبتمررها. مثال صغير بالكلام:
+
+```text
+Sort by score
+  Filter: score > 60
+    Join students and grades on id
+      Scan students
+      Index lookup in grades
+```
+
+البيانات بتتدفق **لفوق** من الأوراق (قراءات الجداول) للقمة (اللي بتستلمه). كل node ليه **تكلفة مقدّرة** و**عدد صفوف** مقدّر.
+
+## تطلب الخطة
+
+```sql
+EXPLAIN SELECT * FROM students WHERE name = 'Lina';
+```
+
+| | الأمر | ملاحظات |
+| --- | --- | --- |
+| **SQLite** | `EXPLAIN QUERY PLAN ...` | قصير، "SCAN" أو "SEARCH ... USING INDEX" |
+| **PostgreSQL** | `EXPLAIN` وـ`EXPLAIN (ANALYZE, BUFFERS)` | الأكتر تفصيل |
+| **MySQL** | `EXPLAIN` وـ`EXPLAIN ANALYZE` | جدول خطوات، بعمود "type" (`ALL` يعني full scan) |
+| **SQL Server** | "Display estimated execution plan" (رسومي) أو `SET SHOWPLAN_XML ON` | مربعات وأسهم |
+
+## Scans وlookups
+
+- **Sequential (full) scan:** اقرا الجدول كله. الاختيار الصح للجداول الصغيرة، أو لما معظم الصفوف مطلوبة.
+- **Index scan / seek:** امشي في الـ index للصفوف. الاختيار الصح لما الشرط بيحتفظ بكام صف.
+- **Index-only scan:** الـ index لوحده فيه الإجابة.
+- **Bitmap scan** (PostgreSQL): اجمع مواضع الصفوف من الـ index، رتّبها، وبعدين اقرا pages الجدول بالترتيب.
+
+أحسن اختيار للـ planner بيعتمد على الـ **selectivity**. لو شرط بيحتفظ بـ 1% من الصفوف، الـ index بيكسب. ولو بيحتفظ بـ 60%، الـ scan أسرع، والـ planner الكويس عارف ده.
+
+## الـ joins بتتعمل إزاي
+
+```text
+students = []
+for i in range(1, 11):
+  students.add({id: i, name: "s" + text(i)})
+grades = []
+for i in range(1, 13):
+  grades.add({student_id: (i // 2) + 1, score: 50 + i})
+loops = 0
+matched = 0
+for g in grades:
+  for s in students:
+    loops = loops + 1
+    if s["id"] == g["student_id"]:
+      matched = matched + 1
+by_id = {}
+for s in students:
+  by_id[text(s["id"])] = s
+lookups = 0
+matched2 = 0
+for g in grades:
+  lookups = lookups + 1
+  if text(g["student_id"]) in by_id:
+    matched2 = matched2 + 1
+print("nested loop:", loops, "comparisons; hash join:", lookups, "lookups; matches", matched, matched2)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "طريقتين للـ join", "src": "students = []\nfor i in range(1, 11):\n  students.add({id: i, name: \"s\" + text(i)})\ngrades = []\nfor i in range(1, 13):\n  grades.add({student_id: (i // 2) + 1, score: 50 + i})\nloops = 0\nmatched = 0\nfor g in grades:\n  for s in students:\n    loops = loops + 1\n    if s[\"id\"] == g[\"student_id\"]:\n      matched = matched + 1\nby_id = {}\nfor s in students:\n  by_id[text(s[\"id\"])] = s\nlookups = 0\nmatched2 = 0\nfor g in grades:\n  lookups = lookups + 1\n  if text(g[\"student_id\"]) in by_id:\n    matched2 = matched2 + 1\nprint(\"nested loop:\", loops, \"comparisons; hash join:\", lookups, \"lookups; matches\", matched, matched2)"}]}} caption="الـ **nested loop** البسيط قارن كل درجة بكل طالب: 120 مقارنة. وبناء جدول بحث الأول (**hash join**) احتاج 10 inserts و12 lookup. نفس المطابقات، جزء صغير من الشغل، والفرق بيكبر مع الحجم: مليون صف على كل ناحية هيبقى تريليون قدام مليونين." />
+
+| الطريقة | إزاي | الأحسن لما |
+| --- | --- | --- |
+| **Nested loop** | لكل صف برّا، دوّر في الناحية الجوّا (الأحسن مع index هناك) | ناحية صغيرة، أو الجوّا عليها index |
+| **Hash join** | ابني hash table من الناحية الأصغر، وابحث فيه بالتانية | مدخلات كبيرة، وشروط equality |
+| **Merge join** | رتّب الاتنين وامشي فيهم مع بعض | الاتنين مترتبين أصلًا (أو الترتيب رخيص) |
+
+كمان **ترتيب الـ join** مهم: مع جداول كتير، الـ planner بيحاول يعمل join للحاجات الأكتر selectivity الأول، عشان النتايج الوسيطة تفضل صغيرة.
+
+```text
+grades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}, {student_id: 3, score: 85}, {student_id: 4, score: 78}]
+into_join_a = length(grades)
+early = filter(grades, g -> g["score"] > 80)
+into_join_b = length(early)
+print("join first:", into_join_a, "rows reach the join; filter first:", into_join_b)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "فلتر بدري", "src": "grades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}, {student_id: 3, score: 85}, {student_id: 4, score: 78}]\ninto_join_a = length(grades)\nearly = filter(grades, g -> g[\"score\"] > 80)\ninto_join_b = length(early)\nprint(\"join first:\", into_join_a, \"rows reach the join; filter first:\", into_join_b)"}]}} caption="الفلترة قبل الـ join بعتت صفّين للـ join، قدام 5 لو الـ join جه الأول. الـ planner بيعمل ده لوحده (**predicate pushdown**)، وعشان كده تقدر تكتب الـ query بترتيب مقروء وتسيب الـ engine يرتّب تاني." />
+
+## الإحصائيات والتقديرات الغلط
+
+تخمينات الـ planner جاية من **الإحصائيات**: أعداد الصفوف، وتوزيع القيم، وانتشار كل واحدة. الإحصائيات القديمة بتعمل خطط وحشة: بيفتكر الجدول 100 صف وهو 100 مليون، فبيختار nested loop. العلاج تحديثها (`ANALYZE` في PostgreSQL وSQLite، و`UPDATE STATISTICS` في SQL Server). وفي `EXPLAIN ANALYZE`، فرق كبير بين **الصفوف المقدّرة** و**الصفوف الفعلية** هو العلامة الكلاسيكية.
+
+## planners حقيقية
+
+**ليه مختلفين؟** SQLite عندها planner صغير وبسيط، لأنها بتشتغل على موبايل ولازم تفضل خفيفة. وPostgreSQL وSQL Server عندهم planners غنية cost-based بطرق join كتير وتلميحات عن التوازي. وMySQL اتحسّن كتير في الإصدارات الأخيرة (الـ hash joins جت في 8.0). كلهم بيتبعوا نفس النظرية، ونفس النصيحة بتنفع في كل حتة: **بُص على الخطة، مش على نص الـ query**.
+
+## ندخل أعمق: إزاي تقرا query بطيئة
+
+1. شغّل `EXPLAIN ANALYZE`. لاقي الـ node اللي **أكبر وقت فعلي**.
+2. قارن **الصفوف المقدّرة والفعلية**. الفرق الكبير معناه إحصائيات قديمة، أو شرط الـ planner مش قادر يقدّره.
+3. دوّر على **scan على جدول كبير** حيث كنت متوقع index.
+4. اتأكد إن **أعمدة الـ join** ليها نفس الأنواع وعليها indexes.
+5. صلّح **حاجة واحدة**، وشغّلها تاني. الخطط بتتغيّر مع البيانات، فجرّب بأحجام واقعية.
+6. آخر حاجة، فكّر تغيّر **شكل الـ query**: أعمدة أقل، subquery أصغر، جدول متجمّع مسبقًا.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تظبّط من نص الـ query.** الخطة هي الحقيقة.
+- **تجرّب على 100 صف.** الـ planner بيختار خطط مختلفة على بيانات كبيرة.
+- **تنسى تحدّث الإحصائيات** بعد تحميل كبير.
+- **تفرض hints في كل حتة.** بتجمّد اختيار كان صح مرة، وغلط بعدين.
+
+</Note>
+
+<Note kind="life" title="الخطط حواليك">
+
+- الـ GPS: إنت بتدّيه الوجهة (إيه)، وهو بيلاقي الطريق (إزاي)، وتقديره ممكن يبقى غلط لما الزحمة تتغيّر (الإحصائيات).
+- ليستة مشتريات مترتبة بترتيب المحل بدل الترتيب اللي كتبتها بيه.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "مين بيقرر الـ query بتتنفّذ إزاي؟", o: ["المبرمج", "الـ query planner", "الـ disk", "المتصفح"], a: 1, why: "SQL بتقول إيه، مش إزاي." },
+  { q: "فرق كبير بين الصفوف المقدّرة والفعلية معناه إيه؟", o: ["query سريعة", "إحصائيات قديمة أو شرط صعب التقدير", "disk بايظ", "اسم index وحش"], a: 1, why: "الـ planner اختار من تخمين غلط." },
+  { q: "إمتى الـ full scan هو الخطة الأحسن؟", o: ["أبدًا", "لما معظم الصفوف مطلوبة، أو الجدول صغير", "مع الـ joins بس", "مع الـ indexes بس"], a: 1, why: "الـ index هيضيف خطوات." },
+  { q: "أنهي طريقة join بتبني جدول بحث من الناحية الأصغر؟", o: ["Nested loop", "Merge join", "Hash join", "Cross join"], a: 2, why: "وبعدين بتبحث فيه بالناحية التانية." }]} />
+
+<Exercise title="مقارنات أقل">
+
+احسب كام مقارنة بيحتاجها nested loop لـ 6 طلبة و8 درجات، وكام lookup بيحتاجها hash join.
+<Fragment slot="solution">
+
+```text
+students = [1, 2, 3, 4, 5, 6]
+grades = [1, 1, 2, 3, 3, 4, 5, 6]
+loops = 0
+for g in grades:
+  for s in students:
+    loops = loops + 1
+lookups = length(grades)
+print(loops, lookups)
+```
+
+الـ nested loop بيعمل 6 × 8 = 48 مقارنة. والـ hash join بيعمل 8 lookups (زائد 6 inserts لبناء الجدول).
+
+</Fragment>
+</Exercise>

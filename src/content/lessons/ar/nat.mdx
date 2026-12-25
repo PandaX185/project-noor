@@ -1,0 +1,185 @@
+---
+summary: "اللابتوب بتاعك بيدخل شبكة، ومن غير ظبط عنده عنوان وعارف الـ router وبيوصل لموقع. تلات protocols صغيرين بيخلّوا ده يحصل. الـ DHCP بيوزّع العناوين، والـ ARP بيحوّل عنوان IP لـ MAC address، والـ NAT بيخلّي بيت كامل يشارك عنوان public واحد. هتتعلم كل واحد بيعمل إيه، خطوة خطوة، وليه NAT غيّر شغل الإنترنت."
+mission: "موظف جديد وصل لقاعة الفرز. الأول، حد لازم يدّيه رقم مكتب. وبعدين، عشان يمرّر جواب لزميل معروف برقم مكتب بس، الموظف بيزعّق في القاعة \"مين على مكتب 20؟\". وأخيرًا، كل الجوابات اللي بتخرج من المبنى شايلة عنوان الشارع الواحد بتاع المبنى، وغرفة البريد بتفتكر كل رد لأنهي موظف. تلات خدمات صغيرة، والشبكة مش هتشتغل من غيرهم."
+minutes: 30
+needs: ["routing"]
+takeaways:
+  - "الـ **DHCP** بيدّي الجهاز الجديد **عنوان IP** والـ **gateway** والـ **DNS server** ومدة **lease**، تلقائيًا."
+  - "الـ **ARP** بيسأل، على الشبكة المحلية، \"مين عنده الـ IP ده؟\"، وبيتعلم عنوان الـ **MAC** اللي يحطه في الـ frame."
+  - "الـ **NAT** بيعيد كتابة العناوين الـ private لعنوان الـ router الـ public الواحد، وبيفتكر الـ mapping عشان الردود ترجع."
+  - "الـ NAT أنقذ IPv4 من إنه يخلص، وكأثر جانبي بيمنع **الاتصالات الداخلة اللي محدش طلبها**. وبيصعّب الاتصالات المباشرة بين البيوت."
+refs:
+  - { title: "RFC 1918: Address allocation for private internets", url: "https://www.rfc-editor.org/rfc/rfc1918", note: "النطاقات الـ private وليه موجودة." }
+  - { title: "How DHCP works (Cloudflare)", url: "https://www.cloudflare.com/learning/network-layer/what-is-dhcp/", note: "DORA: discover وoffer وrequest وacknowledge." }
+  - { title: "RFC 6888: CGNAT requirements", url: "https://www.rfc-editor.org/rfc/rfc6888", note: "إزاي الـ ISPs بتشارك عنوان واحد بين بيوت كتير." }
+---
+
+## الـ DHCP: خد عنوان
+
+كتابة عنوان بإيدك في كل موبايل مستحيلة. لما جهاز يتصل، بيستخدم **DHCP** (Dynamic Host Configuration Protocol). لسه معندوش عنوان، فبيتكلم بـ **broadcast**. الأربع خطوات، بتتحفظ **DORA**:
+
+1. **Discover:** الجهاز بيعمل broadcast "فيه DHCP server؟"
+2. **Offer:** السيرفر بيرد "أقدر أديك 192.168.1.100".
+3. **Request:** الجهاز بيعمل broadcast "عايز العنوان ده لو سمحت".
+4. **Acknowledge:** السيرفر بيأكّد وبيقول الـ **lease** هتفضل قد إيه.
+
+والرد كمان بيشيل **subnet mask** و**default gateway** و**DNS server**: كل اللي محتاجه عشان يدخل النت.
+
+```text
+pool = ["192.168.1.100", "192.168.1.101", "192.168.1.102"]
+leases = {}
+function request(mac):
+  if mac in leases:
+    print(mac, "renews", leases[mac])
+  else:
+    if length(pool) == 0:
+      print(mac, "gets nothing: the pool is empty")
+    else:
+      leases[mac] = pool.pop(0)
+      print(mac, "is offered", leases[mac])
+request("AA:01")
+request("BB:02")
+request("AA:01")
+request("CC:03")
+request("DD:04")
+request("EE:05")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مجموعة عناوين", "src": "pool = [\"192.168.1.100\", \"192.168.1.101\", \"192.168.1.102\"]\nleases = {}\nfunction request(mac):\n  if mac in leases:\n    print(mac, \"renews\", leases[mac])\n  else:\n    if length(pool) == 0:\n      print(mac, \"gets nothing: the pool is empty\")\n    else:\n      leases[mac] = pool.pop(0)\n      print(mac, \"is offered\", leases[mac])\nrequest(\"AA:01\")\nrequest(\"BB:02\")\nrequest(\"AA:01\")\nrequest(\"CC:03\")\nrequest(\"DD:04\")\nrequest(\"EE:05\")"}]}} caption="كل جهاز جديد خد العنوان الفاضي اللي بعده. والجهاز العائد (AA:01) **جدّد** نفس العنوان. وبعد ما المجموعة خلصت (تلات عناوين)، الأجهزة اللي بعد كده معاهاش حاجة، وده اللي بيحصل في شبكات حقيقية لما المجموعة تبقى صغيرة: موبايلات جديدة **مبتقدرش تنضم**. والـ leases **بتنتهي**، فالعناوين بتتعاد لما الأجهزة تمشي." />
+
+الـ DHCP كمان ممكن يحتفظ بـ **reservation** (عنوان ثابت لجهاز، زي طابعة). والسيرفر عايش في router البيت، وعلى سيرفر مخصص (Windows Server أو ISC Kea أو dnsmasq) في شركة.
+
+## الـ ARP: من IP لـ MAC
+
+اللابتوب عايز يبعت لـ `192.168.1.20`، جار. الـ Ethernet والـ Wi-Fi محتاجين **MAC address** في الـ frame، واللابتوب عارف الـ IP بس. الـ **ARP** (Address Resolution Protocol) بيحلها:
+
+1. Broadcast: **"مين عنده 192.168.1.20؟ قوله لـ 192.168.1.10."**
+2. المالك بيرد (مباشرة): "**192.168.1.20 على BB:02.**"
+3. السائل بيخزّنه في **ARP cache** لكام دقيقة.
+
+```text
+arp_cache = {}
+neighbours = {}
+neighbours["192.168.1.1"] = "AA:01"
+neighbours["192.168.1.20"] = "BB:02"
+function resolve(ip):
+  if ip in arp_cache:
+    print(ip, "is already known:", arp_cache[ip])
+  else:
+    print("who has", ip, "? (broadcast to everyone)")
+    if ip in neighbours:
+      arp_cache[ip] = neighbours[ip]
+      print("  reply:", ip, "is at", arp_cache[ip])
+    else:
+      print("  no reply")
+resolve("192.168.1.1")
+resolve("192.168.1.1")
+resolve("192.168.1.99")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "اسأل، جاوب، افتكر", "src": "arp_cache = {}\nneighbours = {}\nneighbours[\"192.168.1.1\"] = \"AA:01\"\nneighbours[\"192.168.1.20\"] = \"BB:02\"\nfunction resolve(ip):\n  if ip in arp_cache:\n    print(ip, \"is already known:\", arp_cache[ip])\n  else:\n    print(\"who has\", ip, \"? (broadcast to everyone)\")\n    if ip in neighbours:\n      arp_cache[ip] = neighbours[ip]\n      print(\"  reply:\", ip, \"is at\", arp_cache[ip])\n    else:\n      print(\"  no reply\")\nresolve(\"192.168.1.1\")\nresolve(\"192.168.1.1\")\nresolve(\"192.168.1.99\")"}]}} caption="أول سؤال راح للكل، والمالك جاوب. المرة التانية الإجابة كانت معروفة، من غير broadcast. وعنوان من غير مالك مجاش له رد خالص." />
+
+لو الوجهة **مش** على الشبكة المحلية، اللابتوب بيعمل ARP للـ MAC بتاع **الـ gateway** بدالها، وبيبعت الـ frame للـ router.
+
+الـ ARP **مفيهوش authentication**: أي حد يقدر يرد "ده أنا". المهاجم اللي بيعمل كده (**ARP spoofing**) بيخلّي الضحايا يبعتوا traffic بتاعهم له. الدفاعات: مميزات الـ switch (dynamic ARP inspection) وprotocols مشفّرة، فالمستمع مبيتعلمش حاجة. (IPv6 بيستبدل ARP بـ **Neighbor Discovery**.)
+
+## الـ NAT: مشاركة عنوان public واحد
+
+أجهزة البيت ليها عناوين private (`192.168.1.x`) مبتتوجّهش على الإنترنت. والـ router بتاعك عنده عنوان public واحد (`203.0.113.5`). الـ **NAT** (Network Address Translation) بيخلّي أجهزة private كتير تشاركه.
+
+لما جهاز private يبعت packet، الـ router:
+
+1. **بيبدّل** عنوان المصدر والـ port بعنوانه الـ public و**port جديد**.
+2. **بيسجّل** الـ mapping في جدول: port الـ public 40001 معناه 192.168.1.10:5000.
+3. لما رد يوصل لـ port 40001، **بيدوّر** في الجدول وبيبعته للجهاز الصح.
+
+```text
+nat = {}
+state = {port: 40000}
+function outbound(private, dest):
+  state["port"] = state["port"] + 1
+  nat[text(state["port"])] = private
+  print(private, "to", dest, "leaves as 203.0.113.5:" + text(state["port"]))
+  return state["port"]
+function inbound(port):
+  if text(port) in nat:
+    print("a reply to port", port, "goes to", nat[text(port)])
+  else:
+    print("a message to port", port, "is dropped: nobody asked for it")
+a = outbound("192.168.1.10:5000", "web")
+b = outbound("192.168.1.11:5000", "web")
+inbound(a)
+inbound(b)
+inbound(50000)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الجدول هو اللي بيخلّيه يشتغل", "src": "nat = {}\nstate = {port: 40000}\nfunction outbound(private, dest):\n  state[\"port\"] = state[\"port\"] + 1\n  nat[text(state[\"port\"])] = private\n  print(private, \"to\", dest, \"leaves as 203.0.113.5:\" + text(state[\"port\"]))\n  return state[\"port\"]\nfunction inbound(port):\n  if text(port) in nat:\n    print(\"a reply to port\", port, \"goes to\", nat[text(port)])\n  else:\n    print(\"a message to port\", port, \"is dropped: nobody asked for it\")\na = outbound(\"192.168.1.10:5000\", \"web\")\nb = outbound(\"192.168.1.11:5000\", \"web\")\ninbound(a)\ninbound(b)\ninbound(50000)"}]}} caption="جهازين استخدموا نفس الـ port الـ private 5000، لكن خرجوا من الـ router بـ ports public مختلفة (40001 و40002)، فالردود اتفرّقت. ورسالة لـ port 50000 **مفيش لها مدخل**، فاترمت، لأن مفيش حد جوّه طلبها." />
+
+السلوك الأخير ده ليه أثر جانبي: الـ NAT بيشتغل كـ **firewall بسيط للاتصالات الداخلة**. لكنه مش أمان بالتصميم، مجرد نتيجة الجدول.
+
+## تمن الـ NAT
+
+- **بيكسر الـ end-to-end:** اتنين ورا NATs مختلفة مبيقدروش يتصلوا مباشرة (peer-to-peer واستضافة ألعاب ومكالمات فيديو). تقنيات زي **STUN** وTURN وhole punching حلول التفافية، والـ **port forwarding** هو الحل اليدوي: "ابعت الـ port الداخل 25565 للجهاز ده".
+- **State:** الـ router لازم يفتكر كل اتصال، وممكن مساحة الجدول أو الـ ports تخلص.
+- **CGNAT (carrier-grade NAT):** بعض الـ ISPs بتشارك **عنوان public واحد** بين **بيوت كتير**، بتضيف NAT تاني. الـ port forwarding وقتها مبيشتغلش خالص، ومواقع كتير بتشوف آلاف المستخدمين كعنوان واحد.
+- **IPv6 مش محتاج NAT:** كل جهاز ممكن ياخد عنوان public، والـ firewall بيقرر إيه اللي يدخل.
+
+## أنظمة حقيقية
+
+| | إزاي بيتعمل NAT / DHCP |
+| --- | --- |
+| **Linux** | NAT في الـ kernel (`nftables` وـ`iptables -t nat ... MASQUERADE`، بيتتبع بـ **conntrack**). `dnsmasq` للـ DHCP. مخ الـ router المعتاد |
+| **Windows** | **Internet Connection Sharing**، وDHCP وRRAS بتاعة Windows Server |
+| **macOS** | Internet Sharing بيستخدم firewall `pf` بتاع BSD وDHCP خاص بيه |
+| **Routers البيوت** | غالبًا Linux صغير بالظبط اللي فوق، ورا صفحة ويب |
+
+**ليه مختلفين؟** الـ packets قياسية. الـ **tooling** حواليها هو اللي مختلف، وconntrack بتاع Linux هو الأكتر مرونة، وعشان كده أغلب الـ routers وNAT gateways في الـ cloud بتستخدمه. نفس الأفكار بتظهر في الـ cloud كـ **NAT gateways**، اللي بتخلّي سيرفرات private توصل للإنترنت من غير ما تتوصل منه.
+
+## ندخل أعمق: الـ NAT والـ ports
+
+مدخل جدول NAT بيتحدد بـ **five-tuple** (protocol وIP المصدر وport المصدر وIP الوجهة وport الوجهة)، زائد الناحية المترجمة. الجهاز ممكن ياخد حوالي **65,000 port** لكل عنوان public ووجهة، فـ NAT مشغول جدًا ممكن تخلص منه (**port exhaustion**)، والعلامة إن الاتصالات الجديدة بتفشل والقديمة شغالة. مهندسين الـ cloud بيراقبوا ده في NAT gateways.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تعامل الـ NAT كميزة أمان.** بيساعد، لكن لسه محتاج firewall حقيقي.
+- **تدّي طابعات عناوين بإيدك** بتتصادم مع pool الـ DHCP، فجهازين بنفس الـ IP.
+- **تنسى إن "الـ IP بتاعي" نوعين:** الـ private (جوّه) والـ public (اللي الإنترنت بيشوفه).
+- **تثق في ARP** على شبكة مش موثوقة.
+
+</Note>
+
+<Note kind="life" title="دول حواليك">
+
+- استقبال فندق برقم تليفون واحد: المكالمات للفندق بتتحوّل للأوض، والاستقبال محتفظ بقايمة مين اتصل بره.
+- غرفة بريد شركة بتختم عنوانها على كل البريد الخارج.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ DHCP بيدّي الجهاز الجديد إيه؟", o: ["MAC address", "عنوان IP وgateway وDNS server وlease", "باسورد", "domain"], a: 1, why: "كل اللازم عشان يدخل النت." },
+  { q: "الـ ARP بيلاقي إيه؟", o: ["IP من اسم", "MAC address من عنوان IP", "route", "port"], a: 1, why: "على الشبكة المحلية بس." },
+  { q: "ليه الردود بتوصل للجهاز الصح ورا الـ NAT؟", o: ["حظ", "الـ router محتفظ بجدول ترجمات", "الجهاز بيزعّق", "بيستخدموا MAC addresses"], a: 1, why: "mappings للـ ports." },
+  { q: "ليه استضافة game server في البيت صعبة مع CGNAT؟", o: ["disks بطيئة", "مفيش عندك عنوان public خاص بيك", "Wi-Fi وحش", "MAC filters"], a: 1, why: "بيوت كتير بتشارك عنوان." }]} />
+
+<Exercise title="NAT صغير">
+
+ابعت رسالة خارجة واحدة من `192.168.1.30:6000` واطبع الـ port المترجم، وبعدين سلّم رد ليه.
+<Fragment slot="solution">
+
+```text
+nat = {}
+state = {port: 40000}
+function outbound(private):
+  state["port"] = state["port"] + 1
+  nat[text(state["port"])] = private
+  return state["port"]
+p = outbound("192.168.1.30:6000")
+print("leaves as port", p)
+print("the reply to", p, "goes to", nat[text(p)])
+```
+
+بيطبع `leaves as port 40001`، والرد بيرجع لـ `192.168.1.30:6000`.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,176 @@
+---
+summary: "الـ index هو هيكل تاني مترتب بيخلّي الـ database تقفز للصفوف بدل ما تقراهم كلهم. هو أكتر أداة فعّالة للسرعة، وكمان أسهلها في سوء الاستخدام. هتتعلم الـ B-tree index بيشتغل إزاي، والـ composite وcovering indexes، وليه الـ indexes بتبطّأ الكتابة."
+mission: "الأرشيف فيه عشرة مليون صندوق، والموظفين بيجيلهم نفس الطلب كل شوية: \"هات ملف الشخص ده\". المشي على كل الرفوف بياخد ساعات. وكتالوج كروت مترتب بالاسم بياخد ثواني. لكن كل ملف جديد معناه كارت جديد. عايز أعرف إمتى الكتالوج يستاهل."
+minutes: 32
+needs: ["storage-engine"]
+takeaways:
+  - "الـ index هيكل مترتب (غالبًا B-tree) من قيم المفتاح، كل واحدة بتشاور على صفها."
+  - "البحث في index بياخد كام خطوة (لوغاريتمي) بدل قراءة الجدول كله."
+  - "كل index لازم يتحدّث مع كل كتابة، فالـ indexes بتكلّف مساحة وبتبطّأ الـ inserts والـ updates."
+  - "الـ index بيفيد لو الـ query استخدمته بس: دوال على العمود، أو `LIKE '%x'`، بتهزمه. وترتيب الأعمدة في composite index مهم."
+refs:
+  - { title: "Use The Index, Luke", url: "https://use-the-index-luke.com", note: "أحسن دليل مجاني للـ indexes، بأمثلة حقيقية." }
+  - { title: "PostgreSQL: Index types", url: "https://www.postgresql.org/docs/current/indexes-types.html", note: "شرح B-tree وhash وGIN وGiST وBRIN." }
+---
+
+## الفكرة في صورة
+
+من غير index، لقاء "Lina" معناه قراءة **كل الصفوف** (**full table scan**). ومع index على `name`، الـ engine بيحتفظ بليستة تانية **مترتبة** من `(name, الصف فين)` وبيدوّر فيها بسرعة، زي دليل التليفونات.
+
+```text
+data = []
+for i in range(0, 64):
+  data.add(i * 2)
+target = 98
+i = 0
+scan = 1
+while data[i] != target:
+  i = i + 1
+  scan = scan + 1
+low = 0
+high = length(data) - 1
+steps = 0
+found = -1
+while low <= high:
+  mid = (low + high) // 2
+  steps = steps + 1
+  if data[mid] == target:
+    found = mid
+    low = high + 1
+  else:
+    if data[mid] < target:
+      low = mid + 1
+    else:
+      high = mid - 1
+print("scan:", scan, "checks; sorted index:", steps, "checks; found at", found)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "scan قدام بحث مترتب", "src": "data = []\nfor i in range(0, 64):\n  data.add(i * 2)\ntarget = 98\ni = 0\nscan = 1\nwhile data[i] != target:\n  i = i + 1\n  scan = scan + 1\nlow = 0\nhigh = length(data) - 1\nsteps = 0\nfound = -1\nwhile low <= high:\n  mid = (low + high) // 2\n  steps = steps + 1\n  if data[mid] == target:\n    found = mid\n    low = high + 1\n  else:\n    if data[mid] < target:\n      low = mid + 1\n    else:\n      high = mid - 1\nprint(\"scan:\", scan, \"checks; sorted index:\", steps, \"checks; found at\", found)"}]}} caption="لقاء القيمة في الموضع 49 احتاج **50 فحص** بالـ scan، بس **5** بالبحث المترتب اللي بيقسّم المدى للنص كل مرة. مع 64 عنصر الفرق 10 أضعاف. ومع مليار عنصر هو حوالي 30 قدام مليار. عشان كده الـ indexes شكلها سحر." />
+
+الهيكل الحقيقي هو **B-tree** من الدرس اللي فات: عريض وقصير، وكل node هو page. البحث حوالي 3 لـ 4 قراءات page حتى لجدول كبير جدًا.
+
+## تعمل index وتستخدمه
+
+```sql
+CREATE INDEX idx_students_name ON students (name);
+SELECT * FROM students WHERE name = 'Lina';   -- ممكن يستخدم الـ index
+```
+
+مفيش حاجة في الـ query بتتغيّر. الـ **planner** بتاع الـ engine (الدرس الجاي) هو اللي بيقرر لو الـ index يستاهل. والـ **primary key** وقيد **unique** بيعملوا index لوحدهم (محتاجينه عشان يفحصوا التكرار بسرعة).
+
+## التمن: الكتابة
+
+الـ index مش ببلاش:
+
+- **المساحة:** هو نسخة من العمود، زائد مؤشرات.
+- **وقت الكتابة:** كل insert وdelete وupdate للعمود لازم يحدّث **كل** index كمان.
+
+```text
+rows = [{name: "Maya", city: "Cairo"}, {name: "Omar", city: "Giza"}]
+by_name = {Maya: 0, Omar: 1}
+stats = {writes: 0}
+function add_row(name, city):
+  rows.add({name: name, city: city})
+  stats["writes"] = stats["writes"] + 1
+  by_name[name] = length(rows) - 1
+  stats["writes"] = stats["writes"] + 1
+add_row("Lina", "Cairo")
+print(rows[by_name["Lina"]], "writes for one insert:", stats["writes"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "insert واحد، كتابتين", "src": "rows = [{name: \"Maya\", city: \"Cairo\"}, {name: \"Omar\", city: \"Giza\"}]\nby_name = {Maya: 0, Omar: 1}\nstats = {writes: 0}\nfunction add_row(name, city):\n  rows.add({name: name, city: city})\n  stats[\"writes\"] = stats[\"writes\"] + 1\n  by_name[name] = length(rows) - 1\n  stats[\"writes\"] = stats[\"writes\"] + 1\nadd_row(\"Lina\", \"Cairo\")\nprint(rows[by_name[\"Lina\"]], \"writes for one insert:\", stats[\"writes\"])"}]}} caption="إضافة صف واحد اضطرت تحدّث index الاسم كمان. جدول بستة indexes بيعمل سبع كتابات لكل insert. index على عمود بيتقرا نادرًا وبيتكتب باستمرار خسارة." />
+
+## أنواع الـ index
+
+- **Composite (كذا عمود):** `INDEX (city, name)` مترتب بالمدينة الأول وبعدين بالاسم. بيخدم `WHERE city = 'Cairo'` وبيخدم `WHERE city = 'Cairo' AND name = 'Lina'`، لكن **مش** `WHERE name = 'Lina'` لوحدها (زي دليل تليفونات مترتب باسم العيلة: ملوش لازمة تدوّر بالاسم الأول). **حط العمود اللي بتستخدمه في الـ equality الأول.**
+- **Covering:** لو الـ index فيه **كل الأعمدة اللي الـ query محتاجاها**، الـ engine مبيفتحش الجدول خالص (**index-only scan**).
+- **Unique:** بيمنع التكرار كمان.
+- **Partial:** بيعمل index لبعض الصفوف بس (`WHERE active`)، فهو صغير.
+- **Hash:** سريع جدًا للـ equality بس (`=`)، ملوش لازمة للـ ranges أو الترتيب.
+- **Full-text وGIN وspatial:** للكلمات وJSON والـ arrays والخرائط.
+
+## إمتى الـ index مش بيفيد
+
+- **دالة على العمود:** `WHERE lower(name) = 'lina'` مينفعش تستخدم index على `name`. (اعمل index على التعبير، أو خزّنه lowercase.)
+- **wildcard في الأول:** `LIKE '%ina'` مينفعش، لكن `LIKE 'Lin%'` ينفع.
+- **Selectivity قليلة:** index على عمود فيه قيمتين (علامة أيوه/لأ) بالكاد بيضيّق حاجة، والـ engine ممكن يفضّل scan.
+- **نوعين مش متطابقين:** مقارنة عمود text برقم ممكن تفرض تحويل، وscan.
+- **الجداول الصغيرة:** قراءة تلات pages أسرع من المرور بـ index.
+
+**الـ Selectivity** هي نسبة الصفوف اللي الشرط بيحتفظ بيها. الـ indexes بتلمع مع الشروط **عالية الـ selectivity** (واحد من مليون).
+
+## أنواع الـ index في منتجات حقيقية
+
+| | ملاحظات |
+| --- | --- |
+| **SQLite** | B-tree indexes. والجدول نفسه B-tree على الـ rowid |
+| **PostgreSQL** | **B-tree** (الافتراضي) وhash و**GIN** (arrays وJSON ونص) و**GiST** (هندسة) و**BRIN** (جداول ضخمة مترتبة طبيعيًا، صغيرة جدًا)، وpartial وexpression indexes |
+| **MySQL (InnoDB)** | الـ primary key **هو** الجدول. والـ indexes التانية (secondary) بتخزّن الـ primary key، فالبحث بيمشي في B-treeين |
+| **SQL Server** | **clustered** index واحد (ترتيب الجدول) وكمان **nonclustered**، بأعمدة `INCLUDE` للـ covering |
+| **MongoDB** | B-tree indexes برضه، مع compound وmultikey (arrays) |
+
+**ليه أنواع كتير كده؟** الأسئلة مختلفة. "يساوي" بيناسب الـ hashes. "بين" بيناسب الأشجار. "فيه الكلمة دي" بيناسب inverted index. "قريب من النقطة دي" بيناسب الأشجار المكانية. هيكل واحد مش أحسن في كلهم.
+
+## ندخل أعمق: تمن مجموعة indexes وحشة
+
+indexes قليلة معناها قراية بطيئة. وكتيرة معناها كتابة بطيئة وbackups كبيرة وplanner بيتلخبط. روتين كويس:
+
+1. لاقي الـ **queries البطيئة** (الـ database بتسجّلها).
+2. راجع خطة كل واحدة (الدرس الجاي) وابحث عن scans على جداول كبيرة.
+3. ضيف index **واحد**، وقِس، واحتفظ بيه لو كسب بس.
+4. شيل الـ indexes اللي **مبتتستخدمش أبدًا** (الـ databases بتحتفظ بإحصائيات الاستخدام).
+5. راجع تاني لما البيانات تكبر: مجموعة الـ indexes الصح النهارده مش هي بعد سنتين.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تعمل index على كل عمود "احتياطي".** كل واحد بيبطّأ كل كتابة.
+- **composite indexes بترتيب غلط.** العمود الأول لازم يكون اللي بتفلتر بيه.
+- **تلفّ العمود المفهرس في دالة** وتستغرب ليه الـ index متجاهَل.
+- **متجرّبش أبدًا بأحجام بيانات حقيقية.** scan على 100 صف كويس، وكارثة على 100 مليون.
+
+</Note>
+
+<Note kind="life" title="الـ indexes حواليك">
+
+- الفهرس في آخر الكتاب الدراسي. بيكلّف صفحات، ولازم يتعاد مع كل طبعة جديدة.
+- جهات الاتصال في موبايلك مترتبة بالاسم، وصندوق "بحث" اللي بيقفز للمطابق.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ index بيدفع إيه مقابل قراية أسرع؟", o: ["ولا حاجة", "مساحة وكتابة أبطأ", "الصحة", "الأنواع"], a: 1, why: "كل كتابة لازم تحدّثه." },
+  { q: "أنهي query **مينفعش** تستخدم index على `name`؟", o: ["`WHERE name = 'Lina'`", "`WHERE name LIKE 'Lin%'`", "`WHERE lower(name) = 'lina'`", "`WHERE name > 'M'`"], a: 2, why: "الدالة على العمود بتهزم الـ index العادي." },
+  { q: "أنهي queries ممكن تستخدم index على `(city, name)`؟", o: ["name بس", "city لوحدها، أو city وname", "ولا واحدة", "الاتنين مع بعض بس"], a: 1, why: "لازم العمود الأول يتستخدم." },
+  { q: "إيه الـ covering index؟", o: ["اللي unique", "اللي فيه كل الأعمدة اللي الـ query محتاجاها، فالجدول مبيتفتحش", "اللي على الـ primary key", "اللي hashed"], a: 1, why: "index-only scan." }]} />
+
+<Exercise title="لاقيه بسرعة">
+
+دوّر في ليستة الأرقام الزوجية المترتبة `0..198` على `120` بالتقسيم للنص، وبلّغ بعدد الفحوصات.
+<Fragment slot="solution">
+
+```text
+data = []
+for i in range(0, 100):
+  data.add(i * 2)
+target = 120
+low = 0
+high = length(data) - 1
+steps = 0
+while low <= high:
+  mid = (low + high) // 2
+  steps = steps + 1
+  if data[mid] == target:
+    print("found at", mid, "after", steps, "checks")
+    low = high + 1
+  else:
+    if data[mid] < target:
+      low = mid + 1
+    else:
+      high = mid - 1
+```
+
+الموضع 60 بيتلاقي بعد حوالي 7 فحوصات، والـ scan محتاج 61.
+
+</Fragment>
+</Exercise>

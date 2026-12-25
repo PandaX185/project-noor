@@ -1,0 +1,178 @@
+---
+summary: "When RAM is full, the kernel moves pages that are not needed right now out to the disk, and brings them back when asked. A program can then use more memory than there is. The skill is choosing what to evict, and the danger is thrashing. See the policies, and what Linux, macOS and Windows do when memory runs out."
+mission: "The airfield has only forty parking spots, but a hundred planes are scheduled. The tower sends some planes to a distant hangar (the disk) and calls them back when needed. But the trip is slow. If the tower keeps sending away planes that are about to be needed, everything crawls. I want to learn which planes to send."
+minutes: 30
+needs: ["paging"]
+takeaways:
+  - "Swapping (paging out) moves rarely used pages to disk so that RAM can be used for something else. A later access causes a page fault that brings the page back."
+  - "The disk is thousands of times slower than RAM, so a good replacement policy matters a lot."
+  - "LRU (evict what was used longest ago) works well because programs reuse recent pages. FIFO is simpler and can behave strangely."
+  - "Thrashing happens when there is not enough memory for what programs are actively using, and the system spends its time swapping."
+refs:
+  - { title: "OSTEP: Beyond Physical Memory: Policies", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/vm-beyondphys-policy.pdf", note: "FIFO, LRU, clock and the rest, compared." }
+  - { title: "Linux kernel: Out-Of-Memory killer", url: "https://www.kernel.org/doc/gorman/html/understand/understand016.html", note: "How Linux decides what to kill when memory is gone." }
+---
+
+## More memory than memory
+
+A modern program may reserve far more memory than it uses at any moment. Since pages need not be in RAM (the page table can say "not present"), the kernel can keep the **rarely used pages on disk** and the busy ones in RAM. This is **virtual memory** in the full sense, and the disk area is the **swap** (Linux) or the **page file** (Windows).
+
+- **Page out:** write a page to the disk and mark it not present, freeing the frame.
+- **Page in:** on a page fault, read it back, probably pushing out another.
+
+The disk is roughly **10,000 to 100,000 times slower** than RAM, so every fault is expensive. We want few.
+
+## Which page leaves?
+
+The ideal is to evict the page that **will not be needed for the longest time**, but nobody knows the future. So systems guess from the past:
+
+- **FIFO:** evict the oldest page. Simple, but it may evict a page used all the time.
+- **LRU** (least recently used): evict the page not touched for the longest. It matches how programs behave (they reuse recent things).
+- **Clock:** an approximation of LRU that uses a "was it used?" bit per page, cheap enough for real hardware.
+
+```text
+function fifo_faults(refs, frames):
+  memory = []
+  faults = 0
+  for r in refs:
+    if not (r in memory):
+      faults = faults + 1
+      if length(memory) == frames:
+        memory.pop(0)
+      memory.add(r)
+  return faults
+refs = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]
+print(fifo_faults(refs, 3))
+print(fifo_faults(refs, 4))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "FIFO with more memory", "src": "function fifo_faults(refs, frames):\n  memory = []\n  faults = 0\n  for r in refs:\n    if not (r in memory):\n      faults = faults + 1\n      if length(memory) == frames:\n        memory.pop(0)\n      memory.add(r)\n  return faults\nrefs = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]\nprint(fifo_faults(refs, 3))\nprint(fifo_faults(refs, 4))"}]}} caption="With the same access list, three frames give 9 faults and four give 10. More memory made FIFO worse. This is **Belady's anomaly**, and it shows why FIFO is risky." />
+
+```text
+function lru_faults(refs, frames):
+  memory = []
+  faults = 0
+  for r in refs:
+    if r in memory:
+      rest = []
+      for m in memory:
+        if m != r:
+          rest.add(m)
+      memory = rest
+      memory.add(r)
+    else:
+      faults = faults + 1
+      if length(memory) == frames:
+        memory.pop(0)
+      memory.add(r)
+  return faults
+refs = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]
+print(lru_faults(refs, 3))
+print(lru_faults(refs, 4))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "LRU behaves", "src": "function lru_faults(refs, frames):\n  memory = []\n  faults = 0\n  for r in refs:\n    if r in memory:\n      rest = []\n      for m in memory:\n        if m != r:\n          rest.add(m)\n      memory = rest\n      memory.add(r)\n    else:\n      faults = faults + 1\n      if length(memory) == frames:\n        memory.pop(0)\n      memory.add(r)\n  return faults\nrefs = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]\nprint(lru_faults(refs, 3))\nprint(lru_faults(refs, 4))"}]}} caption="With LRU more frames never hurt: 10 faults with three frames and 8 with four." />
+
+## Thrashing
+
+If a program (or all programs together) actively uses more pages than there are frames, every access needs a page that has just been evicted. The system **thrashes**: busy all the time, and getting nothing done.
+
+```text
+function lru_faults(refs, frames):
+  memory = []
+  faults = 0
+  for r in refs:
+    if r in memory:
+      rest = []
+      for m in memory:
+        if m != r:
+          rest.add(m)
+      memory = rest
+      memory.add(r)
+    else:
+      faults = faults + 1
+      if length(memory) == frames:
+        memory.pop(0)
+      memory.add(r)
+  return faults
+loop = [1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4]
+print(lru_faults(loop, 3))
+print(lru_faults(loop, 4))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Cycling over four pages", "src": "function lru_faults(refs, frames):\n  memory = []\n  faults = 0\n  for r in refs:\n    if r in memory:\n      rest = []\n      for m in memory:\n        if m != r:\n          rest.add(m)\n      memory = rest\n      memory.add(r)\n    else:\n      faults = faults + 1\n      if length(memory) == frames:\n        memory.pop(0)\n      memory.add(r)\n  return faults\nloop = [1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4]\nprint(lru_faults(loop, 3))\nprint(lru_faults(loop, 4))"}]}} caption="A loop over four pages with three frames makes LRU fault on every single access (12 of 12). With four frames, only the first four accesses fault. The set of pages a program uses together is its **working set**, and it must fit." />
+
+The cure is to give processes enough frames, to run fewer processes at a time, or to add RAM.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Where pages go | A **swap partition or file**, and optionally **zram** (compressed memory in RAM) | **Swap files** created on demand, plus **memory compression** | The **page file** (`pagefile.sys`), plus memory compression since Windows 10 |
+| How it chooses | An approximate LRU with active and inactive lists. `swappiness` sets the eagerness | Compressed memory first, and then swap | **Working sets**: each process has a set of pages it may keep, which are trimmed as memory gets short |
+| When memory is truly gone | The **OOM killer** picks a process and ends it | The system asks you to close apps, and may end some | New allocations fail, as the system limits what it promises (the **commit limit**) |
+| Overcommit | Allows promising more than exists (it is a bet that not everyone uses it) | Allows it, with compression helping | Strict: it refuses allocations it cannot back |
+
+**Why?** Linux grew on servers, where it is better to keep going and kill one bad process than to refuse work, so it is optimistic. Windows tracks every promise, so a program finds out **at allocation time** instead of being killed later, which suits desktops where a crash loses a user's work. Apple, with fast flash storage and its own chips, leans on **compression**, which is much faster than touching the disk.
+
+## Going deeper: SSDs, prefetching and hibernation
+
+- **SSDs** are much faster than hard disks, but constant swapping wears them out. That is one reason compressed RAM is popular.
+- **Readahead and prefetching** bring pages in before they are asked for, when access looks sequential.
+- **Hibernation** writes all of RAM to the disk and switches off. On waking, it is read back.
+- **Memory-mapped files** use the same machinery: the file is the backing store for its pages, and no separate swap is needed.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking swap is a replacement for RAM.** It is a safety net. Constant swapping makes everything feel frozen.
+- **Believing more RAM always makes FIFO faster.** Belady's anomaly says no.
+- **Blaming the CPU for a slow machine that is thrashing.** The disk light tells the real story.
+
+</Note>
+
+<Note kind="life" title="Swapping around you">
+
+- A desk and a filing cabinet: the papers you use go on the desk, the rest in the cabinet, and fetching costs a walk.
+- Working at a small desk on a big project: you spend the day shuffling papers, which is thrashing.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Why is swapping expensive?", o: ["Disks use more power", "The disk is thousands of times slower than RAM", "The kernel is busy", "Pages are large"], a: 1, why: "Every fault that goes to the disk costs a lot of time." },
+  { q: "What does LRU evict?", o: ["The newest page", "A random page", "The page not used for the longest time", "The biggest page"], a: 2, why: "It assumes the past predicts the future." },
+  { q: "What is thrashing?", o: ["Heating", "A fast scheduler", "Constant swapping because the active pages do not fit in RAM", "A full disk"], a: 2, why: "The system is busy but achieves almost nothing." },
+  { q: "What does Linux do when memory and swap are really exhausted?", o: ["Refuses all allocations at the start", "Restarts", "The OOM killer ends a process", "Deletes the page cache first"], a: 2, why: "Because Linux overcommits, it must sometimes pick a victim." }]} />
+
+<Exercise title="a different pattern">
+
+Run `lru_faults` for the access list `[1, 2, 1, 2, 3, 1, 2, 3]` with 2 and with 3 frames.
+<Fragment slot="solution">
+
+```text
+function lru_faults(refs, frames):
+  memory = []
+  faults = 0
+  for r in refs:
+    if r in memory:
+      rest = []
+      for m in memory:
+        if m != r:
+          rest.add(m)
+      memory = rest
+      memory.add(r)
+    else:
+      faults = faults + 1
+      if length(memory) == frames:
+        memory.pop(0)
+      memory.add(r)
+  return faults
+refs = [1, 2, 1, 2, 3, 1, 2, 3]
+print(lru_faults(refs, 2))
+print(lru_faults(refs, 3))
+```
+
+With 3 frames only the first use of each page faults (3 faults). With 2 frames, the third page keeps pushing out one that is needed again, so almost every access faults (6). The working set here is three pages.
+
+</Fragment>
+</Exercise>

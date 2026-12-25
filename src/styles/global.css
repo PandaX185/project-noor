@@ -243,7 +243,7 @@ footer p{margin:0}
 .track li::before{content:counter(k);font:600 1rem var(--mono);color:var(--muted)}.track li.in{border:2px solid var(--accent);background:var(--surface);animation:enter .35s}.track li.in::before{color:var(--accent)}
 @media(prefers-reduced-motion:reduce){.pc *,.board *{animation:none!important}}
 /* kiosk and stage tabs */
-.wh .beam{fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round}.tray .soon{display:grid;grid-template-columns:18px 1fr;gap:0 12px;padding:6px 4px;line-height:1.45;align-items:center;opacity:.5}.shop .aw{fill:var(--window)}.shop .aw.b{fill:var(--accent)}.shop .l{stroke-width:2.6}
+.st-os .beacon{fill:var(--accent)}.wh .beam{fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round}.tray .soon{display:grid;grid-template-columns:18px 1fr;gap:0 12px;padding:6px 4px;line-height:1.45;align-items:center;opacity:.5}.shop .aw{fill:var(--window)}.shop .aw.b{fill:var(--accent)}.shop .l{stroke-width:2.6}
 .btabs{display:flex;flex-wrap:wrap;gap:10px;padding-top:26px}.btabs button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer;font-weight:600;text-align:start;line-height:1.5}.btabs span{color:var(--muted);font-weight:400}.btabs button[aria-pressed=true]{border-color:var(--accent);background:var(--surface);box-shadow:inset 0 -3px 0 var(--accent)}
 /* running code */
 .tr{display:grid;grid-template-columns:fit-content(64%) minmax(0,1fr);gap:14px;direction:ltr;text-align:left;align-items:start}
@@ -287,7 +287,7 @@ div.frame.top{border-color:var(--accent)}div.frame:not(.top){opacity:.72}div.fra
 .rb.curious .m{d:path("M54 81Q60 78 67 80")}.rb.curious .look{animation:none;transform:translate(3px,-4px)}.rb.curious .eye.l{transform:scale(1.12)}.rb.curious .eye.r{transform:scale(.92)}
 .rb.sleepy .m{d:path("M54 80Q60 82 66 80")}.rb.sleepy .ball,.rb.sleepy .glint{display:none}.rb.sleepy .shut{display:block}.rb.sleepy .look,.rb.sleepy .eyes{animation:none}.rb.sleepy .bob{animation:bob 5s ease-in-out infinite}.rb.sleepy .zz{animation:zz 3s ease-out infinite}.rb.sleepy .z2{animation-delay:1.4s}@keyframes zz{0%{opacity:0;transform:translate(0,6px)}30%{opacity:1}100%{opacity:0;transform:translate(6px,-14px)}}
 .rb.cheer .m{d:path("M44 75Q60 96 76 75")}.rb.cheer .ball,.rb.cheer .glint{display:none}.rb.cheer .arc{display:block}.rb.cheer .bob{animation:hop .5s ease-out 3}.rb.cheer .star{animation:twinkle 1s ease-in-out infinite}.rb.cheer .s2{animation-delay:.3s}.rb.cheer .s3{animation-delay:.6s}@keyframes hop{40%{transform:translateY(-10px)}}@keyframes twinkle{0%,100%{opacity:.2;transform:scale(.5) rotate(0)}50%{opacity:1;transform:scale(1.3) rotate(45deg)}}
-.rb.talk .m{animation:talk .26s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes talk{from{transform:scaleY(1)}to{transform:scaleY(-2.2) translateY(1px)}}
+.rb.talk .m{animation:talk .26s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes talk{from{transform:scaleY(1)}to{transform:scaleY(.25)}}
 .rb .bob{transition:transform .35s}
 .finish .nourbit{display:grid;grid-template-columns:70px 1fr;gap:16px;align-items:center}.finish .nourbit .rb{width:70px}
 .rb .bob{animation:bob 3.6s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-3px)}}
@@ -307,3 +307,24 @@ pre.form{border:1px solid var(--line);border-radius:8px;background:var(--bg2);pa
 
 /* code inside a drawing */
 .board .listing{font-family:var(--mono);fill:var(--text);white-space:pre;text-anchor:start}.board .listing .hl{fill:var(--accent);font-weight:700}
+
+/* Nour follows the reader: a small companion that lights up the phrase being read */
+.buddy{position:fixed;inset-inline-start:14px;bottom:14px;z-index:20;display:flex;align-items:flex-end;gap:10px;max-width:min(330px,calc(100vw - 28px));pointer-events:none;opacity:0;transform:translateY(24px);transition:opacity .4s,transform .4s}
+.buddy.on{opacity:1;transform:none}.buddy .rb{width:62px;flex:none;filter:drop-shadow(0 6px 14px #0007)}
+.buddy .say{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:9px 13px;font-size:.92rem;line-height:1.45;min-width:0;box-shadow:0 8px 24px #0005;transition:border-color .3s}
+.buddy .say small{display:block;color:var(--accent);font:650 .74rem var(--display);letter-spacing:.02em;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.buddy .say span{display:block;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.buddy.nudge .say{border-color:var(--accent)}.buddy.nudge .say span{font-weight:650}
+.spot{background:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent);border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.body strong{transition:background .5s,box-shadow .5s}
+@media(max-width:700px){.buddy .rb{width:46px}.buddy .say{padding:7px 10px;font-size:.84rem}.buddy:not(.nudge) .say span{-webkit-line-clamp:2}}
+.focus .buddy{display:none}@media print{.buddy{display:none}}
+@media(prefers-reduced-motion:reduce){.buddy{transition:none}}
+.keep{border:1px solid var(--line);border-radius:14px;padding:20px 22px;background:var(--bg2);display:grid;gap:12px;transition:border-color .4s,box-shadow .4s}
+.keep h2{font-size:1.15rem;margin:0}.keep p{margin:0;color:var(--muted)}.keep .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.keep .count{font:650 .95rem var(--display);color:var(--accent)}
+.keep.fresh{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+/* SQL playground */
+.sqlx{display:grid;gap:10px;direction:ltr;text-align:start}.sqlx select{max-width:100%;padding:6px;background:var(--bg2);color:var(--text);border:1px solid var(--line);border-radius:6px}
+.sqlq{width:100%;min-height:90px;padding:10px;background:#0b1c22;color:#e8f4f0;border:1px solid var(--line);border-radius:8px;font:15px/1.5 var(--mono);resize:vertical}
+.sqlt{border-collapse:collapse;font:14px var(--mono);margin:6px 0}.sqlt th,.sqlt td{border:1px solid var(--line);padding:4px 10px;text-align:start}.sqlt th{background:var(--bg2);color:var(--accent)}.sqlt td.num{text-align:end}
+.sqlr{overflow:auto}.sqlt.res{outline:2px solid var(--accent)}.sqls{display:grid;gap:6px;margin-top:6px}.sqlt-wrap{overflow:auto}.sqlx .say.bad{color:#ff8a7a}

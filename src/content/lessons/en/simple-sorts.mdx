@@ -1,0 +1,177 @@
+---
+summary: "Three simple ways to sort a shelf: bubble sort swaps neighbours until nothing is out of order, insertion sort takes the next item and slides it left into its place, and selection sort picks the smallest remaining item and puts it at the front. All three are O(n²) and all three are easy to write by hand. They are slow on big lists, but they are the best place to learn what sorting really does."
+mission: "The morning delivery arrives in a row of boxes with the wrong labels, and the counter opens in ten minutes. I need the boxes in order, and I want to understand what my hands are doing, not press a magic button. Teach me the three simple ways to put a row in order, and tell me which one to use when the row is almost sorted already?"
+minutes: 40
+needs: ["arrays", "big-o"]
+takeaways:
+  - "Bubble sort compares each pair of neighbours, swaps them when they are in the wrong order, and repeats. After each pass the biggest remaining value sits at the end of the unsorted part."
+  - "Insertion sort keeps a sorted part at the front. For each next value, it slides it left past every bigger neighbour until it reaches its place. On an almost sorted list it is almost O(n)."
+  - "Selection sort scans the rest of the list for the smallest value, swaps it into the front of the unsorted part, and repeats. It always does about n²/2 comparisons, whatever the list looks like."
+  - "Swapping two boxes needs a temporary box: `temp = a[j]`, then `a[j] = a[j + 1]`, then `a[j + 1] = temp`. Forget the temp and you lose one value."
+refs:
+  - { title: "Sorting algorithm (Wikipedia)", url: "https://en.wikipedia.org/wiki/Sorting_algorithm", note: "Bubble, insertion and selection side by side, with the history." }
+  - { title: "VisuAlgo: sorting", url: "https://visualgo.net/en/sorting", note: "Watch the bars move and compare the counters." }
+  - { title: "LeetCode 912: Sort an Array", url: "https://leetcode.com/problems/sort-an-array/", note: "A big list to test any sort you write." }
+---
+
+## Why sort at all
+
+An unsorted list makes every search slow and every question harder. Once the list is sorted, binary search works, two pointers work, and deciding whether two lists hold the same values is one walk. Sorting is the first real algorithm most programmers write, and these three simple sorts are where everyone starts.
+
+All three use the same idea: a list is sorted when every neighbour pair is in order. They differ only in which pair they look at next.
+
+<Sim name="sortviz" opts={{"algos": ["bubble", "insertion", "selection"], "start": [5, 1, 4, 2, 8]}} caption="Pick Bubble sort and press play again to watch one pass: the biggest value keeps swapping right until it reaches the end. Then try Insertion sort and watch the sorted part at the front grow one box at a time. Compare the two counters for each sort at the end." />
+
+## Bubble sort: swap neighbours until calm
+
+Walk along the list comparing each pair of neighbours. If the left one is bigger, swap them. One full walk is a **pass**, and by the end of the first pass the biggest value has bubbled all the way to the last position. So the next pass can stop one step earlier, and the loop bound `n - 1 - i` shrinks every time.
+
+```text
+function bubble(a):
+  n = length(a)
+  for i in range(0, n - 1):
+    for j in range(0, n - 1 - i):
+      if a[j] > a[j + 1]:
+        temp = a[j]
+        a[j] = a[j + 1]
+        a[j + 1] = temp
+  return a
+print(bubble([5, 1, 4, 2, 8]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three passes and it is done", "src": "function bubble(a):\n  n = length(a)\n  for i in range(0, n - 1):\n    for j in range(0, n - 1 - i):\n      if a[j] > a[j + 1]:\n        temp = a[j]\n        a[j] = a[j + 1]\n        a[j + 1] = temp\n  return a\nprint(bubble([5, 1, 4, 2, 8]))"}]}} caption="First pass on 5, 1, 4, 2, 8: 5 swaps with 1, then with 4, then with 2, and finally meets 8 and stays. List: 1, 4, 2, 5, 8. Second pass moves 4 past 2: 1, 2, 4, 5, 8. Third pass finds nothing to swap and the list is sorted. The pass count is n - 1 at most, and each pass looks at up to n - 1 pairs: O(n²)." />
+
+## Insertion sort: slide each new value into place
+
+Imagine sorting playing cards in your hand. The first card is one sorted pile. Take the next card and slide it left past every card that is bigger than it. When its left neighbour is smaller or equal, it has found its place, and the sorted part at the front is one card longer.
+
+```text
+function insertion(a):
+  for i in range(1, length(a)):
+    j = i
+    while j > 0:
+      if a[j - 1] > a[j]:
+        temp = a[j]
+        a[j] = a[j - 1]
+        a[j - 1] = temp
+        j = j - 1
+      else:
+        break
+  return a
+print(insertion([5, 1, 4, 2, 8]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Like a hand of cards", "src": "function insertion(a):\n  for i in range(1, length(a)):\n    j = i\n    while j > 0:\n      if a[j - 1] > a[j]:\n        temp = a[j]\n        a[j] = a[j - 1]\n        a[j - 1] = temp\n        j = j - 1\n      else:\n        break\n  return a\nprint(insertion([5, 1, 4, 2, 8]))"}]}} caption="5 starts alone as the sorted part. 1 slides left past 5: 1, 5, 4, 2, 8. Then 4 slides past 5: 1, 4, 5, 2, 8. Then 2 slides past 5 and 4: 1, 2, 4, 5, 8. Then 8 arrives; its left neighbour 5 is smaller, so it stays immediately. Notice how little work the last value needed, and how an already sorted list would take one comparison per value, O(n)." />
+
+The `break` leaves the `while` loop the moment the value is home. Without it, the loop would keep looking left with nothing left to do.
+
+## Selection sort: find the smallest, put it first
+
+For position 0, scan the whole list for the smallest value and swap it into position 0. For position 1, scan the rest for the smallest and swap it in. And so on. After i passes, the first i positions hold the i smallest values in order.
+
+```text
+function selection(a):
+  for i in range(0, length(a) - 1):
+    small = i
+    for j in range(i + 1, length(a)):
+      if a[j] < a[small]:
+        small = j
+    if small != i:
+      temp = a[i]
+      a[i] = a[small]
+      a[small] = temp
+  return a
+print(selection([5, 1, 4, 2, 8]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Pick the smallest, three times", "src": "function selection(a):\n  for i in range(0, length(a) - 1):\n    small = i\n    for j in range(i + 1, length(a)):\n      if a[j] < a[small]:\n        small = j\n    if small != i:\n      temp = a[i]\n      a[i] = a[small]\n      a[small] = temp\n  return a\nprint(selection([5, 1, 4, 2, 8]))"}]}} caption="Smallest of all is 1, so swap it with 5: 1, 5, 4, 2, 8. Now find the smallest of the rest: 2, and swap it with 5: 1, 2, 4, 5, 8. Next smallest of the last three is 4, already in place. Then 5 is already in place, and 8 is the only one left. Only two swaps happened, but the comparisons happened anyway: about n²/2 of them." />
+
+## How much work does each do?
+
+Bubble sort and insertion sort both do well on a list that is nearly sorted; selection sort does not care. A swap counter shows the difference between the best and the worst case for bubble sort.
+
+```text
+function bubble_swaps(a):
+  swaps = 0
+  n = length(a)
+  for i in range(0, n - 1):
+    for j in range(0, n - 1 - i):
+      if a[j] > a[j + 1]:
+        temp = a[j]
+        a[j] = a[j + 1]
+        a[j + 1] = temp
+        swaps = swaps + 1
+  return swaps
+print(bubble_swaps([1, 2, 3, 4]))
+print(bubble_swaps([4, 3, 2, 1]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Sorted versus backwards", "src": "function bubble_swaps(a):\n  swaps = 0\n  n = length(a)\n  for i in range(0, n - 1):\n    for j in range(0, n - 1 - i):\n      if a[j] > a[j + 1]:\n        temp = a[j]\n        a[j] = a[j + 1]\n        a[j + 1] = temp\n        swaps = swaps + 1\n  return swaps\nprint(bubble_swaps([1, 2, 3, 4]))\nprint(bubble_swaps([4, 3, 2, 1]))"}]}} caption="On 1, 2, 3, 4 bubble sort makes 0 swaps: every comparison finds the pair in order. On 4, 3, 2, 1 every pair is out of order, and the counter reaches 6: 3 swaps in the first pass, 2 in the second and 1 in the third. Even with 0 swaps the plain version still does all the comparisons; a `swapped` flag that stops early is a common upgrade." />
+
+## What it costs
+
+| Sort | Best case | Average and worst | Swaps | When it shines |
+| --- | --- | --- | --- | --- |
+| Bubble | O(n) with early exit | O(n²) | many | teaching, tiny lists |
+| Insertion | O(n) on sorted data | O(n²) | as many as inversions | small or nearly sorted lists |
+| Selection | O(n²) | O(n²) | at most n - 1 | when swapping is expensive |
+
+All three use O(1) extra memory and are **stable** only in part: bubble sort and insertion sort keep equal values in their original order (they only swap a pair that is strictly out of order), while selection sort can jump an equal value past its twin.
+
+## Going deeper: how many swaps does insertion sort make?
+
+Insertion sort's number of swaps equals the number of **inversions**: pairs of positions i &lt; j where a[i] is bigger than a[j]. A sorted list has 0 inversions; a reversed list of n values has n · (n - 1) / 2. That is also why insertion sort is O(n + inversions): on a list with only a few boxes out of place it finishes almost instantly. Counting inversions with a faster tool, merge sort, is a classic interview question.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the temporary variable.** `a[j] = a[j + 1]` followed by `a[j + 1] = a[j]` copies the same value twice and loses one. Always save the first value in `temp`.
+- **Swapping when two values are equal.** With `>=` instead of `>`, equal values change places for no reason, and the sort stops being stable. Use a strict comparison.
+- **A bubble inner loop that always runs to n - 1.** It still sorts, but the sorted tail gets compared again and again. The bound `n - 1 - i` keeps the work honest.
+- **Forgetting the `break` in insertion sort.** Without it, `j` keeps walking left past values that are already smaller and may run off the start of the list.
+- **Using these on a big list.** For a million items O(n²) means about a thousand billion steps. That is what the next lesson's fast sorts are for.
+
+</Note>
+
+<Note kind="life" title="Simple sorts around you">
+
+- A hand of playing cards, sorted the way insertion sort sorts.
+- A shelf of a dozen files that is almost in order after a busy day: insertion sort fixes it in a minute.
+- Comparing two versions of a shirt list: sorting both with the same sort makes them easy to check side by side.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does selection sort do after it finds the smallest value in the unsorted part?", o: ["Swaps it with the first position of the unsorted part", "Swaps it with the right neighbour", "Moves every value one step right", "Deletes it from the list"], a: 0, why: "Selection sort finds the smallest remaining value and swaps it into the front of the unsorted part. The sorted part at the front grows by one position each time." },
+  { q: "Which sort always does about n²/2 comparisons, even when the list is already sorted?", o: ["Insertion sort", "Selection sort", "Bubble sort with an early-exit flag", "None of them"], a: 1, why: "Selection sort scans the whole unsorted part to find the smallest value, every single pass, whatever the order of the values. Bubble sort with a `swapped` flag and insertion sort stop early on sorted data." },
+  { q: "In insertion sort, what does the `while` loop do?", o: ["Slides the current value left past every bigger neighbour", "Finds the smallest remaining value", "Compares the first and the last value", "Reverses the sorted part"], a: 0, why: "The value at position j keeps swapping with its left neighbour while that neighbour is bigger, so it walks left until it finds a value smaller than or equal to it." },
+  { q: "After one full pass of bubble sort on 5, 1, 4, 2, 8, where is the 8 and why?", o: ["At the end, because the biggest value keeps swapping right", "At the start, because it swapped with 5", "In the middle, because it did not move", "It was removed from the list"], a: 0, why: "In each comparison the bigger value moves to the right. Once 8 becomes part of a pair, it always wins and travels to the last position of the pass." },
+  { q: "Which sort is the fastest choice for a list that is already almost sorted?", o: ["Selection sort", "Bubble sort without an early exit", "Insertion sort", "None of them"], a: 2, why: "Insertion sort only moves a value when it is bigger than its left neighbour. On an almost sorted list most values stay where they are, so it takes close to O(n)." }]} />
+
+<Exercise title="Count the swaps of selection sort">
+
+Sort `[5, 2, 8, 1, 9, 3]` with selection sort, counting how many swaps you actually make (only count when the smallest value is not already in place). Print the swap count, then the sorted list.
+<Fragment slot="solution">
+
+```text
+function selection(a):
+  swaps = 0
+  for i in range(0, length(a) - 1):
+    small = i
+    for j in range(i + 1, length(a)):
+      if a[j] < a[small]:
+        small = j
+    if small != i:
+      temp = a[i]
+      a[i] = a[small]
+      a[small] = temp
+      swaps = swaps + 1
+  return swaps
+a = [5, 2, 8, 1, 9, 3]
+print(selection(a))
+print(a)
+```
+The list changes like this: swap 5 with 1, then 2 is already smallest, then swap 8 with 3, then 5 stays, then swap 9 with 8. Three swaps, and the sorted list is 1, 2, 3, 5, 8, 9. The function changes the list in place, so printing `a` afterwards shows the sorted result.
+
+</Fragment>
+</Exercise>

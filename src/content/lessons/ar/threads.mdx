@@ -1,0 +1,163 @@
+---
+summary: "الـ process الواحدة ممكن تعمل حاجات كتير مع بعض لو عندها threads كتير: خطوط تنفيذ منفصلة بتتشارك نفس الذاكرة. ده بيخليها سريعة في البدء وسهلة في تبادل البيانات، وكمان خطيرة. هتشوف بيتشاركوا إيه وبيحتفظوا بإيه لنفسهم، والتلات kernels الكبار بيشغّلوها إزاي."
+mission: "طيارة واحدة سهل تتابعها. لكن الطيارة الكبيرة ممكن يبقى فيها كذا طيار بيشتغلوا مع بعض، على المحرك واللاسلكي والأبواب، كلهم جوّه نفس الطيارة. لازم أفهم هما بيتشاركوا إيه، لأن من هنا بتيجي السرعة وبرضه المشاكل."
+minutes: 32
+needs: ["processes"]
+takeaways:
+  - "الـ thread هي خط تنفيذ جوّه process. الـ threads في process واحدة بتتشارك الذاكرة والملفات المفتوحة، وكل واحدة ليها stack وregisters خاصة."
+  - "الـ threads أرخص في الإنشاء والتبديل من الـ processes، وبتتواصل عن طريق الذاكرة المشتركة."
+  - "على cores كتيرة الـ threads بتشتغل فعلًا بالتوازي. وعلى core واحدة بتتناوب."
+  - "crash في thread واحدة ممكن يوقّع الـ process كلها، لأن الذاكرة مشتركة."
+refs:
+  - { title: "OSTEP: Thread API", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-api.pdf", note: "الفصل العملي عن إنشاء الـ threads وانتظارها." }
+  - { title: "Apple: Threading Programming Guide", url: "https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Multithreading/Introduction/Introduction.html", note: "إزاي macOS وiOS متوقعين تستخدم الـ threads والـ queues." }
+---
+
+## برنامج واحد وكذا خط شغل
+
+المتصفح لازم يرسم الصفحة وينزّل الصور ويرد على ضغطاتك **في نفس الوقت**. لو عنده خط تنفيذ واحد، تنزيل بطيء هيجمّد الشباك. عشان كده بيستخدم كذا **thread**.
+
+الـ **thread** هي خط تنفيذ واحد: program counter بيمشي في الكود. الـ process بتبدأ بـ thread واحدة (الرئيسية) وتقدر تبدأ غيرها. كل threads الـ process:
+
+- **بتتشارك** الكود والبيانات العامة والـ heap والملفات المفتوحة
+- وكل واحدة عندها **الـ stack بتاعها** (للمتغيرات المحلية والنداءات) والـ registers بتاعتها
+
+```text
+shared = {count: 0}
+function worker(name, times):
+  mine = 0
+  for i in range(0, times):
+    mine = mine + 1
+    shared["count"] = shared["count"] + 1
+  print(name, "did", mine)
+worker("t1", 5)
+worker("t2", 3)
+print("shared total", shared["count"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "خاص ومشترك", "src": "shared = {count: 0}\nfunction worker(name, times):\n  mine = 0\n  for i in range(0, times):\n    mine = mine + 1\n    shared[\"count\"] = shared[\"count\"] + 1\n  print(name, \"did\", mine)\nworker(\"t1\", 5)\nworker(\"t2\", 3)\nprint(\"shared total\", shared[\"count\"])"}]}} caption="كل worker عندها `mine` بتاعتها ومحدش تاني بيشوفها. أما record الـ `shared` فالاتنين شايفينه، فالمجموع بيتجمّع." />
+
+## ليه مش processes وخلاص؟
+
+| | Processes | Threads |
+| --- | --- | --- |
+| الذاكرة | منفصلة. آمنين من بعض | مشتركة. سريعة في الاستخدام وسهلة تتكسّر |
+| الإنشاء | أبطأ، ومحتاجة address space جديدة | أسرع |
+| التبديل | أغلى، لأن خريطة الذاكرة لازم تتغيّر | أرخص |
+| الكلام مع بعض | محتاجة مساعدة الـ kernel (IPC، درس جاي) | اقرا واكتب نفس المتغير |
+| الـ crash | الـ process دي بس بتموت | غالبًا الـ process كلها بتموت |
+
+مفيش واحد أحسن. المتصفح بيستخدم processes للتابات (عشان صفحة وحشة متوقّعش الباقي) وthreads جوّه كل تاب (للسرعة).
+
+## بالتوازي ولا بالتناوب؟
+
+مع **core واحدة**، الـ threads بتتناوب، وإنت بتاخد **وهم** إن الحاجات بتحصل مع بعض (ده **concurrency**). ومع **cores كتير**، thread-ين بيشتغلوا فعلًا **في نفس اللحظة** (ده **parallelism**). والـ kernel في الأنظمة الحديثة بتجدول **الـ threads** مش الـ processes.
+
+نمط شائع هو مجموعة threads عاملة (pool) بتاخد شغل من ليستة، عشان الـ cores تفضل مشغولة.
+
+```text
+jobs = [4, 8, 15, 16, 23, 42]
+names = ["w1", "w2", "w3"]
+workers = {w1: [], w2: [], w3: []}
+i = 0
+for j in jobs:
+  workers[names[i % 3]].add(j)
+  i = i + 1
+for n in names:
+  print(n, workers[n])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "توزيع الشغل", "src": "jobs = [4, 8, 15, 16, 23, 42]\nnames = [\"w1\", \"w2\", \"w3\"]\nworkers = {w1: [], w2: [], w3: []}\ni = 0\nfor j in jobs:\n  workers[names[i % 3]].add(j)\n  i = i + 1\nfor n in names:\n  print(n, workers[n])"}]}} caption="ست شغلانات بتتوزع بالدور على تلات workers. الـ pool الحقيقية بتدّي الشغلانة الجاية لأول واحد يفضى." />
+
+## لما thread تفشل
+
+عشان كل الـ threads على ذاكرة واحدة، thread بتبوّظ بيانات أو بتقع ممكن تقع بالـ process كلها. الـ processes المنفصلة بتحصر الضرر.
+
+```text
+function risky(x):
+  if x == 0:
+    throw "crash"
+  return 10 // x
+function as_one_program(items):
+  total = 0
+  for x in items:
+    total = total + risky(x)
+  return total
+try:
+  print(as_one_program([5, 2, 0, 1]))
+catch e:
+  print("everything died:", e)
+function as_separate(items):
+  results = []
+  for x in items:
+    try:
+      results.add(risky(x))
+    catch e:
+      results.add("failed")
+  return results
+print(as_separate([5, 2, 0, 1]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "crash واحد ونتيجتين", "src": "function risky(x):\n  if x == 0:\n    throw \"crash\"\n  return 10 // x\nfunction as_one_program(items):\n  total = 0\n  for x in items:\n    total = total + risky(x)\n  return total\ntry:\n  print(as_one_program([5, 2, 0, 1]))\ncatch e:\n  print(\"everything died:\", e)\nfunction as_separate(items):\n  results = []\n  for x in items:\n    try:\n      results.add(risky(x))\n    catch e:\n      results.add(\"failed\")\n  return results\nprint(as_separate([5, 2, 0, 1]))"}]}} caption="كبرنامج واحد أول خطأ بيوقّف كل حاجة. ومنفصلين كل فشل محصور والباقي بيخلّص." />
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| الـ API اللي هتقابله | POSIX threads (`pthread`) | POSIX threads وكمان queues بتاعة **Grand Central Dispatch** | Win32 threads وAPI للـ **thread pool** |
+| جوّه الـ kernel | الـ thread هي task بتتعمل بـ `clone` وبتشارك الذاكرة مع إخواتها | Mach thread جوّه Mach task | `ETHREAD` جوّه `EPROCESS` |
+| اللي بيتجدول | كل task | كل Mach thread | كل thread |
+| الأسلوب | threads عادية، وكمان `epoll` لاتصالات كتير على threads قليلة | الأفضل **queues من الشغلانات** وسيب النظام يختار الـ threads | الأفضل **thread pool**، وـ**fibers** لو هتجدولها بنفسك |
+
+**ليه؟** Linux مشيت على أقل طريق: الـ thread هي process بتشارك أكتر وخلاص. وWindows اتصمم والـ thread هي وحدة الجدولة والـ process صندوق. وApple عايزة المبرمجين يبطلوا يدّيروا threads بإيدهم، فبتديهم queues (Grand Central Dispatch) والنظام هو اللي يقرر عدد الـ threads.
+
+## ندخل أعمق: user threads وgreen threads وasync
+
+- **Kernel threads** هي اللي الـ kernel تعرفها وتجدولها. أما **user-level threads** (واسمها كمان **green threads** أو **coroutines**) فبتتجدول جوّه البرنامج نفسه، وأرخص بكتير. goroutines في Go ومهام `asyncio` في Python كده.
+- **async/await** بيخلّي thread واحدة تتعامل مع آلاف اتصالات مستنية، بالتبديل كل ما واحد يضطر يستنى. ده concurrency من غير parallelism.
+- **Thread-local storage** بيدّي كل thread نسختها من متغير "عام"، للأوقات اللي مش عايز فيها مشاركة.
+- كتر الـ threads غلطة بحد ذاتها. كل واحدة بتاخد stack، والتبديل بين آلاف بيضيّع المعالج.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن threads أكتر معناها أسرع دايمًا.** بعد عدد الـ cores، الـ threads الزيادة بتزوّد تبديل بس.
+- **تشارك متغير بحرية.** thread-ين بيغيّروا نفس القيمة في نفس اللحظة ممكن يضيّعوا تحديثات. الدرس الجاي عن ده بالظبط.
+- **تلخبط بين concurrency وparallelism.** الأولى عن التنظيم، التناوب. والتانية عن الشغل الفعلي مع بعض.
+
+</Note>
+
+<Note kind="life" title="الـ threads حواليك">
+
+- مطبخ مطعم: مطبخ واحد (الـ process) وكذا طباخ (threads) بيتشاركوا نفس التلاجة، وكل واحد له لوح تقطيع خاص.
+- ناس كتير بيعدّلوا مستند مشترك: تعاون سريع، وسهل تكتبوا فوق بعض.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه اللي threads الـ process الواحدة **مش** بتتشاركه؟", o: ["الـ heap", "الملفات المفتوحة", "الـ stack", "الكود"], a: 2, why: "كل thread محتاجة stack خاصة، لأن ليها نداءات ومتغيرات محلية خاصة." },
+  { q: "ليه الـ threads أرخص من الـ processes؟", o: ["برامج أصغر", "بتتشارك الذاكرة، فمفيش address space جديدة", "مبتستخدمش الـ CPU", "بتشتغل في kernel mode"], a: 1, why: "إنشاء الـ threads وتبديلها بيتجنب استبدال خريطة الذاكرة." },
+  { q: "thread وقعت بلمس ذاكرة غلط. إيه اللي بيحصل غالبًا؟", o: ["الـ thread دي بس بتتعمل restart", "ولا حاجة", "الـ process كلها بتقف", "الـ kernel بتوقف الـ thread"], a: 2, why: "هما على ذاكرة واحدة، فالضرر في واحدة ضرر للكل." },
+  { q: "Linux kernel بتسمي الـ thread إيه؟", o: ["fiber", "job", "task بتشارك الذاكرة مع غيرها، بتتعمل بـ clone", "kernel تانية"], a: 2, why: "Linux مفيهاش object منفصل للـ thread." }]} />
+
+<Exercise title="وزّع الشغل">
+
+غيّر مثال الـ pool عشان يستخدم أربع workers (من w1 لـ w4) وتمن شغلانات من 1 لـ 8. اطبع شغلانات كل worker.
+<Fragment slot="solution">
+
+```text
+jobs = range(1, 9)
+names = ["w1", "w2", "w3", "w4"]
+workers = {w1: [], w2: [], w3: [], w4: []}
+i = 0
+for j in jobs:
+  workers[names[i % 4]].add(j)
+  i = i + 1
+for n in names:
+  print(n, workers[n])
+```
+
+كل worker بتاخد شغلانتين: `w1` بتاخد 1 و5، و`w2` بتاخد 2 و6، وهكذا. الـ `% 4` بتبعت الشغلانة رقم `i` للـ worker رقم `i mod 4`، نفس فكرة الـ pool بتقسيم عادل.
+
+</Fragment>
+</Exercise>

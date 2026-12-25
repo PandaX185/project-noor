@@ -1,0 +1,144 @@
+---
+summary: "A database serves many people at once, and their transactions overlap in time. Isolation decides how much they can see of each other. Learn the three classic anomalies, the four standard levels, locks against snapshots (MVCC), and why the defaults of PostgreSQL, MySQL and SQL Server are not the same."
+mission: "Two clerks update the same record at the same moment. One adds 10, the other adds 10, and the record shows 110, not 120. Nothing crashed. Nobody did anything wrong in isolation. The trouble is the overlap. I want to learn exactly what can go wrong, and what each safety level costs."
+minutes: 32
+needs: ["transactions"]
+takeaways:
+  - "Overlapping transactions can cause **anomalies**: dirty reads, non-repeatable reads, phantom reads, and lost updates."
+  - "The SQL standard defines four **isolation levels**: Read Uncommitted, Read Committed, Repeatable Read, Serializable. Higher is safer and slower."
+  - "Databases implement isolation with **locks** (make others wait) or **MVCC** (give each reader a consistent snapshot)."
+  - "The default level differs between products. Know yours."
+refs:
+  - { title: "Jepsen: Consistency models", url: "https://jepsen.io/consistency", note: "A clear map of isolation and consistency levels." }
+  - { title: "PostgreSQL: Transaction isolation", url: "https://www.postgresql.org/docs/current/transaction-iso.html", note: "The levels with the anomalies each one allows." }
+---
+
+## The lost update
+
+```text
+balance = {v: 100}
+a_read = balance["v"]
+b_read = balance["v"]
+balance["v"] = a_read + 10
+balance["v"] = b_read + 10
+print("expected 120, got", balance["v"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two clerks, one record", "src": "balance = {v: 100}\na_read = balance[\"v\"]\nb_read = balance[\"v\"]\nbalance[\"v\"] = a_read + 10\nbalance[\"v\"] = b_read + 10\nprint(\"expected 120, got\", balance[\"v\"])"}]}} caption="Both read 100, both added 10 to what they had read, and the second write erased the first. The result is 110 instead of 120. This is a **lost update**." />
+
+```text
+balance = {v: 100}
+a_read = balance["v"]
+balance["v"] = a_read + 10
+b_read = balance["v"]
+balance["v"] = b_read + 10
+print("one after the other:", balance["v"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The same work, serialised", "src": "balance = {v: 100}\na_read = balance[\"v\"]\nbalance[\"v\"] = a_read + 10\nb_read = balance[\"v\"]\nbalance[\"v\"] = b_read + 10\nprint(\"one after the other:\", balance[\"v\"])"}]}} caption="One after the other, the second clerk reads 110 and writes 120. **Serializable** isolation promises exactly this: the result is as if the transactions had run one at a time, in some order." />
+
+## The classic anomalies
+
+| Anomaly | What happens | Example |
+| --- | --- | --- |
+| **Dirty read** | You read data another transaction has not committed (and may roll back) | You see a balance that later disappears |
+| **Non-repeatable read** | You read a row twice in one transaction and it changed in between | A price is 10, then 12 |
+| **Phantom read** | You run the same query twice and **new rows** appear | "Count of orders today" goes from 5 to 6 |
+| **Lost update** | Two transactions overwrite each other | The 110 above |
+
+```text
+price = {v: 10}
+first = price["v"]
+price["v"] = 12
+second = price["v"]
+print("without a snapshot:", first, second, first == second)
+price = {v: 10}
+snapshot = price["v"]
+price["v"] = 12
+print("with a snapshot:", snapshot, snapshot, "(the writer sees", price["v"], ")")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A moving target", "src": "price = {v: 10}\nfirst = price[\"v\"]\nprice[\"v\"] = 12\nsecond = price[\"v\"]\nprint(\"without a snapshot:\", first, second, first == second)\nprice = {v: 10}\nsnapshot = price[\"v\"]\nprice[\"v\"] = 12\nprint(\"with a snapshot:\", snapshot, snapshot, \"(the writer sees\", price[\"v\"], \")\")"}]}} caption="Without protection, the reader saw 10 and then 12 in a single transaction, so the two readings disagree. With a **snapshot** taken at the start, the reader keeps seeing 10 until it finishes, while the writer sees 12. Both are happy, and nobody waited." />
+
+## The four standard levels
+
+| Level | Dirty read | Non-repeatable | Phantom | Cost |
+| --- | --- | --- | --- | --- |
+| **Read Uncommitted** | possible | possible | possible | cheapest |
+| **Read Committed** | no | possible | possible | cheap |
+| **Repeatable Read** | no | no | possible* | more |
+| **Serializable** | no | no | no | most |
+
+\* The standard allows phantoms here, but PostgreSQL's Repeatable Read (a snapshot) and MySQL's prevent most of them.
+
+## Locks against snapshots
+
+Two ways to get isolation:
+
+- **Locking:** readers take shared locks and writers exclusive ones, so conflicting work **waits**. Simple, and correct, but readers and writers block each other.
+- **MVCC (multi-version concurrency control):** the database keeps **several versions** of a row. A reader uses the version that was current when it began, so **readers never block writers, and writers never block readers**. Conflicts only arise between two writers.
+
+## Defaults in real products
+
+| | Default level | How |
+| --- | --- | --- |
+| **PostgreSQL** | Read Committed | MVCC. Serializable uses "SSI", which detects conflicts and aborts one transaction |
+| **MySQL (InnoDB)** | **Repeatable Read** | MVCC plus "gap locks" against phantoms |
+| **SQL Server** | Read Committed | **Locks** by default. A switch (RCSI) uses row versions instead. Azure SQL turns it on |
+| **Oracle** | Read Committed | MVCC. Its "Serializable" is really snapshot isolation |
+| **SQLite** | Serializable | One writer at a time, so it is easy |
+
+**Why do they differ?** The standard was written in the days of locking, and names the levels by the anomalies they allow. Products then built their own machinery, and each one chose a default for **its audience**: MySQL for web apps wanting repeatable reads, PostgreSQL for a balance, SQL Server for compatibility with its older locking behaviour. The same level name can behave slightly differently, so read the manual of your database.
+
+## Dealing with conflicts
+
+- **Retry:** a serialisation failure or a deadlock is normal under load. The application catches the error and tries the transaction again.
+- **Lock explicitly:** `SELECT ... FOR UPDATE` reads a row and locks it until you finish, which prevents the lost update.
+- **Do it in one statement:** `UPDATE accounts SET balance = balance + 10 WHERE id = 1` reads and writes atomically inside the engine, so no other clerk can slip between.
+- **Optimistic locking:** keep a `version` column. `UPDATE ... WHERE id = 1 AND version = 7` changes nothing if someone else got there first, and you retry.
+
+## Going deeper: write skew
+
+Snapshot isolation has one subtle gap. Two doctors on call each check that "at least two are on duty", and each goes off duty. Each saw two on duty and updated **a different row**, so no write conflicted, yet now **nobody** is on call. This is **write skew**. Only true Serializable (or explicit locking of the checked rows) prevents it.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Read, compute in the app, write.** The classic lost update. Compute in SQL, or lock.
+- **Believing "ACID" means everything is serialised.** The default level usually is **not** Serializable.
+- **Never retrying.** Under real load, conflicts will happen, and the app must handle them.
+- **Long transactions at high isolation.** They hold snapshots and locks for ages.
+
+</Note>
+
+<Note kind="life" title="Isolation around you">
+
+- Editing the same shared document from two phones: the last save wins, unless the tool merges or locks.
+- Booking the last seat on a plane at the same moment as someone else.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is a lost update?", o: ["A deleted row", "Two transactions overwrite each other's change", "A failed commit", "A slow query"], a: 1, why: "The second write erases the first." },
+  { q: "What does MVCC let readers do?", o: ["Wait for writers", "Read a consistent older version without blocking writers", "Skip the log", "Delete rows"], a: 1, why: "Several versions of each row exist." },
+  { q: "Which level prevents all three read anomalies?", o: ["Read Uncommitted", "Read Committed", "Repeatable Read (by the standard)", "Serializable"], a: 3, why: "As if one at a time." },
+  { q: "What is a safe way to add 10 to a balance?", o: ["Read, add in the app, write", "`UPDATE ... SET balance = balance + 10`", "Two separate queries", "Hope"], a: 1, why: "The engine does it atomically." }]} />
+
+<Exercise title="avoid the lost update">
+
+Two clerks each add 10 to a balance of 100. Write it so the result is 120 even if they interleave: make each "add" read and write at the same step.
+<Fragment slot="solution">
+
+```text
+balance = {v: 100}
+function add(n):
+  balance["v"] = balance["v"] + n
+add(10)
+add(10)
+print(balance["v"])
+```
+
+Reading and writing in one step (like `SET balance = balance + 10`) leaves no gap for another clerk, so the answer is 120.
+
+</Fragment>
+</Exercise>

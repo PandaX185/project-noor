@@ -1,0 +1,147 @@
+---
+summary: "To a program a file is just a named stream of bytes that has a position, and a directory is a place that holds names. Behind this plain picture are open files, descriptors, paths and the kernel's own tables. See how it works, and how Linux, macOS and Windows differ in their naming and their rules."
+mission: "The records room is full of boxes. Each pilot knows only a name: \"flight plan, Tuesday\". They do not know on which shelf it sits, and should not need to. My job is to promise that the name leads to the content, and that whoever is reading the box has a place marker in it that nobody else moves."
+minutes: 32
+needs: ["processes", "system-calls"]
+takeaways:
+  - "A file is a named sequence of bytes. A directory maps names to files and to other directories, which makes a tree."
+  - "open turns a path into a small number (file descriptor or handle). read and write move through the file from a current position, and close returns the resources."
+  - "Each open file has its own position. The kernel keeps a table of open files for each process."
+  - "Systems differ in path style, case sensitivity and file locking, and these differences cause real bugs."
+refs:
+  - { title: "OSTEP: Files and Directories", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/file-intro.pdf", note: "The user's view of files, descriptors, links and directories." }
+  - { title: "Microsoft: File management functions", url: "https://learn.microsoft.com/en-us/windows/win32/fileio/file-management-functions", note: "How a Windows program opens, reads and closes files." }
+---
+
+## What is a file?
+
+For the operating system a **file** is a sequence of bytes with a **name**. It does not know whether the bytes are a photo, text or a program: the meaning is in how programs read them. The file also has **metadata**: size, times, owner and permissions.
+
+A **directory** (folder) is a special file that lists names and where to find each item. A directory may contain directories, which makes a **tree**, with a **root** at the top. A **path** such as `/home/nour/notes` walks down the tree.
+
+## Open, read, close
+
+A program does not use the name for every read. It **opens** the file once, and the kernel returns a small number, the **file descriptor** (a **handle** on Windows). It stands for "this open file, with its current position". Then:
+
+- **read(fd, n)** gives the next n bytes, and moves the position forward.
+- **write(fd, data)** writes at the position, and moves it.
+- **seek** moves the position without reading.
+- **close(fd)** ends it, letting the kernel free its resources (programs have a limit on how many files are open).
+
+```text
+data = ["H", "e", "l", "l", "o"]
+fd = {pos: 0}
+function read(fd, n):
+  out = ""
+  for i in range(0, n):
+    if fd["pos"] < length(data):
+      out = out + data[fd["pos"]]
+      fd["pos"] = fd["pos"] + 1
+  return out
+print(read(fd, 2))
+print(read(fd, 2))
+print(read(fd, 5))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The position moves", "src": "data = [\"H\", \"e\", \"l\", \"l\", \"o\"]\nfd = {pos: 0}\nfunction read(fd, n):\n  out = \"\"\n  for i in range(0, n):\n    if fd[\"pos\"] < length(data):\n      out = out + data[fd[\"pos\"]]\n      fd[\"pos\"] = fd[\"pos\"] + 1\n  return out\nprint(read(fd, 2))\nprint(read(fd, 2))\nprint(read(fd, 5))"}]}} caption="The first read takes `He`, the second takes `ll`, and the third asks for 5 but only `o` is left. The position remembers where you are." />
+
+The three numbers 0, 1, 2 are always open in Unix programs: **standard input, output and error**. That is why `print` and a pipe are just writing to a file descriptor.
+
+## Following a path
+
+To open `/home/nour/notes` the kernel looks up `home` in the root directory, then `nour` in that, then `notes`. Each step is a lookup in a directory. If any name is missing, the open fails.
+
+```text
+root = {home: {nour: {notes: "file"}, readme: "file"}, etc: {}}
+function lookup(path):
+  node = root
+  for part in path.split("/"):
+    if part != "":
+      if not (part in node):
+        return "no such file"
+      node = node[part]
+  return node
+print(lookup("/home/nour/notes"))
+print(lookup("/home/ghost"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A tiny directory tree", "src": "root = {home: {nour: {notes: \"file\"}, readme: \"file\"}, etc: {}}\nfunction lookup(path):\n  node = root\n  for part in path.split(\"/\"):\n    if part != \"\":\n      if not (part in node):\n        return \"no such file\"\n      node = node[part]\n  return node\nprint(lookup(\"/home/nour/notes\"))\nprint(lookup(\"/home/ghost\"))"}]}} caption="The path is split at each slash, and the walk goes down level by level. A name that does not exist stops the walk with an error." />
+
+The kernel **caches** these lookups, since the same paths are used again and again.
+
+## Who owns the position?
+
+Every `open` creates a new **open file description** with its own position. Two programs that open the same file each have an independent position. A parent and child created by `fork` **share** the same one: so the child's read moves the parent's position as well. That is how a shell sets up programs reading from the same input.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Path | `/home/nour/notes`, one tree | `/Users/nour/notes`, one tree | `C:\Users\nour\notes`, a tree per **drive** |
+| Separator | `/` | `/` | `\` (and `/` is often accepted) |
+| Capitals | Case **sensitive**: `Notes` and `notes` differ | Usually case **insensitive**, but preserves case | Case **insensitive**, preserves case |
+| What you get from open | A small **file descriptor** | The same | A **handle** (an object reference) |
+| Devices | Appear as files in `/dev` | `/dev` too | `\\.\PhysicalDrive0` through the object namespace |
+| Locking | **Advisory**: programs choose to respect locks | Advisory | **Mandatory**: an open file often cannot be deleted or moved |
+| Other | `/proc` shows kernel and process info as files | Extended attributes and **bundles** (an app is a folder) | **Alternate data streams**, and the registry for settings |
+
+**Why?** Unix's founders chose "everything is a file" to keep the system small: one set of calls (`open`, `read`, `write`) works for files, devices, pipes and sockets. Windows came from DOS and CP/M with drive letters and backslashes, and keeps them for compatibility. Case sensitivity is a choice of history: Unix saw names as bytes, while DOS and its heirs treated them as words for people. These choices cause the bugs developers know: a program that works on Linux but fails on Windows because of `Notes` and `notes`, or because a file is locked.
+
+## Going deeper: links, special files and atomic updates
+
+- A **hard link** gives one file a second name. A **symbolic link** is a file that holds a path to another. Deleting a name only removes the file when the last hard link goes.
+- **Special files** are not data: a **device file** (`/dev/null` swallows everything), a **pipe**, a **socket**.
+- **Writing safely:** to update a file without risk of a half-written result, write a new file and **rename** it over the old one. A rename is atomic, so readers see either the old or the new.
+- **Buffering:** `write` normally goes into memory first. `fsync` asks the kernel to put it on the disk for sure (the next lessons).
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting to close.** A program that leaks descriptors eventually fails with "too many open files".
+- **Assuming a path works on all systems.** Hard-coded `/` or `C:\` and capital letters are common sources of bugs.
+- **Writing a file in place and crashing half way.** Write to a temporary name and rename.
+
+</Note>
+
+<Note kind="life" title="Files around you">
+
+- A library: the name on the card leads to a shelf, and your bookmark is the position.
+- A filing cabinet with drawers (directories) that may hold other drawers.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does open return?", o: ["The file's contents", "A small number that stands for the open file and its position", "The file name", "A copy"], a: 1, why: "Later calls use that number." },
+  { q: "Two programs open the same file separately. What about their positions?", o: ["Shared", "Independent", "Both start at the end", "There is only one program allowed"], a: 1, why: "Each open has its own position. Only fork-shared descriptors share one." },
+  { q: "Which is true of Linux file names?", o: ["Not case sensitive", "Use drive letters", "`Notes` and `notes` are different files", "Cannot have spaces"], a: 2, why: "That is why code can break when moved between systems." },
+  { q: "How can you update a file safely?", o: ["Overwrite in place", "Close it first", "Write a new file and rename it over the old one", "Delete it first"], a: 2, why: "A rename is atomic: nobody sees half a file." }]} />
+
+<Exercise title="read all">
+
+Using the first example's `read`, create a new `fd` and read the file one letter at a time until it returns an empty text. Print the letters joined with "-".
+<Fragment slot="solution">
+
+```text
+data = ["H", "e", "l", "l", "o"]
+fd = {pos: 0}
+function read(fd, n):
+  out = ""
+  for i in range(0, n):
+    if fd["pos"] < length(data):
+      out = out + data[fd["pos"]]
+      fd["pos"] = fd["pos"] + 1
+  return out
+result = ""
+letter = read(fd, 1)
+while letter != "":
+  if result != "":
+    result = result + "-"
+  result = result + letter
+  letter = read(fd, 1)
+print(result)
+```
+
+The loop reads until `read` returns an empty text, which is how end of file looks. The result is `H-e-l-l-o`.
+
+</Fragment>
+</Exercise>

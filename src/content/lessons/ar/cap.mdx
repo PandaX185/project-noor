@@ -1,0 +1,152 @@
+---
+summary: "لما الـ network بتقسّم database لمجموعتين مش بيتكلموا مع بعض، لازم تختار: تفضل متاحة وتخاطر إنهم يختلفوا، أو توقف الإجابة عشان تفضل صح. دي نظرية CAP. هتتعلم الـ consistency والـ availability والـ partitions، وتحسين PACELC، والـ quorums، والـ eventual consistency، وإزاي الـ databases الحقيقية بتختار."
+mission: "خطوط التليفون بين مكتبي سجلات وقعت. الاتنين لسه فيهم موظفين وزوار. زائر بيسأل عن ملف اتغيّر دلوقتي في المكتب التاني. الموظف ممكن يجاوب من النسخة القديمة، ويبقى سريع وممكن غلط. أو يرفض لحد ما الخط يرجع، ويبقى صح لكن مش مفيد. مفيش طريق تالت، والمكتبين لازم يقرروا مقدمًا."
+minutes: 30
+needs: ["replication", "sharding", "transactions"]
+takeaways:
+  - "**C**onsistency: كل قراية بتشوف آخر كتابة. **A**vailability: كل طلب بيتردّ عليه. **P**artition tolerance: النظام بيكمّل شغل لما الـ network بتتقسم."
+  - "الـ networks **بتفشل**، فالـ partitions هتحصل. الاختيار الحقيقي **C أو A أثناء الـ partition**."
+  - "لما مفيش partition، الصفقة **latency قدام consistency** (PACELC)."
+  - "الـ **Quorums** (W + R > N) والـ **consensus** (Raft وPaxos) بيدّوا consistency قوية. والـ **Eventual consistency** بتدّي availability وسرعة."
+refs:
+  - { title: "Brewer: CAP twelve years later", url: "https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/", note: "صاحب الفكرة بيراجع CAP بتقول إيه فعلًا." }
+  - { title: "Jepsen: Analyses", url: "https://jepsen.io/analyses", note: "اختبارات مستقلة لما الـ databases بتضمنه فعلًا." }
+---
+
+## التلات حروف
+
+- **Consistency (C):** كل العملاء بيشوفوا نفس البيانات في نفس الوقت، كأن فيه نسخة واحدة. (مش الـ "C" بتاعة ACID.)
+- **Availability (A):** كل طلب لـ node شغالة بياخد رد **مش error**، حتى لو مش الأحدث.
+- **Partition tolerance (P):** النظام بيكمّل رغم إن الرسايل بين الـ nodes بتضيع أو بتتأخر.
+
+**نظرية CAP** (Brewer سنة 2000، واتثبتت 2002) بتقول إنه لما **partition** بتحصل، مينفعش تاخد C وA مع بعض.
+
+## ليه P مش اختيارية
+
+الكابلات بتتقطع، والـ switches بتقع، والـ data centres بتفقد الـ link بتاعها. لو بياناتك على أكتر من جهاز، الـ partitions **هتحصل**. أنظمة "CA" موجودة على جهاز واحد بس (مفيش network بين الأجزاء). فالسؤال الحقيقي: **لما الـ network تتقسم، هتتنازل عن إيه، C ولا A؟**
+
+```text
+replica_a = {x: 1}
+replica_b = {x: 1}
+replica_a["x"] = 2
+function read_cp(replica, connected):
+  if not connected:
+    throw "unavailable: cannot confirm the latest value"
+  return replica["x"]
+try:
+  read_cp(replica_b, false)
+catch e:
+  print("CP choice:", e)
+print("AP choice: answer from B anyway:", replica_b["x"], "(stale, A has", replica_a["x"], ")")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الاختيار في الكود", "src": "replica_a = {x: 1}\nreplica_b = {x: 1}\nreplica_a[\"x\"] = 2\nfunction read_cp(replica, connected):\n  if not connected:\n    throw \"unavailable: cannot confirm the latest value\"\n  return replica[\"x\"]\ntry:\n  read_cp(replica_b, false)\ncatch e:\n  print(\"CP choice:\", e)\nprint(\"AP choice: answer from B anyway:\", replica_b[\"x\"], \"(stale, A has\", replica_a[\"x\"], \")\")"}]}} caption="كتابة وصلت replica A ومش B، لأن الخط مقطوع. **CP**: الـ B بترفض ترد، لأنها مش متأكدة إنها الأحدث. صح، لكن المستخدم بيشوف error. **AP**: الـ B بترد بالموجود عندها، والمستخدم بياخد قيمة سريعة ممكن تكون **قديمة**. ولا واحد غلط. بيعتمد البيانات إيه." />
+
+| | بيختار | أثناء الـ partition | كويس لـ |
+| --- | --- | --- | --- |
+| **CP** | Consistency | بعض الطلبات بتفشل أو بتستنى | فلوس ومخزون وlocks وانتخاب leader |
+| **AP** | Availability | الكل بيرد، ممكن ببيانات قديمة؛ والإصلاح بعدين | feeds اجتماعية وعربيات وـ"لايكات" وcaches وDNS |
+
+## بعد الـ partition: التوفيق
+
+أنظمة AP بتسيب الناحيتين تاخد كتابة، فبعدها **بيختلفوا** ولازم يدمجوا:
+
+- **Last write wins:** بسيط، لكن بيرمي كتابة في صمت (الساعات ممكن تكدب).
+- **Version vectors:** بيكتشفوا إن كتابتين كانوا **متزامنين**، وبيحتفظوا بالاتنين عشان التطبيق يحلها.
+- **CRDTs:** أنواع بيانات خاصة (عدّادات وsets) متصممة تندمج تلقائيًا وصح. بتتستخدم في المحررات التعاونية وبعض الـ databases (Riak وRedis Enterprise).
+
+## مش أثناء الـ partitions بس: PACELC
+
+الـ Partitions نادرة. طب باقي الوقت؟ **PACELC** بتضيف: **لو** Partition، اختار **A أو C**؛ **E**lse، اختار **L**atency أو **C**onsistency. استنى نسخة بعيدة تأكّد كتابة **بطيء**. فحتى لما كل حاجة تمام، ضمان أقوى بيكلّف وقت، والمصممين بيختاروا يقعدوا فين.
+
+## Quorums: ظبط القرص
+
+مع **N** نسخة، الكتابة بتستنى **W** إقرار، والقراية بتسأل **R** نسخة. لو **W + R > N**، كل قراية بتتقاطع مع نسخة محدّثة على الأقل، فبتشوف آخر كتابة.
+
+```text
+replicas = [{v: 1, val: "old"}, {v: 1, val: "old"}, {v: 1, val: "old"}]
+for i in range(0, 2):
+  replicas[i] = {v: 2, val: "new"}
+best = replicas[1]
+other = replicas[2]
+if other["v"] > best["v"]:
+  best = other
+print("quorum read of replicas 1 and 2:", best["val"], "(W + R = 4 > N = 3)")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "التقاطع بيضمن الحداثة", "src": "replicas = [{v: 1, val: \"old\"}, {v: 1, val: \"old\"}, {v: 1, val: \"old\"}]\nfor i in range(0, 2):\n  replicas[i] = {v: 2, val: \"new\"}\nbest = replicas[1]\nother = replicas[2]\nif other[\"v\"] > best[\"v\"]:\n  best = other\nprint(\"quorum read of replicas 1 and 2:\", best[\"val\"], \"(W + R = 4 > N = 3)\")"}]}} caption="الكتابة وصلت اتنين من تلات replicas (W = 2). قراية اتنين (R = 2)، حتى لو اختارت الاتنين اللي فيهم القديمة، بتلاقي دايمًا نسخة جديدة على الأقل، وبتاخد أعلى version. W + R = 4 أكتر من N = 3. اختيار W = 1 وR = 1 كان هيبقى سريع لكن ممكن يقرا بيانات قديمة." />
+
+## مستويات الـ consistency
+
+من الأقوى للأضعف:
+
+| المستوى | المعنى |
+| --- | --- |
+| **Linearizable** (قوي) | بيتصرف كنسخة واحدة، بترتيب الوقت الحقيقي |
+| **Sequential** | الكل بيشوف نفس الترتيب، ممكن متأخر |
+| **Causal** | السبب قبل النتيجة، والحاجات الغير مرتبطة بأي ترتيب |
+| **Read-your-writes / session** | بتشوف تغييراتك إنت |
+| **Eventual** | لو الكتابة وقفت، كل النسخ **في الآخر** هتتفق |
+
+المستويات الأضعف أسرع وأكتر availability، وأصعب على المبرمج إنه يفكّر فيها.
+
+## الـ databases الحقيقية بتختار إزاي
+
+| | الميل | ملاحظات |
+| --- | --- | --- |
+| **PostgreSQL / MySQL (leader واحد)** | CP | لو الـ leader مش واصل ليه، الكتابة بتقف لحد failover |
+| **MongoDB** | CP افتراضيًا | مع write وread concerns بـ "majority"، الـ nodes في الأقلية بتوقف قبول الكتابة |
+| **Spanner** | CP، بـ availability عالية | بيستخدم ساعات ذرية متزامنة (TrueTime) وPaxos، وبيدفع في latency الكتابة |
+| **etcd وZooKeeper وConsul** | CP | مبنية على Raft أو شبهه، لتنسيق أنظمة تانية |
+| **Cassandra** | AP، **قابل للظبط** | لكل query: `ONE` أو `QUORUM` أو `ALL` |
+| **DynamoDB** | AP افتراضيًا | القراية **eventually consistent** إلا لو طلبت strongly consistent |
+| **Redis Cluster** | شبه AP | replication asynchronous، فالكتابات المتأكدة ممكن تضيع في الـ failover |
+
+**ليه مختلفين؟** لأن الإجابة الصح بتعتمد على **الضرر**. البنك مينفعش يوري رصيدين مختلفين. والشبكة الاجتماعية ممكن توري عدد "لايكات" متأخر ثانية. والـ DNS بيرد من caches، لأن عنوان IP قديم شوية أحسن من مفيش إجابة. كل نظام اتبنى لنوع الضرر بتاعه.
+
+## ندخل أعمق: اللي CAP مبتقولوش
+
+- بتتكلم عن **نوع** واحد من الـ consistency (linearizability)، ونوع واحد من الـ availability (كل طلب)، ولحظة الـ partition. مبتوصفش latency، ولا الضمانات الجزئية الكتير اللي بينهم.
+- "CA وCP وAP" **ميول**، مش تسميات لمنتجات كاملة. كتير منها قابل للظبط، ومعظمها مختلف للقراية وللكتابة.
+- مش معناها "تاخد اتنين بس للأبد". برّا الـ partition تقدر تاخد التلاتة، والمهندسين بيصمموا لتعافي سريع بعدها.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **"اختار اتنين من تلاتة."** الـ P مفروضة عليك. الاختيار C أو A، وأثناء الـ partition بس.
+- **تفترض إن "eventual" معناها "قريب وآمن".** من غير حرص، الكتابات المتزامنة لسه ممكن تضيع.
+- **تفترض إن كل القراءات حديثة** في نظام فيه replication.
+- **تستخدم تسمية التسويق بتاعة المنتج** بدل ما تقرا ضماناته الحقيقية (اختبارات Jepsen بتساعد).
+
+</Note>
+
+<Note kind="life" title="الـ CAP حواليك">
+
+- ATMين من غير link بالبنك: يرفضوا يصرفوا (CP)، أو يسمحوا بحد صغير ويظبطوها بعدين (AP).
+- ليستة مشتريات مشتركة على موبايلين، أوفلاين: الاتنين بيعدّلوا، وبعدين بيندمجوا لما يرجعوا أونلاين.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "CAP بتقول إيه عن الـ partitions؟", o: ["مبتحصلش", "أثناء واحدة، مينفعش تاخد consistency وavailability مع بعض", "بتحسّن السرعة", "مستحيل تتكشف"], a: 1, why: "إنت بتختار C أو A." },
+  { q: "نظام CP بيعمل إيه أثناء partition؟", o: ["بيرد ببيانات قديمة", "بيرفض أو بيأخّر بعض الطلبات عشان يفضل صح", "بيمسح بيانات", "بيدمج العملاء"], a: 1, why: "بيحمي الصحة." },
+  { q: "إيه اللي بيخلّي قراية quorum تشوف آخر كتابة؟", o: ["الحظ", "W + R > N، فمجموعتين القراية والكتابة بيتقاطعوا", "disk أكبر", "network أسرع"], a: 1, why: "فيه replica عندها النسخة الجديدة." },
+  { q: "PACELC بتضيف إيه لـ CAP؟", o: ["حرف رابع", "صفقة latency قدام consistency لما مفيش partition", "تشفير", "sharding"], a: 1, why: "حتى الأوقات الكويسة بتكلّف." }]} />
+
+<Exercise title="القراية هتبقى حديثة؟">
+
+مع N = 5 وW = 3 وR = 2، القراية مضمون تشوف آخر كتابة؟ اطبع المجموع والإجابة.
+<Fragment slot="solution">
+
+```text
+n = 5
+w = 3
+r = 2
+total = w + r
+print(total, total > n)
+```
+
+W + R = 5، وده **مش** أكبر من N = 5، فبيطبع `5 false`: القراية ممكن تفوّت أحدث نسخة. ومع R = 3 هيبقى 6، وهو أكبر، فالقراية تبقى آمنة.
+
+</Fragment>
+</Exercise>

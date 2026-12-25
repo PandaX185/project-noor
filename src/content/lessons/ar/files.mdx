@@ -1,0 +1,147 @@
+---
+summary: "بالنسبة للبرنامج الملف مجرد تيار بايتات ليه اسم وليه مكان حالي، والـ directory مكان بيشيل أسامي. ورا الصورة البسيطة دي فيه ملفات مفتوحة وdescriptors ومسارات وجداول الـ kernel الخاصة. هتشوف بتشتغل إزاي، وLinux وmacOS وWindows بيختلفوا في التسمية والقواعد إزاي."
+mission: "أوضة السجلات مليانة صناديق. كل طيار يعرف اسم بس: \"خطة الرحلة، يوم الثلاثاء\". ميعرفش هي على أنهي رف، ومش محتاج. شغلتي أوعد إن الاسم بيودّي للمحتوى، وإن اللي بيقرا الصندوق عنده علامة مكان محدش تاني بيحرّكها."
+minutes: 32
+needs: ["processes", "system-calls"]
+takeaways:
+  - "الملف تسلسل بايتات ليه اسم. والـ directory بيربط أسامي بملفات وبـ directories تانية، فبيتكوّن شجرة."
+  - "الـ open بيحوّل مسار لرقم صغير (file descriptor أو handle). والـ read وwrite بيمشوا في الملف من مكان حالي، والـ close بيرجّع الموارد."
+  - "كل ملف مفتوح ليه مكانه الخاص. والـ kernel بتحتفظ بجدول ملفات مفتوحة لكل process."
+  - "الأنظمة بتختلف في شكل المسار وحساسية الحروف وقفل الملفات، والاختلافات دي بتعمل bugs حقيقية."
+refs:
+  - { title: "OSTEP: Files and Directories", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/file-intro.pdf", note: "منظور المستخدم للملفات والـ descriptors والـ links والـ directories." }
+  - { title: "Microsoft: File management functions", url: "https://learn.microsoft.com/en-us/windows/win32/fileio/file-management-functions", note: "إزاي برنامج Windows بيفتح ويقرا ويقفل ملفات." }
+---
+
+## إيه هو الملف؟
+
+بالنسبة لنظام التشغيل الـ **file** تسلسل بايتات ليه **اسم**. مبيعرفش البايتات دي صورة ولا نص ولا برنامج: المعنى في إزاي البرامج بتقراها. والملف كمان ليه **metadata**: الحجم والأوقات والمالك والصلاحيات.
+
+الـ **directory** (فولدر) ملف خاص بيعدّد أسامي وفين تلاقي كل عنصر. والـ directory ممكن يحتوي directories، فبيتكوّن **شجرة**، فيها **root** فوق. و**المسار** زي `/home/nour/notes` بينزل في الشجرة.
+
+## Open وread وclose
+
+البرنامج مبيستخدمش الاسم في كل قراية. هو **بيفتح** الملف مرة، والـ kernel بترجّع رقم صغير، الـ **file descriptor** (واسمه **handle** في Windows). هو بيمثّل "الملف المفتوح ده، بمكانه الحالي". وبعدين:
+
+- **read(fd, n)** بيدّي n بايت الجايين، وبيقدّم المكان.
+- **write(fd, data)** بيكتب عند المكان، وبيقدّمه.
+- **seek** بيحرّك المكان من غير قراية.
+- **close(fd)** بينهيه، وبيسيب الـ kernel تحرّر مواردها (للبرامج حد أقصى لعدد الملفات المفتوحة).
+
+```text
+data = ["H", "e", "l", "l", "o"]
+fd = {pos: 0}
+function read(fd, n):
+  out = ""
+  for i in range(0, n):
+    if fd["pos"] < length(data):
+      out = out + data[fd["pos"]]
+      fd["pos"] = fd["pos"] + 1
+  return out
+print(read(fd, 2))
+print(read(fd, 2))
+print(read(fd, 5))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "المكان بيتحرك", "src": "data = [\"H\", \"e\", \"l\", \"l\", \"o\"]\nfd = {pos: 0}\nfunction read(fd, n):\n  out = \"\"\n  for i in range(0, n):\n    if fd[\"pos\"] < length(data):\n      out = out + data[fd[\"pos\"]]\n      fd[\"pos\"] = fd[\"pos\"] + 1\n  return out\nprint(read(fd, 2))\nprint(read(fd, 2))\nprint(read(fd, 5))"}]}} caption="أول read بتاخد `He`، والتانية `ll`، والتالتة بتطلب 5 لكن فاضل `o` بس. المكان بيفتكر إنت فين." />
+
+الأرقام 0 و1 و2 دايمًا مفتوحة في برامج Unix: **الإدخال والإخراج والأخطاء القياسية**. عشان كده `print` والـ pipe مجرد كتابة في file descriptor.
+
+## ماشي ورا مسار
+
+عشان تفتح `/home/nour/notes` الـ kernel بتدوّر على `home` في الـ root، وبعدين `nour` فيه، وبعدين `notes`. كل خطوة بحث في directory. لو أي اسم ناقص، الـ open بيفشل.
+
+```text
+root = {home: {nour: {notes: "file"}, readme: "file"}, etc: {}}
+function lookup(path):
+  node = root
+  for part in path.split("/"):
+    if part != "":
+      if not (part in node):
+        return "no such file"
+      node = node[part]
+  return node
+print(lookup("/home/nour/notes"))
+print(lookup("/home/ghost"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "شجرة directories صغيرة", "src": "root = {home: {nour: {notes: \"file\"}, readme: \"file\"}, etc: {}}\nfunction lookup(path):\n  node = root\n  for part in path.split(\"/\"):\n    if part != \"\":\n      if not (part in node):\n        return \"no such file\"\n      node = node[part]\n  return node\nprint(lookup(\"/home/nour/notes\"))\nprint(lookup(\"/home/ghost\"))"}]}} caption="المسار بيتقسم عند كل slash، والمشي بينزل مستوى مستوى. اسم مش موجود بيوقف المشي بخطأ." />
+
+الـ kernel بتعمل **cache** للبحث ده، لأن نفس المسارات بتتستخدم مرة بعد مرة.
+
+## مين ماسك المكان؟
+
+كل `open` بيعمل **open file description** جديدة بمكانها الخاص. برنامجين فتحوا نفس الملف كل واحد عنده مكان مستقل. أما الـ parent والـ child من `fork` فـ**بيتشاركوا** نفس الواحدة: فقراية الـ child بتحرّك مكان الـ parent كمان. وده اللي بيخلّي الـ shell تظبط برامج بتقرا من نفس الإدخال.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| المسار | `/home/nour/notes`، شجرة واحدة | `/Users/nour/notes`، شجرة واحدة | `C:\Users\nour\notes`، شجرة لكل **drive** |
+| الفاصل | `/` | `/` | `\` (والـ `/` غالبًا مقبولة) |
+| الحروف الكبيرة | **حساسة**: `Notes` و`notes` مختلفين | غالبًا **مش حساسة**، لكن بتحافظ على الشكل | **مش حساسة**، وبتحافظ على الشكل |
+| اللي بترجع من open | **file descriptor** صغير | زي كده | **handle** (مرجع لـ object) |
+| الأجهزة | بتظهر كملفات في `/dev` | `/dev` برضه | `\\.\PhysicalDrive0` عن طريق object namespace |
+| القفل | **استشاري**: البرامج بتختار تحترم الـ locks | استشاري | **إلزامي**: ملف مفتوح غالبًا مينفعش يتمسح أو يتنقل |
+| غير كده | `/proc` بيعرض معلومات الـ kernel والـ processes كملفات | extended attributes وـ**bundles** (التطبيق فولدر) | **Alternate data streams**، والـ registry للإعدادات |
+
+**ليه؟** مؤسسو Unix اختاروا "كل حاجة ملف" عشان يفضل النظام صغير: مجموعة نداءات واحدة (`open` وread وwrite) بتشتغل لملفات وأجهزة وpipes وsockets. وWindows جت من DOS وCP/M بحروف الـ drives والـ backslash، وبتحتفظ بيهم للتوافق. وحساسية الحروف اختيار تاريخي: Unix شافت الأسامي بايتات، وDOS وورثتها شافتها كلمات للناس. والاختيارات دي بتعمل الـ bugs اللي المبرمجين عارفينها: برنامج بيشتغل على Linux ويفشل على Windows بسبب `Notes` و`notes`، أو لأن ملف مقفول.
+
+## ندخل أعمق: links وملفات خاصة وتحديثات atomic
+
+- الـ **hard link** بيدّي ملف اسم تاني. والـ **symbolic link** ملف فيه مسار لملف تاني. مسح اسم مبيشيلش الملف إلا لما آخر hard link يروح.
+- **الملفات الخاصة** مش بيانات: **device file** (`/dev/null` بيبلع كل حاجة) وpipe وsocket.
+- **الكتابة الآمنة:** عشان تحدّث ملف من غير خطر نتيجة نص مكتوبة، اكتب ملف جديد و**rename** فوق القديم. الـ rename atomic، فالقرّاء بيشوفوا القديم أو الجديد.
+- **Buffering:** الـ `write` غالبًا بتروح الذاكرة الأول. و`fsync` بتطلب من الـ kernel تحطها على الـ disk فعلًا (الدروس الجاية).
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسى تقفل.** برنامج بيعمل leak في descriptors بيفشل في الآخر بـ "too many open files".
+- **تفتكر إن مسار هيشتغل على كل الأنظمة.** كتابة `/` أو `C:\` وحروف كبيرة ثابتة مصدر bugs كتير.
+- **تكتب ملف مكانه وتقع في النص.** اكتب لاسم مؤقت وبعدين rename.
+
+</Note>
+
+<Note kind="life" title="الملفات حواليك">
+
+- مكتبة: الاسم على الكارت بيودّي لرف، وعلامة الكتاب هي المكان.
+- دولاب ملفات فيه أدراج (directories) ممكن تحتوي أدراج تانية.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ open بترجّع إيه؟", o: ["محتوى الملف", "رقم صغير بيمثّل الملف المفتوح ومكانه", "اسم الملف", "نسخة"], a: 1, why: "النداءات اللي بعده بتستخدم الرقم ده." },
+  { q: "برنامجين فتحوا نفس الملف كل واحد لوحده. إيه حكاية أماكنهم؟", o: ["مشتركة", "مستقلة", "الاتنين بيبدأوا من الآخر", "مسموح برنامج واحد بس"], a: 1, why: "كل open ليه مكانه. وبس الـ descriptors المتشاركة بالـ fork بتتشارك واحد." },
+  { q: "إيه الصح عن أسامي الملفات في Linux؟", o: ["مش حساسة للحروف", "بتستخدم حروف drives", "`Notes` و`notes` ملفين مختلفين", "مفيهاش مسافات"], a: 2, why: "عشان كده الكود ممكن يتكسر لما ينتقل بين الأنظمة." },
+  { q: "إزاي تحدّث ملف بأمان؟", o: ["تكتب فوقه مكانه", "تقفله الأول", "تكتب ملف جديد وتعمل rename فوق القديم", "تمسحه الأول"], a: 2, why: "الـ rename atomic: محدش بيشوف نص ملف." }]} />
+
+<Exercise title="اقرا كله">
+
+باستخدام `read` من المثال الأول، اعمل `fd` جديد واقرا الملف حرف حرف لحد ما ترجّع نص فاضي. اطبع الحروف متوصّلة بـ "-".
+<Fragment slot="solution">
+
+```text
+data = ["H", "e", "l", "l", "o"]
+fd = {pos: 0}
+function read(fd, n):
+  out = ""
+  for i in range(0, n):
+    if fd["pos"] < length(data):
+      out = out + data[fd["pos"]]
+      fd["pos"] = fd["pos"] + 1
+  return out
+result = ""
+letter = read(fd, 1)
+while letter != "":
+  if result != "":
+    result = result + "-"
+  result = result + letter
+  letter = read(fd, 1)
+print(result)
+```
+
+اللوب بيقرا لحد ما `read` ترجّع نص فاضي، وده شكل نهاية الملف. والنتيجة `H-e-l-l-o`.
+
+</Fragment>
+</Exercise>

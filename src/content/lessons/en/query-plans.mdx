@@ -1,0 +1,159 @@
+---
+summary: "You say what you want, and the database decides how to get it. That decision is a query plan. Learn to ask for the plan with EXPLAIN, to read scans, index lookups and join methods, and to see why a query is slow before you guess."
+mission: "A clerk hands me a question. I could answer it ten different ways: walk every shelf, use the catalogue, bring both lists to a table and match them. A clever planner picks the cheapest, and I can ask to see its plan on paper. When something is slow, the plan tells me exactly where the time goes."
+minutes: 30
+needs: ["indexes", "joins"]
+takeaways:
+  - "SQL says **what**. The **planner** (optimiser) chooses **how**: which indexes, which join method, which order."
+  - "It is **cost-based**: it estimates the cost of each option from **statistics** about your data, and picks the cheapest."
+  - "`EXPLAIN` shows the plan. `EXPLAIN ANALYZE` also runs it and shows real times and row counts."
+  - "Read plans for: full scans on big tables, wrong row estimates, and joins on columns without indexes."
+refs:
+  - { title: "PostgreSQL: Using EXPLAIN", url: "https://www.postgresql.org/docs/current/using-explain.html", note: "How to read a real plan, with costs." }
+  - { title: "SQLite: EXPLAIN QUERY PLAN", url: "https://www.sqlite.org/eqp.html", note: "A short, readable plan format." }
+---
+
+## What a plan is
+
+A plan is a **tree of steps**. Each step takes rows in and passes rows on. A tiny example in words:
+
+```text
+Sort by score
+  Filter: score > 60
+    Join students and grades on id
+      Scan students
+      Index lookup in grades
+```
+
+Data flows **up** from the leaves (the table reads) to the top (what you receive). Each node has an **estimated cost** and an estimated **number of rows**.
+
+## Asking for the plan
+
+```sql
+EXPLAIN SELECT * FROM students WHERE name = 'Lina';
+```
+
+| | Command | Notes |
+| --- | --- | --- |
+| **SQLite** | `EXPLAIN QUERY PLAN ...` | Short, "SCAN" or "SEARCH ... USING INDEX" |
+| **PostgreSQL** | `EXPLAIN` and `EXPLAIN (ANALYZE, BUFFERS)` | The most detailed |
+| **MySQL** | `EXPLAIN` and `EXPLAIN ANALYZE` | A table of steps, with the "type" column (`ALL` is a full scan) |
+| **SQL Server** | "Display estimated execution plan" (graphical) or `SET SHOWPLAN_XML ON` | Boxes and arrows |
+
+## Scans and lookups
+
+- **Sequential (full) scan:** read the whole table. The right choice for small tables, or when most rows are needed.
+- **Index scan / seek:** walk the index to the rows. The right choice when the condition keeps a few rows.
+- **Index-only scan:** the index alone has the answer.
+- **Bitmap scan** (PostgreSQL): collect row positions from the index, sort them, then read the table pages in order.
+
+The planner's best choice depends on the **selectivity**. If a condition keeps 1% of the rows, an index wins. If it keeps 60%, a scan is faster, and a good planner knows.
+
+## How joins are done
+
+```text
+students = []
+for i in range(1, 11):
+  students.add({id: i, name: "s" + text(i)})
+grades = []
+for i in range(1, 13):
+  grades.add({student_id: (i // 2) + 1, score: 50 + i})
+loops = 0
+matched = 0
+for g in grades:
+  for s in students:
+    loops = loops + 1
+    if s["id"] == g["student_id"]:
+      matched = matched + 1
+by_id = {}
+for s in students:
+  by_id[text(s["id"])] = s
+lookups = 0
+matched2 = 0
+for g in grades:
+  lookups = lookups + 1
+  if text(g["student_id"]) in by_id:
+    matched2 = matched2 + 1
+print("nested loop:", loops, "comparisons; hash join:", lookups, "lookups; matches", matched, matched2)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two ways to join", "src": "students = []\nfor i in range(1, 11):\n  students.add({id: i, name: \"s\" + text(i)})\ngrades = []\nfor i in range(1, 13):\n  grades.add({student_id: (i // 2) + 1, score: 50 + i})\nloops = 0\nmatched = 0\nfor g in grades:\n  for s in students:\n    loops = loops + 1\n    if s[\"id\"] == g[\"student_id\"]:\n      matched = matched + 1\nby_id = {}\nfor s in students:\n  by_id[text(s[\"id\"])] = s\nlookups = 0\nmatched2 = 0\nfor g in grades:\n  lookups = lookups + 1\n  if text(g[\"student_id\"]) in by_id:\n    matched2 = matched2 + 1\nprint(\"nested loop:\", loops, \"comparisons; hash join:\", lookups, \"lookups; matches\", matched, matched2)"}]}} caption="The simple **nested loop** compared every grade with every student: 120 comparisons. Building a lookup table first (a **hash join**) needed 10 inserts and 12 lookups. Same matches, a small fraction of the work, and the gap grows with size: a million rows each would be a trillion against two million." />
+
+| Method | How | Best when |
+| --- | --- | --- |
+| **Nested loop** | For each outer row, look in the inner side (best with an index there) | One side is small, or the inner side has an index |
+| **Hash join** | Build a hash table from the smaller side, probe it with the other | Big inputs, equality conditions |
+| **Merge join** | Sort both and walk them together | Both are already sorted (or sorting is cheap) |
+
+The **join order** matters too: with several tables, the planner tries to join the most selective things first, to keep the intermediate results small.
+
+```text
+grades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}, {student_id: 3, score: 85}, {student_id: 4, score: 78}]
+into_join_a = length(grades)
+early = filter(grades, g -> g["score"] > 80)
+into_join_b = length(early)
+print("join first:", into_join_a, "rows reach the join; filter first:", into_join_b)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Filter early", "src": "grades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}, {student_id: 3, score: 85}, {student_id: 4, score: 78}]\ninto_join_a = length(grades)\nearly = filter(grades, g -> g[\"score\"] > 80)\ninto_join_b = length(early)\nprint(\"join first:\", into_join_a, \"rows reach the join; filter first:\", into_join_b)"}]}} caption="Filtering before joining sent 2 rows into the join, against 5 if the join came first. A planner does this automatically (**predicate pushdown**), which is why you can write the query in a readable order and let the engine reorder it." />
+
+## Statistics and bad estimates
+
+The planner's guesses come from **statistics**: row counts, the spread of values, how common each is. Stale statistics make bad plans: it thinks the table has 100 rows when it has 100 million, and picks a nested loop. The fix is to refresh them (`ANALYZE` in PostgreSQL and SQLite, `UPDATE STATISTICS` in SQL Server). In `EXPLAIN ANALYZE`, a big gap between **estimated rows** and **actual rows** is the classic sign.
+
+## Real planners
+
+**Why do they differ?** SQLite has a small, simple planner, because it runs on a phone and must stay light. PostgreSQL and SQL Server have rich, cost-based planners with many join methods and hints about parallelism. MySQL's improved a lot in recent versions (hash joins arrived in 8.0). All follow the same theory, and the same advice works everywhere: **look at the plan, not the query text**.
+
+## Going deeper: how to read a slow query
+
+1. Run `EXPLAIN ANALYZE`. Find the node with the **largest actual time**.
+2. Compare its **estimated and actual rows**. A big gap means stale statistics, or a condition the planner cannot estimate.
+3. Look for a **scan on a big table** where you expected an index.
+4. Check that the **join columns** have the same types and are indexed.
+5. Fix **one thing**, and run it again. Plans change with data, so test with realistic sizes.
+6. Last, consider changing the **query shape**: fewer columns, a smaller subquery, a pre-aggregated table.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Tuning from the query text.** The plan is the truth.
+- **Testing on 100 rows.** The planner picks different plans on big data.
+- **Forgetting to refresh statistics** after a big load.
+- **Forcing hints everywhere.** They freeze a choice that was right once, and wrong later.
+
+</Note>
+
+<Note kind="life" title="Plans around you">
+
+- A satnav: you give the destination (what), it finds the route (how), and its estimate can be wrong when the traffic changes (the statistics).
+- A shopping list sorted by shop layout instead of the order you wrote it.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Who decides how a query runs?", o: ["The programmer", "The query planner", "The disk", "The browser"], a: 1, why: "SQL says what, not how." },
+  { q: "What does a large gap between estimated and actual rows suggest?", o: ["A fast query", "Stale statistics or a hard-to-estimate condition", "A broken disk", "A bad index name"], a: 1, why: "The planner chose from a wrong guess." },
+  { q: "When is a full scan the better plan?", o: ["Never", "When most rows are needed, or the table is small", "Only with joins", "Only with indexes"], a: 1, why: "An index would add steps." },
+  { q: "Which join method builds a lookup table from the smaller side?", o: ["Nested loop", "Merge join", "Hash join", "Cross join"], a: 2, why: "Then it probes it with the other side." }]} />
+
+<Exercise title="fewer comparisons">
+
+Count how many comparisons a nested loop needs for 6 students and 8 grades, and how many lookups a hash join needs.
+<Fragment slot="solution">
+
+```text
+students = [1, 2, 3, 4, 5, 6]
+grades = [1, 1, 2, 3, 3, 4, 5, 6]
+loops = 0
+for g in grades:
+  for s in students:
+    loops = loops + 1
+lookups = length(grades)
+print(loops, lookups)
+```
+
+The nested loop makes 6 × 8 = 48 comparisons. The hash join makes 8 lookups (plus 6 inserts to build the table).
+
+</Fragment>
+</Exercise>

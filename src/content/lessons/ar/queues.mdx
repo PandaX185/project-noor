@@ -30,12 +30,12 @@ refs:
 
 ```text
 queue = ["Ana", "Omar"]
-queue.add("Sara")
+queue.add("Maya")
 print(queue.pop(0))
 print(queue)
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "تلاتة في طابور", "src": "queue = [\"Ana\", \"Omar\"]\nqueue.add(\"Sara\")\nprint(queue.pop(0))\nprint(queue)"}]}} caption="`pop(0)` بتاخد الأول. وAna كانت أول واحدة في الطابور، فهي أول واحدة بتمشي." />
+<Sim name="code" opts={{"programs": [{"name": "تلاتة في طابور", "src": "queue = [\"Ana\", \"Omar\"]\nqueue.add(\"Maya\")\nprint(queue.pop(0))\nprint(queue)"}]}} caption="`pop(0)` بتاخد الأول. وAna كانت أول واحدة في الطابور، فهي أول واحدة بتمشي." />
 
 ### التكلفة المستخبية
 
@@ -103,7 +103,7 @@ print(belt.dequeue())
 - **ألعاب العدل**، زي دي: مرّر البطاطس 3 مرات ومين ماسكها يطلع.
 
 ```text
-players = ["Ana", "Omar", "Sara", "Ali"]
+players = ["Ana", "Omar", "Maya", "Ali"]
 passes = 3
 while length(players) > 1:
   for i in range(0, passes):
@@ -113,7 +113,7 @@ while length(players) > 1:
 print(players[0], "wins")
 ```
 
-<Sim name="code" opts={{"programs": [{"name": "لعبة البطاطس الساخنة", "src": "players = [\"Ana\", \"Omar\", \"Sara\", \"Ali\"]\npasses = 3\nwhile length(players) > 1:\n  for i in range(0, passes):\n    players.add(players.pop(0))\n  out = players.pop(0)\n  print(out, \"is out\")\nprint(players[0], \"wins\")"}]}} caption="كل تمريرة بتاخد أول واحد وتحطه في الآخر (`pop(0)` وبعدها `add`). ده queue بتلف." />
+<Sim name="code" opts={{"programs": [{"name": "لعبة البطاطس الساخنة", "src": "players = [\"Ana\", \"Omar\", \"Maya\", \"Ali\"]\npasses = 3\nwhile length(players) > 1:\n  for i in range(0, passes):\n    players.add(players.pop(0))\n  out = players.pop(0)\n  print(out, \"is out\")\nprint(players[0], \"wins\")"}]}} caption="كل تمريرة بتاخد أول واحد وتحطه في الآخر (`pop(0)` وبعدها `add`). ده queue بتلف." />
 
 ### Breadth-first: استكشاف في دواير
 
@@ -187,11 +187,11 @@ print(same)
 
 <Exercise title="شباك التذاكر">
 
-الزباين بياخدوا تذكرة ويستنوا. اكتب كود يبدأ بـ queue هي `["Ana", "Omar", "Sara"]`، ويخدم اتنين (اطبع أسمائهم) ويطبع مين لسه مستني.
+الزباين بياخدوا تذكرة ويستنوا. اكتب كود يبدأ بـ queue هي `["Ana", "Omar", "Maya"]`، ويخدم اتنين (اطبع أسمائهم) ويطبع مين لسه مستني.
 <Fragment slot="solution">
 
 ```text
-waiting = ["Ana", "Omar", "Sara"]
+waiting = ["Ana", "Omar", "Maya"]
 for i in range(0, 2):
   print("Now serving", waiting.pop(0))
 print("Waiting:", waiting)

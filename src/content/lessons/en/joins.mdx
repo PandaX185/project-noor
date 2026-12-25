@@ -1,0 +1,162 @@
+---
+summary: "A foreign key lets one table point at another, and a join is how a query follows the pointer and glues the matching rows together. Learn inner and left joins, why a join can multiply rows, and how a database actually performs one."
+mission: "The grade slips say \"card 4\", and the student cards say who card 4 is. A question like \"show every student with their grades\" needs both. I want to learn how to lay the two registers side by side and match them by number, and what to do about students without grades and grades without students."
+minutes: 30
+needs: ["sql-queries"]
+takeaways:
+  - "A join combines rows of two tables whose values match the ON condition, usually a foreign key against a primary key."
+  - "INNER JOIN keeps only rows that have a match on both sides. LEFT JOIN keeps every left row and fills NULL when there is no match."
+  - "One row on the left matching several on the right gives several result rows."
+  - "A database performs a join by nested loops, a hash table or a merge of sorted lists, and picks the cheapest."
+refs:
+  - { title: "Visual explanation of SQL joins", url: "https://joins.spathon.com/", note: "Venn-style pictures of every join type." }
+  - { title: "PostgreSQL: Joins between tables", url: "https://www.postgresql.org/docs/current/tutorial-join.html", note: "A short tutorial with inner and outer joins." }
+---
+
+## Why a join?
+
+Last lesson's tables keep each fact once: names in `students`, scores in `grades`. To show names **with** scores we need both. A **join** pairs each row of one table with the rows of the other where a condition holds.
+
+```sql
+SELECT students.name, grades.course, grades.score
+FROM students
+JOIN grades ON students.id = grades.student_id;
+```
+
+`ON` states how rows match: the student's `id` equals the grade's `student_id`.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["SELECT students.name, grades.course, grades.score FROM students JOIN grades ON students.id = grades.student_id", "SELECT name, score FROM students LEFT JOIN grades ON id = student_id", "SELECT name, score FROM students JOIN grades ON id = student_id WHERE score >= 78 ORDER BY score DESC"]}} caption="Run the first query, then the second. Which student appears with NULL? Who is missing from the first result, and why?" />
+
+## Inner join: only the pairs
+
+An **inner join** keeps a result row only when **both** sides have a match. Adam has no grades, so he is absent. And the grade of student 9 has no student, so it is absent too. In code, a join is two loops and a test:
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}, {id: 4, name: "Adam"}]
+grades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}, {student_id: 9, score: 50}]
+result = []
+for s in students:
+  for g in grades:
+    if s["id"] == g["student_id"]:
+      result.add([s["name"], g["score"]])
+print(result)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Nested loops", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}, {id: 4, name: \"Adam\"}]\ngrades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}, {student_id: 9, score: 50}]\nresult = []\nfor s in students:\n  for g in grades:\n    if s[\"id\"] == g[\"student_id\"]:\n      result.add([s[\"name\"], g[\"score\"]])\nprint(result)"}]}} caption="For each student the code scans all grades and keeps the pairs that match. Maya appears twice, once per grade. Adam and the grade for student 9 never appear." />
+
+Notice **Maya appears twice**. A join does not look up one thing: when one row matches several, it produces **one result row per match**. That is a feature, and the source of the commonest surprise (counts that look too big).
+
+## Left join: keep the left rows
+
+Sometimes absent rows are the answer: "which students have **no** grades?" A **left join** keeps **every** row of the left table. When nothing matches, the right side's columns are **NULL**.
+
+```sql
+SELECT name FROM students
+LEFT JOIN grades ON id = student_id
+WHERE score IS NULL;
+```
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}, {id: 4, name: "Adam"}]
+grades = [{student_id: 1, score: 90}, {student_id: 2, score: 60}]
+for s in students:
+  found = false
+  for g in grades:
+    if s["id"] == g["student_id"]:
+      found = true
+  if not found:
+    print(s["name"], "has no grades")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Finding the unmatched", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}, {id: 4, name: \"Adam\"}]\ngrades = [{student_id: 1, score: 90}, {student_id: 2, score: 60}]\nfor s in students:\n  found = false\n  for g in grades:\n    if s[\"id\"] == g[\"student_id\"]:\n      found = true\n  if not found:\n    print(s[\"name\"], \"has no grades\")"}]}} caption="The code looks for students that matched nothing. A left join with `IS NULL` is the SQL way of saying the same." />
+
+Other kinds exist: **RIGHT JOIN** (the mirror image), **FULL JOIN** (keep both sides), **CROSS JOIN** (every pairing, with no condition: rarely wanted, and dangerous with big tables).
+
+## How the database joins
+
+A nested loop over two big tables compares every pair, and that is far too slow. The database chooses between:
+
+- **Nested loop:** for each left row, find matches on the right, best when the right side has an **index** on the join column.
+- **Hash join:** build a hash table of one side, then look up each row of the other, in one pass over each.
+- **Merge join:** sort both sides, then walk along them together.
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}, {id: 4, name: "Adam"}]
+grades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}]
+by_student = {}
+for g in grades:
+  key = text(g["student_id"])
+  if not (key in by_student):
+    by_student[key] = []
+  by_student[key].add(g["score"])
+for s in students:
+  key = text(s["id"])
+  if key in by_student:
+    print(s["name"], by_student[key])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The hash idea", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}, {id: 4, name: \"Adam\"}]\ngrades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}]\nby_student = {}\nfor g in grades:\n  key = text(g[\"student_id\"])\n  if not (key in by_student):\n    by_student[key] = []\n  by_student[key].add(g[\"score\"])\nfor s in students:\n  key = text(s[\"id\"])\n  if key in by_student:\n    print(s[\"name\"], by_student[key])"}]}} caption="Grades are grouped by student first, like a hash table, and then each student is looked up directly. Fewer comparisons than looping through everything." />
+
+You do not choose. The **planner** does (a later lesson shows how to see its choice).
+
+## The same in real products
+
+| | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| Join algorithms | Nested loops (with indexes) | Nested loop, hash, merge | Nested loop, **hash join** since 8.0 | Nested loop, hash, merge |
+| FULL JOIN | Yes (recent versions) | Yes | **No**, emulated with `UNION` | Yes |
+| Many tables | Fine | Excellent planner | Good | Excellent planner |
+
+**Why?** Each started with the algorithm that suited its goal. SQLite is small and leans on indexes. PostgreSQL and SQL Server grew in analytics and business uses where large joins matter, so they have more strategies. MySQL began as a fast engine for simple web queries and added hash joins later.
+
+## Going deeper: join mistakes and the shape of data
+
+- **Missing ON** (or `ON 1 = 1`) creates a cross join. A 10,000-row table joined with another gives 100 million rows.
+- **Joining on non-keys** (like names) may match different people.
+- **Self join:** a table joined with itself, such as employees and their managers (using aliases for the two copies).
+- **Join and filter:** a condition in `WHERE` on the right table of a left join turns it into an inner join. Put such a condition in `ON`.
+- **Too many joins** may mean the design is too split, and **denormalising** (a later lesson) may be the cure.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the join condition.** Every pairing appears, and the query appears to hang.
+- **Counting after a join** without realising that rows multiplied.
+- **WHERE on the right table of a LEFT JOIN.** It removes the NULL rows you meant to keep.
+
+</Note>
+
+<Note kind="life" title="Joins around you">
+
+- A class list and a score sheet laid side by side, matched by seat number.
+- Matching the name tags with the guest list at a wedding.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does an inner join return?", o: ["All rows of both tables", "Only the pairs that match on the condition", "Only the left table", "Only unmatched rows"], a: 1, why: "Rows without a match disappear." },
+  { q: "Maya has two grades. How many rows does she give in an inner join?", o: ["One", "Two", "Zero", "Three"], a: 1, why: "One row per matching pair." },
+  { q: "What does a LEFT JOIN do when there is no match?", o: ["Drops the row", "Errors", "Keeps the left row, with NULL for the right columns", "Duplicates it"], a: 2, why: "That is how you find unmatched rows." },
+  { q: "What is a cross join?", o: ["A join on the primary key", "Every row of one table paired with every row of the other", "A join across two databases", "An error"], a: 1, why: "It multiplies the row counts." }]} />
+
+<Exercise title="who has no grades?">
+
+In the SQL box, write a query that lists the students without grades, using a LEFT JOIN and IS NULL. Then change it to list the grades whose student is missing, by swapping the tables.
+<Fragment slot="solution">
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}, {id: 4, name: "Adam"}]
+grades = [{student_id: 1, score: 90}, {student_id: 2, score: 60}, {student_id: 9, score: 50}]
+for g in grades:
+  found = false
+  for s in students:
+    if s["id"] == g["student_id"]:
+      found = true
+  if not found:
+    print("orphan grade for student", g["student_id"])
+```
+
+The SQL for the first is `SELECT name FROM students LEFT JOIN grades ON id = student_id WHERE score IS NULL`. For the orphans, put `grades` on the left and `students` on the right and test the student's column for NULL.
+
+</Fragment>
+</Exercise>

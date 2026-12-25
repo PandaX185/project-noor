@@ -1,0 +1,159 @@
+---
+summary: "الـ disk مبيعرفش غير blocks مرقّمة. والـ file system هو الهيكل المكتوب عليه اللي بيحوّل الـ blocks لملفات وفولدرات وأحجام وأسامي، ولازم ينجّي من قطع الكهربا. هتشوف blocks وinodes وخرايط المساحة الفاضية والـ journals، وتقارن ext4 وAPFS وNTFS."
+mission: "أوضة السجلات فيها مليون رف مرقّم ومفيش غير كده. عشان \"خطة الرحلة، يوم الثلاثاء\" تتلاقي، لازم أحتفظ بفهرس: أنهي رفوف بتشيل كل مستند، وأنهي رفوف فاضية، وأعمل إيه لو النور راح في نص الأرشفة. الفهرس ده هو الـ file system."
+minutes: 34
+needs: ["files", "address-spaces"]
+takeaways:
+  - "الـ disk مصفوفة مسطحة من blocks بحجم ثابت. والـ file system بينظمها لملفات وdirectories."
+  - "كل ملف عنده inode (metadata وليستة blocks بتاعته). والـ directories بتربط أسامي بـ inodes. وbitmap بتتتبع الـ blocks الفاضية."
+  - "الملفات بتستخدم blocks كاملة، فيه شوية ضياع (internal fragmentation). والملفات ممكن كمان تتبعتر (external fragmentation)."
+  - "الـ journal بيسجّل اللي على وشك يتغيّر، عشان بعد crash النظام يصلّح نفسه بدل ما يبوّظ البيانات."
+refs:
+  - { title: "OSTEP: File System Implementation", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/file-implementation.pdf", note: "الـ inodes وbitmaps وdirectories من الأساس." }
+  - { title: "Apple: APFS Guide", url: "https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf", note: "المرجع لنظام الملفات على كل Mac وiPhone." }
+---
+
+## من blocks لملفات
+
+الـ disk أو الـ SSD بيقدّم **blocks** (مثلًا 4 KB لكل واحد)، مرقّمة من 0. ومفيش أكتر. الـ file system بيكتب هيكل على الـ blocks دي. محتاج يجاوب:
+
+1. فين blocks الملف ده؟
+2. أنهي blocks فاضية؟
+3. أنهي اسم معناه أنهي ملف؟
+4. وإيه لو الكهربا قطعت في النص؟
+
+## خريطة المساحة الفاضية
+
+طريقة بسيطة لتتبع الـ blocks الفاضية هي **bitmap**: bit واحد (هنا `true` أو `false`) لكل block.
+
+```text
+bitmap = [true, true, false, false, true, false]
+function allocate_block():
+  for i in range(0, length(bitmap)):
+    if not bitmap[i]:
+      bitmap[i] = true
+      return i
+  return -1
+print(allocate_block())
+print(allocate_block())
+print(allocate_block())
+print(allocate_block())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "لقاء block فاضي", "src": "bitmap = [true, true, false, false, true, false]\nfunction allocate_block():\n  for i in range(0, length(bitmap)):\n    if not bitmap[i]:\n      bitmap[i] = true\n      return i\n  return -1\nprint(allocate_block())\nprint(allocate_block())\nprint(allocate_block())\nprint(allocate_block())"}]}} caption="الـ allocator بيفحص الـ bitmap لأول `false` وبيعلّمها مستخدمة. ولما مفيش block فاضي بيرجّع −1: الـ disk مليان." />
+
+## الـ inode
+
+الـ metadata بتاعة الملف (الحجم والمالك والأوقات والصلاحيات) وليستة الـ blocks اللي بتشيل بياناته بتتخزن في هيكل اسمه **inode** (index node). والـ **directory** بيربط اسم برقم inode بس. عشان كده تقدر **تعمل rename** لملف فورًا (الـ directory بس هو اللي بيتغيّر)، وعشان كده الملف ممكن يبقى له كذا اسم (**hard links**).
+
+الملف الكبير blocks كتير على إن الـ inode يعدّدها بنفسه، فالـ inodes بتشاور على **indirect blocks** (blocks مليانة أرقام blocks)، أو بتخزّن **extents** (block بداية وطول، وده أقصر بكتير). الأنظمة الحديثة بتفضّل extents.
+
+## حجم الـ block والضياع
+
+الـ block هو أصغر وحدة ممكن ملف ياخدها، فملف بايت واحد لسه بياخد block كامل.
+
+```text
+block_size = 4
+function blocks_needed(size):
+  return (size + block_size - 1) // block_size
+print(blocks_needed(1))
+print(blocks_needed(4))
+print(blocks_needed(10))
+print(blocks_needed(10) * block_size - 10)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تقريب لفوق", "src": "block_size = 4\nfunction blocks_needed(size):\n  return (size + block_size - 1) // block_size\nprint(blocks_needed(1))\nprint(blocks_needed(4))\nprint(blocks_needed(10))\nprint(blocks_needed(10) * block_size - 10)"}]}} caption="مع blocks بـ 4 بايت، الحجم 1 أو 4 بياخد block واحد، لكن 10 بياخد 3، وبيضيّع 2 بايت. الـ blocks الصغيرة بتضيّع قليل لكن بتعقّد الملفات الكبيرة. والكبيرة أسرع لكن بتضيّع أكتر في الملفات الصغيرة." />
+
+## ننجو من crash: الـ journal
+
+حتى تغيير بسيط، زي إضافة block لملف، بيلمس حاجات كتير: الـ bitmap والـ inode والـ directory. لو الكهربا قطعت في النص، هما مش هيتفقوا. الأنظمة القديمة كانت بتصلّح الفوضى بفحص الـ disk كله بعد إغلاق وحش (`fsck` أو **chkdsk**)، وده كان بياخد وقت كتير.
+
+الـ **journal** هو log صغير. قبل ما يغيّر أي حاجة، الـ file system بيكتب **اللي ناوي يعمله**، وبعدين علامة **commit**، وبعدها بس بيعمل الشغل الحقيقي. بعد crash بيبص في الـ journal:
+
+- Entry كاملة (فيها commit) بتتعاد (**replay**).
+- Entry ناقصة بتتتجاهل.
+
+```text
+disk = {a: 1, b: 1}
+journal = []
+function transfer(crash):
+  journal.add("a=0")
+  journal.add("b=2")
+  journal.add("commit")
+  if crash:
+    return
+  disk["a"] = 0
+  disk["b"] = 2
+function recover():
+  if journal[length(journal) - 1] == "commit":
+    disk["a"] = 0
+    disk["b"] = 2
+transfer(true)
+print(disk["a"], disk["b"])
+recover()
+print(disk["a"], disk["b"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "crash في النص", "src": "disk = {a: 1, b: 1}\njournal = []\nfunction transfer(crash):\n  journal.add(\"a=0\")\n  journal.add(\"b=2\")\n  journal.add(\"commit\")\n  if crash:\n    return\n  disk[\"a\"] = 0\n  disk[\"b\"] = 2\nfunction recover():\n  if journal[length(journal) - 1] == \"commit\":\n    disk[\"a\"] = 0\n    disk[\"b\"] = 2\ntransfer(true)\nprint(disk[\"a\"], disk[\"b\"])\nrecover()\nprint(disk[\"a\"], disk[\"b\"])"}]}} caption="الـ crash بيحصل قبل الكتابات الحقيقية، فالقيم القديمة 1 و1 فاضلة. الـ recovery بيشوف علامة commit في الـ journal، وبيكمّل التحويل. القيم بتبقى 0 و2. مفيش حاجة في النص بتبان أبدًا." />
+
+الـ journal غالبًا بيحمي **الهيكل** (metadata) مش كل بايت بيانات، لأن تسجيل كل حاجة معناه كتابة كل البيانات مرتين. أما الـ file systems الـ **copy-on-write** فبتتجنب المشكلة بطريقة تانية: مبتكتبش فوق، بتكتب النسخة الجديدة في مكان تاني وبعدين بتقلب pointer واحد.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| الـ file system الرئيسي | **ext4** (وكمان XFS وـ**btrfs** وZFS كاختيار) | **APFS** | **NTFS** (وـ**ReFS** للسيرفرات) |
+| أمان الـ crash | Journal (ext4 وXFS) أو copy-on-write (btrfs) | **Copy-on-write**، مش محتاج journal | Journal للـ metadata |
+| مميزات | **Extents** وvolumes ضخمة واختيارات كتير | **Snapshots** ونسخ فورية للملفات وتشفير مدمج ومشاركة مساحة | **MFT** (جدول فيه سجل لكل ملف) وقوايم صلاحيات وضغط وتشفير |
+| الحروف | حساسة | مش حساسة افتراضيًا | مش حساسة افتراضيًا |
+| مشترك بين الكل | **FAT32** وـ**exFAT** لفلاشات USB والكاميرات، لأن كل نظام بيقراهم | زي كده | زي كده |
+
+**ليه؟** Linux مشروع مشترك بحاجات كتيرة، فعندها file systems كتير بتتوصّل من طبقة واحدة (الـ VFS). وApple تحكمت في الهاردوير وبنت APFS حوالين الفلاش والـ snapshots، وعشان كده أداة backup تقدر تجمّد نسخة في لحظة. وNTFS أقدم ومبنية للصلاحيات وشبكات الشغل. وFAT باقية لسبب واحد: هي بسيطة لدرجة إن كل جهاز يقدر يقراها.
+
+## ندخل أعمق: fsync وSSDs وفحوصات
+
+- الـ `write` العادية بتهبط في **cache** في الذاكرة. والـ crash ممكن يضيّعها. و`fsync` بتجبرها على الـ disk. قواعد البيانات بتناديها عند كل commit، وعشان كده هي حريصة وبطيئة مقارنة بـ write بسيطة.
+- الـ **SSDs** مبتقدرش تكتب فوق مكانها. بتمسح blocks كبيرة، فالـ drive بتحتفظ بخريطتها (**FTL**). وأمر **TRIM** بيقولها أنهي blocks الـ file system مبقاش بيستخدمها.
+- الـ **Checksums** (btrfs وZFS) بتكتشف فساد البيانات الصامت. والـ journals العادية لأ.
+- الـ **RAID** والـ **backups** بيحموا من موت disk. الـ file system مش backup.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن الملف المحذوف راح.** غالبًا الاسم وbit المساحة الفاضية بس هما اللي بيتغيروا. والبيانات بتفضل لحد ما تتستخدم.
+- **تشيل فلاشة USB من غير eject.** الـ cache ممكن مايكونش وصلها.
+- **تفتكر إن الـ journal بيحفظ بياناتك.** بيحافظ على اتساق الهيكل. والبيانات اللي كنت بتكتبها ممكن تضيع من غير `fsync`.
+
+</Note>
+
+<Note kind="life" title="الـ file systems حواليك">
+
+- فهرس مكتبة: الكتب على رفوف، لكن كارت الفهرس بيقول فين.
+- دفتر حسابات البنك: المعاملة بتتكتب الأول، وبعدين الفلوس بتتحرك.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ directory entry بتشيل إيه؟", o: ["محتوى الملف", "ليستة الـ blocks الفاضية", "اسم ورقم inode", "موديل الـ disk"], a: 2, why: "الـ inode هو اللي بيشيل الـ metadata والـ blocks." },
+  { q: "ليه الـ rename لملف فوري؟", o: ["الملف صغير", "الـ disk سريع", "الـ directory بس هو اللي بيتغيّر، مش blocks الملف", "بيتنسخ"], a: 2, why: "الـ inode والبيانات بيفضلوا مكانهم." },
+  { q: "الـ journal بيعمل إيه بعد crash؟", o: ["بيمسح كل حاجة", "بيعيد الـ entries الكاملة وبيتجاهل الناقصة", "بيعمل format للـ disk", "ولا حاجة"], a: 1, why: "بيحافظ على اتساق الهيكل." },
+  { q: "ليه فلاشات USB بتستخدم FAT أو exFAT؟", o: ["هي الأسرع", "كل نظام تشغيل بيقراها", "هي الأأمن", "مش محتاجة blocks"], a: 1, why: "التوافق بيغلب المميزات في التخزين المحمول." }]} />
+
+<Exercise title="قد إيه الضياع؟">
+
+بحجم block يساوي 4، كام block وكام بايت ضايع بتستخدمهم ملفات 9 و12 و13 بايت؟
+<Fragment slot="solution">
+
+```text
+block_size = 4
+function blocks_needed(size):
+  return (size + block_size - 1) // block_size
+for size in [9, 12, 13]:
+  blocks = blocks_needed(size)
+  print(size, blocks, blocks * block_size - size)
+```
+
+9 محتاجة 3 blocks وبتضيّع 3. و12 بتتّسع بالظبط في 3 blocks (مفيش ضياع). و13 محتاجة 4 blocks وبتضيّع 3. الضياع دايمًا أقل من block واحد.
+
+</Fragment>
+</Exercise>

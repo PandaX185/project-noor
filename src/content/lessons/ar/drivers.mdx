@@ -1,0 +1,126 @@
+---
+summary: "فيه آلاف الكيبوردات والـ disks والشاشات وكروت الشبكة، كل واحد بيتكلم لغته. الـ driver هو المترجم بين جهاز واحد وواجهة الـ kernel الواحدة المرتبة. هتتعلم إزاي الـ drivers بتخبّي الهاردوير، وإزاي الأجهزة بتنادي على الانتباه بالـ interrupts، وليه الـ drivers مصدر أكتر الـ crashes."
+mission: "كل طيارة في مجالي ليها لاسلكي مختلف. والبرج مش هيتعلم كل لاسلكي. بدل كده كل طيارة شايلة adapter صغير بيتكلم لغة البرج القياسية. الـ adapter ده هو الـ driver. وعشان adapter معيوب ممكن يشوّش على البرج نفسه، لازم أعرف أثق فيه قد إيه."
+minutes: 30
+needs: ["kernel", "system-calls"]
+takeaways:
+  - "الـ device driver كود عارف نوع هاردوير واحد وبيقدّمه للـ kernel عن طريق واجهة قياسية (read وwrite وهكذا)."
+  - "الـ drivers بتكلّم الأجهزة عن طريق registers وذاكرة، والأجهزة بترد بـ interrupts. والـ polling هو البديل."
+  - "الـ drivers بتشتغل بصلاحية عالية، فـ driver وحش ممكن يوقّع النظام كله."
+  - "الأنظمة بتختلف في إزاي الـ drivers بتتكتب وتتحمّل وتتفحص: modules في Linux، وdrivers موقّعة في Windows، وmacOS بتطلّعها بره الـ kernel."
+refs:
+  - { title: "Linux Device Drivers (LDD3)", url: "https://lwn.net/Kernel/LDD3/", note: "الكتاب المجاني الكلاسيكي عن كتابة driver لـ Linux." }
+  - { title: "Apple: DriverKit", url: "https://developer.apple.com/documentation/driverkit", note: "إزاي الـ drivers طلعت من kernel بتاعة macOS." }
+---
+
+## واجهة واحدة، آلاف الأجهزة
+
+الـ kernel عايزة تقول "اقرا block 5" ومتشغلش نفسها إذا كان الـ disk هارد قديم ولا SSD ولا فلاشة USB. الـ **driver** هو السوفتوير اللي عارف جهاز معين. والـ kernel بتعرّف **واجهة قياسية** (مجموعة دوال: open وread وwrite وcontrol)، وكل driver بيملاها.
+
+```text
+function disk_read(n):
+  return "disk block " + text(n)
+function usb_read(n):
+  return "usb block " + text(n)
+drivers = {disk: disk_read, usb: usb_read}
+function read_block(dev, n):
+  return drivers[dev](n)
+print(read_block("disk", 5))
+print(read_block("usb", 9))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "نفس النداء، أجهزة مختلفة", "src": "function disk_read(n):\n  return \"disk block \" + text(n)\nfunction usb_read(n):\n  return \"usb block \" + text(n)\ndrivers = {disk: disk_read, usb: usb_read}\nfunction read_block(dev, n):\n  return drivers[dev](n)\nprint(read_block(\"disk\", 5))\nprint(read_block(\"usb\", 9))"}]}} caption="`read_block` بتدوّر على الـ driver الصح للجهاز وبتناديه. نوع جهاز جديد محتاج driver جديد بس. والـ kernel نفسها مبتتغيّرش." />
+
+ده **abstraction** شغّال، زي أول درس. نفس الفكرة بتخلّي برنامج يطبع على أي طابعة.
+
+## الـ driver بيكلّم الهاردوير إزاي
+
+- **Registers:** الجهاز عنده كام عنوان ذاكرة خاص (**memory-mapped I/O**) أو ports. كتابة قيمة هناك أمر، والقراية حالة. الـ driver بيعملها بـ loads وstores عادية على العناوين دي.
+- **DMA** (direct memory access): للبيانات الكبيرة، الجهاز بيقرا ويكتب في الـ RAM بنفسه، من غير ما المعالج ينسخ كل بايت.
+
+## الانتظار على الجهاز: polling ولا interrupts
+
+الجهاز بطيء مقارنة بالمعالج. الـ driver يعرف إزاي إنه خلّص؟
+
+- **Polling:** فضل اسأل "جاهز ولا لسه؟". بسيط، لكن بيحرق المعالج.
+- **Interrupts:** الجهاز بيبعت إشارة كهربائية لما يحتاج انتباه. المعالج بيوقف اللي بيعمله، وبيحفظ مكانه، وبيشغّل الـ **interrupt handler**. ولما يخلّص بيرجع.
+
+```text
+events = []
+handlers = {key: "read the key", timer: "tick the clock"}
+function interrupt(source):
+  events.add(handlers[source])
+interrupt("key")
+interrupt("timer")
+interrupt("key")
+print(events)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الـ interrupts بتوصل", "src": "events = []\nhandlers = {key: \"read the key\", timer: \"tick the clock\"}\nfunction interrupt(source):\n  events.add(handlers[source])\ninterrupt(\"key\")\ninterrupt(\"timer\")\ninterrupt(\"key\")\nprint(events)"}]}} caption="كل حدث بينادي handler متسجل للمصدر ده. الـ handlers لازم تبقى **قصيرة**: بتشتغل والشغل التاني موقوف. الجزء الطويل بيتأجل لبعدين (الـ “bottom half”)." />
+
+الجهاز السريع (كارت شبكة فيه آلاف packets في الثانية) ممكن يغرق المعالج بـ interrupts. عشان كده الـ drivers أحيانًا بتتحوّل لـ polling تحت الحمل العالي، أو بتستخدم **batching**.
+
+## ليه الـ drivers بتوقّع الأنظمة
+
+الـ driver جزء من الـ kernel وبيشتغل في kernel mode، زي ما عرفت في أول درس. والـ bug فيه ممكن يلمس أي ذاكرة ويوقّع كل حاجة. الـ drivers بيكتبها صانعو الهاردوير، اللي مش دايمًا هما مؤلفو الـ kernel، والـ drivers هي **أكبر جزء** من كود معظم الـ kernels. والدراسات بتورّيها مرة بعد مرة كأكبر سبب للـ crashes.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| الكود فين | غالبًا **في شجرة الـ kernel**، كود مدمج أو **loadable modules** (`.ko`) | **Kexts** (قديم)، دلوقتي drivers بتاعة **DriverKit** بتشتغل بره الـ kernel | **Kernel-mode drivers** (WDM/WDF)، وdrivers **user-mode** (UMDF) |
+| الثقة | أي حد يكتب واحد. المصدر المفتوح معناه ناس بتقراه. التوقيع اختياري | **Notarised** وبموافقة المستخدم | الـ drivers لازم تكون **موقّعة رقميًا** بعملية Microsoft |
+| لقاء جهاز | أسامي الهاردوير بتتطابق مع جداول drivers، وـ`udev` بيعمل مداخل `/dev` | **IOKit** بتطابق drivers بالأجهزة | **Plug and Play manager** بحزم drivers (`.inf`) |
+| لما driver ناقص | الجهاز ممكن مايشتغلش لحد ما module تتعمل | Apple بتدعم مجموعة هاردوير بتاعتها | Windows Update ممكن تنزّل واحد |
+
+**ليه؟** طريقة Linux إنها تجيب الـ drivers **جوّه المشروع**، فمؤلفو الـ kernel يقدروا يحدّثوها لما الواجهة تتغيّر. عشان كده الهاردوير غالبًا بيشتغل على طول، وعشان كده Linux ملهاش واجهة drivers ثابتة. وWindows عندها واجهة ثابتة، فالصانعين بيشحنوا drivers منفصلة، بتمن جودة بتتفاوت، ولهذا أضافت توقيع وverifier. وApple بتتحكم في الهاردوير والسوفتوير وبتزق الـ drivers **بره** الـ kernel، لأن crash في user space بينهي الـ driver ده بس.
+
+## ندخل أعمق: drivers في user-space وUSB
+
+- **Drivers في user-space** (FUSE لـ file systems وlibusb) بتشتغل كبرامج عادية. الـ bug مش هيوقّع الـ kernel. التمن شوية سرعة.
+- **Plug and play** معناها إن الـ bus (USB أو PCI) بيقول للنظام إيه اللي اتوصّل، برقم id، والـ driver الصح بيتختار تلقائي.
+- **طبقات:** كيبورد USB فيه driver كيبورد فوق HID driver فوق USB driver فوق host controller driver.
+- **Firmware** هو كود جوّه الجهاز. والـ driver غالبًا لازم يحمّله وقت البدء.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر كل بطء من الـ CPU.** driver بيتصرف غلط ممكن يقضي وقت طويل في interrupt handler.
+- **interrupt handlers طويلة.** بتجمّد الشغل التاني. اعمل الحد الأدنى وأجّل الباقي.
+- **تنزّل drivers من مصادر مجهولة.** ده زي إنك بتدّي مفاتيح البرج لواحد غريب.
+
+</Note>
+
+<Note kind="life" title="الـ drivers حواليك">
+
+- adapter للسفر: الجهاز بيحتفظ بشكله، والـ adapter بيوفّقه مع الفيشة المحلية.
+- مترجم في اجتماع، بيتكلم لغة أجنبية واحدة واللغة المشتركة.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه شغلانة الـ device driver؟", o: ["يخلّي الهاردوير أسرع", "يترجم بين جهاز واحد وواجهة الـ kernel القياسية", "يخزّن ملفات", "يجدول برامج"], a: 1, why: "بيخبّي تفاصيل الجهاز." },
+  { q: "ليه الـ drivers بتسبب crashes كتير؟", o: ["بطيئة", "بتشتغل في kernel mode وتقدر تلمس أي ذاكرة", "بتستخدم الشبكة", "صغيرة أوي"], a: 1, why: "الـ bug هناك مفيش فوقه حد يمسكه." },
+  { q: "إيه الفرق بين polling وinterrupts؟", o: ["مفيش", "الـ polling بيسأل مرة بعد مرة، والـ interrupt إشارة الجهاز بيبعتها لما يجهز", "الـ interrupts أبطأ", "الـ polling للطابعات بس"], a: 1, why: "الـ polling بيحرق المعالج، والـ interrupts بتسيبه يعمل شغل تاني." },
+  { q: "Apple بتغيّر الـ drivers في macOS إزاي؟", o: ["بتخليها أسرع", "بتشيلها", "بتطلّعها بره الـ kernel لـ DriverKit", "بتخليها مفتوحة المصدر"], a: 2, why: "crash في user space بينهي الـ driver ده بس." }]} />
+
+<Exercise title="مصدر تاني">
+
+زوّد interrupt اسمه `"disk"` بـ handler نصه "finish the read"، وطلّع interrupts "disk" و"key" و"disk". اطبع الأحداث.
+<Fragment slot="solution">
+
+```text
+events = []
+handlers = {key: "read the key", timer: "tick the clock", disk: "finish the read"}
+function interrupt(source):
+  events.add(handlers[source])
+interrupt("disk")
+interrupt("key")
+interrupt("disk")
+print(events)
+```
+
+كل interrupt بيدوّر على الـ handler بتاعه وبيشغّله. جدول الـ handlers هو بالظبط اللي الـ kernel الحقيقية بتحتفظ بيه (**interrupt vector table**): خانة لكل مصدر.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,167 @@
+---
+summary: "Dynamic programming is how you solve a big problem by solving small pieces of it and keeping the answers. Instead of working out the same small problem again and again, you write the answer down the first time and read it back whenever it shows up. This lesson starts at the staircase: fib(40) by plain recursion makes more than 300 million calls, while memoisation or a table filled from the bottom up needs 41 additions. Then the same trick fixes the coin problem that broke greedy in the previous lesson."
+mission: "The warehouse tower has a staircase, and the sign at the bottom says each move climbs one step or two steps. I want to count every possible way up to the top landing. For 8 steps I filled a whole page with the same sums over and over, and for 30 steps I gave up. I want a notebook method: work out each small answer once, write it in a grid, and read it back whenever it comes up again. Is that really allowed?"
+minutes: 35
+needs: ["recursion", "big-o"]
+takeaways:
+  - "Dynamic programming helps when the answer for n is built from answers for smaller inputs and the same small inputs keep coming back. Then computing each small answer once and storing it turns an exponential search into a table of n cells."
+  - "Memoisation keeps the recursion and adds a record: check `n in memo` first, compute only on a miss, and write the result into the memo before returning it."
+  - "The bottom-up form drops the recursion: fill `dp[0]`, `dp[1]`, `dp[2]` ... in order, and let each cell read only cells that are already filled. The last cell is the answer."
+  - "In coins, `dp[a]` is the fewest coins that make the amount a: `dp[a] = 1 + smallest dp[a - c]` over the coins c that fit. One number per amount replaces the whole tree of `best`."
+refs:
+  - { title: "Dynamic programming (Wikipedia)", url: "https://en.wikipedia.org/wiki/Dynamic_programming", note: "The idea, the name's odd history, and the table and memo forms." }
+  - { title: "Memoization (Wikipedia)", url: "https://en.wikipedia.org/wiki/Memoization", note: "Keeping answers a recursive function has already computed." }
+  - { title: "Fibonacci sequence (Wikipedia)", url: "https://en.wikipedia.org/wiki/Fibonacci_sequence", note: "The staircase numbers and how fast the naive call tree grows." }
+---
+
+## The staircase and the repeated work
+
+The warehouse tower has a staircase, and the sign at the bottom says: each move climbs **one step or two steps**. How many different ways are there to reach step n? Look at the last move of any path. It came either from step n - 1 with a one-step move, or from step n - 2 with a two-step move. So **ways(n) = ways(n - 1) + ways(n - 2)**, with one way for 0 steps (stand still) and one way for 1 step. The numbers come out 1, 1, 2, 3, 5, 8, 13, 21, ...: the Fibonacci sequence shifted by one. In the code we use `fib(n)`: fib(0) = 0, fib(1) = 1, and fib(n) = fib(n - 1) + fib(n - 2). fib(8) = 21 is the number of ways up 9 steps, and every fib value is a staircase answer with a hat on.
+
+Written as a direct recursive function, `fib` calls itself twice for every value. To count the calls, the program passes a one-element list `c` as a counter: every call shares the same list and does `c[0] = c[0] + 1`.
+
+```text
+function fib(n, c):
+  c[0] = c[0] + 1
+  if n < 2:
+    return n
+  return fib(n - 1, c) + fib(n - 2, c)
+c = [0]
+print(fib(8, c), c[0])
+c = [0]
+print(fib(10, c), c[0])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "fib with a call counter", "src": "function fib(n, c):\n  c[0] = c[0] + 1\n  if n < 2:\n    return n\n  return fib(n - 1, c) + fib(n - 2, c)\nc = [0]\nprint(fib(8, c), c[0])\nc = [0]\nprint(fib(10, c), c[0])"}]}} caption="`fib(8, c)` returns 21 after 67 calls. A fresh counter `c = [0]` before `fib(10, c)` gives 55 after 177 calls (the counter is shared by every call, so it has to be reset to count a new run). Two calls for every step adds up to about 2^n calls even though there are only n + 1 different answers (fib(0) to fib(n)). The tree of calls for fib(5) has 15 nodes; in it fib(3) is solved twice and fib(2) three times. For fib(10) the same small values are recomputed over and over, with nothing new added. For fib(30) the counter would pass 2.6 million, and Sahl stops the run at 1,500 steps long before that." />
+
+## Write the answer down: memoisation
+
+The fix is a notebook. `memo` is a record that maps n to fib(n). At the top of the function, check `n in memo`: if the answer is there, return it at once. Only when it is missing does the function do the work, and before returning it writes the answer into `memo[n]`.
+
+```text
+memo = {}
+function fib(n):
+  if n in memo:
+    return memo[n]
+  if n < 2:
+    result = n
+  else:
+    result = fib(n - 1) + fib(n - 2)
+  memo[n] = result
+  return result
+print(fib(8))
+print(fib(40))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The same fib, forty steps up", "src": "memo = {}\nfunction fib(n):\n  if n in memo:\n    return memo[n]\n  if n < 2:\n    result = n\n  else:\n    result = fib(n - 1) + fib(n - 2)\n  memo[n] = result\n  return result\nprint(fib(8))\nprint(fib(40))"}]}} caption="fib(8) prints 21 and fib(40) prints 102334155. The numbers are the same as before; the work is not. Only 9 values are computed for fib(8) and 41 for fib(40) (fib(0) to fib(40)), and every other call returns a saved answer. Plain recursion would need about 331 million calls for fib(40): 2 × fib(41) - 1. This is **memoisation**: the recursion is unchanged, with a record on the side. `memo` is created once, outside the function, and every call shares it." />
+
+## Fill a table from the bottom up
+
+If we only ever need fib(n), recursion can go completely. Compute fib(0), fib(1), fib(2), ... in increasing order and keep the answers in a list `dp`: `dp[0] = 0`, `dp[1] = 1`, and each next entry is the sum of the two before it.
+
+```text
+function fib(n):
+  dp = [0, 1]
+  for i in range(2, n + 1):
+    dp.add(dp[i - 1] + dp[i - 2])
+  return dp[n]
+print(fib(10))
+print(fib(40))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "fib(10) and fib(40) by table", "src": "function fib(n):\n  dp = [0, 1]\n  for i in range(2, n + 1):\n    dp.add(dp[i - 1] + dp[i - 2])\n  return dp[n]\nprint(fib(10))\nprint(fib(40))"}]}} caption="fib(10) prints 55 and fib(40) prints 102334155. Inside the function `dp` grows to `[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]` for n = 10, and for n = 40 the loop runs 39 times. There is no call tree and no repeated work: one addition per entry. This bottom-up style is called **tabulation**, and `dp` is the table. The loop order is what makes it work: when `dp[i]` is filled, `dp[i - 1]` and `dp[i - 2]` are already there." />
+
+<Sim name="dpviz" opts={{"line": true, "cols": ["0", "1", "2", "3", "4", "5", "6", "7", "8"], "values": [[0, 1, 1, 2, 3, 5, 8, 13, 21]]}} caption="Press “Next cell” to fill the table for fib(8) one cell at a time. Every value except the two base cases is built only from the two cells to its left. When the table is done, the last cell holds fib(8) = 21." />
+
+## The same trick fixes greedy
+
+The greedy lesson left one broken case: coins 1, 3 and 4, and an amount of 6. Greedy pays 4 + 1 + 1, three coins, while 3 + 3 uses two. The honest `best` found that by trying every coin as the first coin and recursing on the rest, but it solved the same small amounts again and again: it could not even finish `best(11, [1, 3, 4])` inside Sahl's step limit. With a table there is exactly one number per amount: `dp[a]` = the fewest coins that make a.
+
+```text
+function min_coins(amount, coins):
+  dp = [0]
+  for a in range(1, amount + 1):
+    small = 999
+    for c in coins:
+      if c <= a and dp[a - c] + 1 < small:
+        small = dp[a - c] + 1
+    dp.add(small)
+  return dp[amount]
+print(min_coins(6, [1, 3, 4]))
+print(min_coins(10, [1, 3, 4]))
+print(min_coins(63, [25, 10, 5, 1]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The table greedy could not fill", "src": "function min_coins(amount, coins):\n  dp = [0]\n  for a in range(1, amount + 1):\n    small = 999\n    for c in coins:\n      if c <= a and dp[a - c] + 1 < small:\n        small = dp[a - c] + 1\n    dp.add(small)\n  return dp[amount]\nprint(min_coins(6, [1, 3, 4]))\nprint(min_coins(10, [1, 3, 4]))\nprint(min_coins(63, [25, 10, 5, 1]))"}]}} caption="`min_coins(6, [1, 3, 4])` prints 2, `min_coins(10, [1, 3, 4])` prints 3, and `min_coins(63, [25, 10, 5, 1])` prints 6. Look at the last coin of a best way to make a: it is either a 1, a 3 or a 4. If it is the 4, what is left is the amount a - 4, and the fewest coins for that is `dp[a - 4]`. So a best way that ends with a 4 uses `dp[a - 4] + 1` coins. Try every coin c that fits (`c <= a`), and keep the smallest `dp[a - c] + 1`. For amount 10 the table comes out `[0, 1, 2, 1, 1, 2, 2, 2, 2, 3, 3]`: dp[6] = 2, so 6 = 3 + 3, and dp[10] = 3, so 10 = 4 + 3 + 3. The table never asks how the rest was paid; it trusts `dp`, because `dp` already holds the best answer for the smaller amount." />
+
+What stayed from greedy is the structure: for each amount, try each coin as the last one and take the best. What changed is that the best answer for every smaller amount is stored, so no small amount is ever solved twice. For 63 the table does about 63 × 4 = 252 checks; the exhaustive `best` would need more calls than there are atoms in a small room.
+
+## When does a problem fit this method?
+
+Two things have to be true.
+
+- **The answer is built from smaller answers.** The best way to make 10 ends with some coin c, and the rest is a best way to make 10 - c; the fewest coins for n is the sum of the fewest coins for n - 1 and n - 2. If a problem had nothing smaller inside it, there would be nothing to write down.
+- **The same small problems keep coming back.** fib(3) is needed by fib(4) and by fib(5); the amount 6 appears under 10, under 9, under 7. Without overlap there is nothing to save: merge sort splits the list into pieces that never appear twice, and memoising it would change nothing.
+
+When both hold, the three versions line up like this:
+
+| Version | Idea | Time for fib(n) | Space |
+| --- | --- | --- | --- |
+| plain recursion | recompute everything | about 2^n calls | O(n) call stack |
+| memoisation | recursion plus a record | O(n) computations | O(n) record |
+| table from the bottom | fill dp[0] to dp[n] in order | O(n) additions | O(n) list |
+
+## Going deeper
+
+- **Top-down or bottom-up, same numbers.** Memoisation keeps the recursion and adds a record; tabulation drops the recursion and fills a list. Memoisation only computes the states that are actually needed; a table computes all of them, but often with simpler code and no call stack.
+- **You can often throw the table away.** fib(i) only needs the two entries before it, so two variables are enough: `a = 0`, `b = 1`, and each step `a, b = b, a + b`. The table was a teaching tool; the engine is the order of filling.
+- **The table also remembers choices.** In `min_coins`, the last coin used for amount a can be stored next to `dp[a]` (say in a second list `last`). Read the last coin for the amount, subtract it, read the last coin for the new amount, and so on: that walks back from 10 to the coins 3, 3, 4. This is how a table gives back the actual answer, not just its size.
+- **Why "programming"?** Richard Bellman named it in the 1950s. He meant planning, as in a programming of events, not writing code; he chose the word partly because it sounded impressive. The name has confused students ever since.
+- **Admitting when the table is too big.** For the coin problem the table has `amount + 1` cells, which is fine for 63 or even 100000. Some problems have tables with 2^n cells, and then dynamic programming does not help; the last lesson of the warehouse is about those.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting to save the answer.** A memo function that checks `memo` but never writes `memo[n] = result` works for small inputs and then runs into the same old explosion; Sahl will stop `fib(25)` at the step limit.
+- **Saving the wrong thing.** `memo[n] = n` instead of `memo[n] = result` returns almost the right numbers (it prints 22 for fib(8)), which is worse than crashing: nothing looks broken.
+- **Checking `not (n in memo)` and returning `memo[n]`.** On the first call n is not in the record yet, so the function asks for a key that does not exist: "There is no key 8".
+- **Filling the table in the wrong order.** `dp[i]` must be filled after `dp[i - 1]` and `dp[i - 2]`. In the list version the loop does that for you; in a table with rows and columns you have to work out which cells a cell depends on and fill row by row.
+- **Using the table on a problem without overlap.** If the pieces never repeat (merge sort's halves, for example), a memo only takes memory and gives nothing back.
+
+<Note kind="life" title="Dynamic programming around you">
+
+- Planning a route home by different ways: once you know the fastest time from the bridge to your door, you do not work it out again every time you reach the bridge; you remember it and add the time to get there.
+- A cook who keeps a list of scaled-up recipe amounts: each amount is built from the amount before it, never from scratch.
+- Saving 10 for later instead of working it out three times the same morning: that is the memo in your head.
+- Sudoku solvers that record which positions are impossible from a branch, so the same dead end is not explored twice (the overlap between backtracking and DP).
+- A shop that keeps a price list: instead of re-checking the price of every part of an order, it reads the price already written down.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which two things must a problem have for dynamic programming to help?", o: ["A sorted input and small numbers", "Smaller problems whose answers repeat, and a big answer built from them", "Recursion and a loop", "A graph and a table"], a: 1, why: "Dynamic programming is useful when the same small problems come up again and again and the answer for n is built from the answers for smaller inputs. Without overlap there is nothing to save." },
+  { q: "What does memoisation add to a plain recursive function?", o: ["A record of answers already computed, checked before doing the work again", "A faster processor", "A loop that replaces the recursion", "A sort at the beginning"], a: 0, why: "The recursion stays as it is. Before computing, the function checks the record; if the answer is there it returns it straight away." },
+  { q: "In the bottom-up version `dp[i]` stands for fib(i). What is `dp[i]` equal to?", o: ["dp[i - 1] + 1", "i times the answer before", "dp[i - 1] + dp[i - 2]", "dp[i - 3] + dp[i - 2]"], a: 2, why: "Each Fibonacci number is the sum of the two before it: fib(i) = fib(i - 1) + fib(i - 2). The loop fills the cells in order so both are already there." },
+  { q: "Why is the table version quick for fib(40) while plain recursive `fib(40)` is not?", o: ["Because 40 is a small number", "Because each of the 41 values is computed once, instead of the same subtrees being solved again and again", "Because the list is sorted", "Because recursion is always slow"], a: 1, why: "The table has one cell per value, so it does 41 additions. Plain recursion solves fib(38) over and over inside different branches: about 331 million calls." },
+  { q: "In `min_coins`, what does `dp[a]` mean?", o: ["The biggest coin that fits in a", "The number of coins of value a that exist", "The fewest coins needed to make the amount a", "The number of ways to make the amount a"], a: 2, why: "dp[a] is the best answer for the amount a. For each a the code tries every coin c as the last coin and keeps the smallest `dp[a - c] + 1`." }]} />
+
+<Exercise title="Stairs in steps of one, two or three">
+
+The tower has a second staircase where each move may climb 1, 2 or 3 steps. Write `ways(n)` bottom-up: start with `dp = [1, 1, 2]` (the answers for 0, 1 and 2 steps), then for every n from 3 upward add the sum of the three entries before it. Print `ways(6)` and `ways(10)`. Expected output: `24` and then `274`.
+<Fragment slot="solution">
+
+```text
+function ways(n):
+  dp = [1, 1, 2]
+  for i in range(3, n + 1):
+    last = dp[i - 1] + dp[i - 2]
+    dp.add(last + dp[i - 3])
+  return dp[n]
+print(ways(6))
+print(ways(10))
+```
+With steps of 1, 2 and 3, the last move comes from i - 1, i - 2 or i - 3, so `dp[i] = dp[i - 1] + dp[i - 2] + dp[i - 3]`. The three base cases are 1 way for 0 steps, 1 way for 1 step and 2 ways for 2 steps (2, or 1 + 1). The table then goes 1, 1, 2, 4, 7, 13, 24, 44, 81, 149, 274: `ways(6)` is 24 and `ways(10)` is 274. A plain recursive `ways` would take 289 calls for 10 steps and about 86 million for 30; the table does 8 additions for 10.
+
+</Fragment>
+</Exercise>

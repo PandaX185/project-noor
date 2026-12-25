@@ -1,0 +1,230 @@
+---
+summary: "Divide and conquer breaks a problem into smaller copies of itself, solves each copy the same way until the copies are too small to split, then combines the answers. This lesson shows the three beats (divide, conquer, combine) on adding a list, computes powers by halving the exponent, looks at merge as the combine step, and counts out-of-order pairs in O(n log n) instead of O(n²). It also explains why halving gives log n levels of work."
+mission: "A truck just dropped 1,024 crates at the warehouse's splitting dock, and the shift needs an exact count before the doors close. Counting one by one will take forever, and the crates are already stacked in piles. Is there a way to hand each half of a pile to someone else, keep cutting piles in half until they are small enough to count at a glance, and add the numbers on the way back? Teach me to split the job before I split my head?"
+minutes: 35
+needs: ["recursion", "big-o"]
+takeaways:
+  - "Divide and conquer has three steps: divide the problem into smaller pieces of the same kind, conquer each piece by calling the same function until a base case is obvious, then combine the pieces' answers."
+  - "`sum_all` splits the list at `mid = n // 2` and adds the two recursive answers. Without a base case (`n <= 1`) the calls never end: Sahl stops with a stack overflow."
+  - "Fast power uses the fact that base to the power 2k is the square of base to the power k. Saving the half result in a variable gives O(log n) multiplications; calling the half twice gives O(n), as slow as the simple loop."
+  - "Halving n gives log₂ n levels. If every level of the recursion tree does O(n) work in total (merge sort, counting inversions), the time is O(n log n). If only one subproblem survives (binary search, fast power), it is O(log n)."
+refs:
+  - { title: "Divide-and-conquer algorithm (Wikipedia)", url: "https://en.wikipedia.org/wiki/Divide-and-conquer_algorithm", note: "The pattern, its history, and how the work is counted level by level." }
+  - { title: "Exponentiation by squaring (Wikipedia)", url: "https://en.wikipedia.org/wiki/Exponentiation_by_squaring", note: "The halve-the-exponent trick from this lesson, with its variants." }
+  - { title: "LeetCode 50: Pow(x, n)", url: "https://leetcode.com/problems/powx-n/", note: "Write fast power yourself and watch the big exponents pass." }
+---
+
+## The splitting dock
+
+A truck drops 1,024 crates at the warehouse's splitting dock. Counting them one by one takes 1,024 steps. Splitting the load in half takes one step, and then you have two piles of 512: two smaller copies of the same job. If a pile is small enough (one crate), you count it and you are done. When both halves report back, add the two numbers.
+
+That is **divide and conquer**, and it always has the same three beats:
+
+1. **Divide** the problem into smaller pieces of the same kind.
+2. **Conquer** each piece the same way, until the pieces are so small that the answer is obvious (the **base case**).
+3. **Combine** the pieces' answers into the answer of the whole thing.
+
+The trick is that the pieces are copies of the original problem, so one function can solve all of them by calling itself.
+
+## Adding up a list by splitting it
+
+`sum_all` adds up a list of numbers. If the list is empty the sum is 0, and if it has one value the sum is that value: those are the base cases. A bigger list is cut at the middle into two halves, and the function calls itself on each half.
+
+```text
+function part(a, lo, hi):
+  out = []
+  for i in range(lo, hi):
+    out.add(a[i])
+  return out
+function sum_all(a):
+  n = length(a)
+  if n == 0:
+    return 0
+  if n == 1:
+    return a[0]
+  mid = n // 2
+  left = part(a, 0, mid)
+  right = part(a, mid, n)
+  return sum_all(left) + sum_all(right)
+print(sum_all([3, 1, 4, 1, 5, 9, 2, 6]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Splitting until the list is tiny", "src": "function part(a, lo, hi):\n  out = []\n  for i in range(lo, hi):\n    out.add(a[i])\n  return out\nfunction sum_all(a):\n  n = length(a)\n  if n == 0:\n    return 0\n  if n == 1:\n    return a[0]\n  mid = n // 2\n  left = part(a, 0, mid)\n  right = part(a, mid, n)\n  return sum_all(left) + sum_all(right)\nprint(sum_all([3, 1, 4, 1, 5, 9, 2, 6]))"}]}} caption="`print(sum_all([3, 1, 4, 1, 5, 9, 2, 6]))` prints 31. The first call splits the 8 numbers into `[3, 1, 4, 1]` and `[5, 9, 2, 6]`; each of those splits again, until every call is looking at a single number (or nothing). At that point the answers are the numbers themselves, and the `+` in the last line combines them on the way back up: 9 + 22 = 31." />
+
+Look at the body of `sum_all`: no loop, no counter, just one split, two calls and one `+`. The copying is done by `part(a, lo, hi)`, which takes a fresh list of the values from position lo to hi - 1: `mid = 8 // 2 = 4` gives `[3, 1, 4, 1]` for the left half and `[5, 9, 2, 6]` for the right one. A list with one value returns immediately (`return a[0]`), which is what stops the calls from going on forever.
+
+## One recursive call instead of two: fast power
+
+The second example computes `base` to the power `exp`: base multiplied by itself exp times. The simple loop takes exp multiplications, and that is fine for exp = 10. The observation that makes it fast is the rule from school algebra:
+
+base to the power 2k = (base to the power k) squared.
+
+So instead of multiplying exp times, compute the power for half the exponent, then square it. If exp is odd, one extra multiplication by base fixes it.
+
+```text
+function power(base, exp):
+  if exp == 0:
+    return 1
+  half = power(base, exp // 2)
+  if exp % 2 == 0:
+    return half * half
+  return half * half * base
+print(power(2, 10))
+print(power(3, 5))
+print(power(5, 0))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Ten multiplications become five", "src": "function power(base, exp):\n  if exp == 0:\n    return 1\n  half = power(base, exp // 2)\n  if exp % 2 == 0:\n    return half * half\n  return half * half * base\nprint(power(2, 10))\nprint(power(3, 5))\nprint(power(5, 0))"}]}} caption="`power(2, 10)` prints 1024, `power(3, 5)` prints 243, and `power(5, 0)` prints 1 (anything to the power 0 is 1: the base case). For exp = 10 the function computes `power(2, 5)` once, squares the answer, and it is done: 10 → 5 → 2 → 1 → 0 is four calls and five multiplications in total, not ten. Each call cuts the exponent in half, so `power(2, 1000)` takes about ten calls, not a thousand. The test `exp % 2 == 0` simply asks “is exp even?”." />
+
+Notice the line `half = power(base, exp // 2)`: the recursive call happens once and its answer is saved. Using `half` twice in the next line costs nothing extra, because it is just a number sitting in a variable.
+
+## The combine step: joining two sorted halves
+
+So far the combine step added two numbers. In merge sort it does real work: two sorted halves go in, one sorted list comes out. That job is called **merge**, and it deserves its own name.
+
+```text
+function merge(left, right):
+  out = []
+  i = 0
+  j = 0
+  while i < length(left) and j < length(right):
+    if left[i] <= right[j]:
+      out.add(left[i])
+      i = i + 1
+    else:
+      out.add(right[j])
+      j = j + 1
+  while i < length(left):
+    out.add(left[i])
+    i = i + 1
+  while j < length(right):
+    out.add(right[j])
+    j = j + 1
+  return out
+print(merge([1, 4, 7], [2, 3, 9]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Pasting two sorted halves together", "src": "function merge(left, right):\n  out = []\n  i = 0\n  j = 0\n  while i < length(left) and j < length(right):\n    if left[i] <= right[j]:\n      out.add(left[i])\n      i = i + 1\n    else:\n      out.add(right[j])\n      j = j + 1\n  while i < length(left):\n    out.add(left[i])\n    i = i + 1\n  while j < length(right):\n    out.add(right[j])\n    j = j + 1\n  return out\nprint(merge([1, 4, 7], [2, 3, 9]))"}]}} caption="`merge([1, 4, 7], [2, 3, 9])` prints `[1, 2, 3, 4, 7, 9]`. Each turn compares only the two front values that are still waiting, takes the smaller one into the output, and moves that side forward. Every number is copied into the output exactly once, so combining costs O(n) for n numbers. Merge sort is divide and conquer with nothing left to do in the middle: keep splitting the list until every piece has one value (already sorted), and merge the pieces on the way back up. You met it in fast-sorts; now it has a name for its shape." />
+
+Here is the pattern side by side:
+
+| | `sum_all` | Fast power | Merge sort | Binary search |
+| --- | --- | --- | --- | --- |
+| Divide | into two halves | exp becomes `exp // 2` | into two halves | keep one half, throw the other away |
+| Conquer | `sum_all` on both halves | `power` on the half exponent | merge sort on both halves | binary search on one half |
+| Combine | add the two sums | square (and multiply by base if odd) | merge two sorted halves | nothing to combine |
+| Base case | 0 or 1 value | `exp == 0` | 0 or 1 value | range is empty, or the middle matches |
+| Time | O(n log n) as written, O(n) with indices | O(log n) | O(n log n) | O(log n) |
+
+## Why it is fast: count the levels
+
+Every split halves the size: n → n/2 → n/4 → ... → 1. Reaching 1 takes log₂ n halvings, so the recursion tree has about log₂ n levels.
+
+- If the combine step looks at every value once per level, the total work on each level is O(n), and the whole job is O(n log n). That is merge sort and the inversion counter below.
+- If only one subproblem survives each split, there is just one call per level and the work is O(log n). That is binary search and fast power.
+
+The other way to destroy the speed is splitting badly. Cutting one item off the front (`mid = 1`) gives n levels instead of log n, and the recursion becomes as slow as a plain loop, with a stack overflow waiting at the end for big lists.
+
+## Going deeper
+
+- **Computing the half twice ruins fast power.** Writing `power(base, exp // 2) * power(base, exp // 2)` looks cheaper, but each call spawns two identical calls, and each of those spawns two more: 2^k calls for exp = 2^k, which is about exp calls, the same O(exp) as the slow loop. The variable is not there for style; it is the whole speed-up.
+- **Counting inversions.** An inversion is a pair (i, j) with i &lt; j but `a[i] > a[j]`: a pair that is out of order. The list `[2, 4, 1, 3, 5]` has three: (2, 1), (4, 1) and (4, 3). The naive way is a loop inside a loop, O(n²). Divide and conquer does it in O(n log n): inversions inside the left half and inside the right half are counted by the recursive calls, and the cross inversions (one value from each side) are counted during the merge. Whenever `right[j]` is smaller than `left[i]`, it is also smaller than every value after `left[i]` in the sorted left half, so the counter jumps by `nl - i` in one go.
+
+```text
+function sort_count(a):
+  n = length(a)
+  if n <= 1:
+    return [a, 0]
+  mid = n // 2
+  left = []
+  right = []
+  for i in range(0, mid):
+    left.add(a[i])
+  for i in range(mid, n):
+    right.add(a[i])
+  lr = sort_count(left)
+  rr = sort_count(right)
+  sl = lr[0]
+  sr = rr[0]
+  inv = lr[1] + rr[1]
+  out = []
+  i = 0
+  j = 0
+  nl = length(sl)
+  nr = length(sr)
+  while i < nl and j < nr:
+    if sl[i] <= sr[j]:
+      out.add(sl[i])
+      i = i + 1
+    else:
+      out.add(sr[j])
+      j = j + 1
+      inv = inv + nl - i
+  while i < nl:
+    out.add(sl[i])
+    i = i + 1
+  while j < nr:
+    out.add(sr[j])
+    j = j + 1
+  return [out, inv]
+r = sort_count([2, 4, 1, 3, 5])
+print(r[0])
+print(r[1])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Counting inversions while merging", "src": "function sort_count(a):\n  n = length(a)\n  if n <= 1:\n    return [a, 0]\n  mid = n // 2\n  left = []\n  right = []\n  for i in range(0, mid):\n    left.add(a[i])\n  for i in range(mid, n):\n    right.add(a[i])\n  lr = sort_count(left)\n  rr = sort_count(right)\n  sl = lr[0]\n  sr = rr[0]\n  inv = lr[1] + rr[1]\n  out = []\n  i = 0\n  j = 0\n  nl = length(sl)\n  nr = length(sr)\n  while i < nl and j < nr:\n    if sl[i] <= sr[j]:\n      out.add(sl[i])\n      i = i + 1\n    else:\n      out.add(sr[j])\n      j = j + 1\n      inv = inv + nl - i\n  while i < nl:\n    out.add(sl[i])\n    i = i + 1\n  while j < nr:\n    out.add(sr[j])\n    j = j + 1\n  return [out, inv]\nr = sort_count([2, 4, 1, 3, 5])\nprint(r[0])\nprint(r[1])"}]}} caption="The sorted list `[1, 2, 3, 4, 5]` is printed first, then the number of inversions: 3. The function returns two answers in one list: the sorted values and the count. The merge we already knew did the combining; one added line inside it counts pairs that the naive method would need O(n²) to find." />
+
+- **Copying halves costs time.** In `sum_all`, `part` copies both halves at every call, so each level touches all n values: O(n log n) work for a job that a loop does in O(n). Passing positions (`lo`, `hi`) instead of copies, the way binary search does, removes that cost.
+- **Not every split is divide and conquer: overlapping pieces.** When the pieces you split into keep showing up again (Fibonacci numbers, counting paths on a grid, making change), plain recursion repeats the same work. Saving each answer so it is computed once is dynamic programming, which comes a few lessons later.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the base case.** Without `if n <= 1: return ...` the function calls itself forever. Sahl stops it with the error Stack overflow: too many calls are waiting.
+- **Splitting off-centre.** `mid = n // 2` makes the halves as equal as possible. `mid = 1` makes a left half of one value and a right half of n - 1, which gives n levels instead of log n and a stack overflow on big lists.
+- **Calling the half twice.** `power(base, exp // 2) * power(base, exp // 2)` does the same work twice at every level; the variable is the speed-up.
+- **Forgetting to return the combined answer.** After both calls return, something must join their answers and return the result. A missing `return` makes the function give `nothing` and the final print goes wrong.
+
+<Note kind="life" title="Divide and conquer around you">
+
+- A knockout cup with 64 teams plays 32 matches, then 16, then 8, 4, 2 and 1: 63 matches in 6 rounds.
+- Counting a huge crowd: split the stadium into sections, let each usher count one section, then add the numbers.
+- Sorting a deck of cards by splitting it into two piles, sorting each pile, and merging the two sorted piles by always taking the smaller top card.
+- A tournament bracket, splitting a job between two shifts, and finding a typo in a long file by cutting it in half are all the same three beats.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What are the three steps of divide and conquer?", o: ["Sort, search, return", "Divide, conquer, combine", "Split, compare, swap", "Read, check, print"], a: 1, why: "Every divide-and-conquer algorithm breaks the problem up, solves the smaller copies (usually by calling itself), and joins their answers." },
+  { q: "In `sum_all`, what makes a list impossible to split and ends the recursion?", o: ["It is already sorted", "It is too long", "It has only 0 or 1 value, so there is no half to split", "It has only big numbers"], a: 2, why: "A list with 0 or 1 value has nothing to split: that is the base case of sum_all, and the answer is 0 or the only value." },
+  { q: "How many steps does fast `power(base, exp)` take for a huge exp?", o: ["About log₂ exp", "About exp", "About exp squared", "Always 1"], a: 0, why: "Every recursive call halves the exponent. Going from exp down to 0 by halves takes about log₂ exp calls." },
+  { q: "Why save `half = power(base, exp // 2)` in a variable instead of calling it twice in the return line?", o: ["It makes the program shorter", "Two calls at every level means about exp calls instead of about log exp", "The variable is needed for the base case", "Two calls give a different (wrong) answer"], a: 1, why: "Two calls do the same work twice, and each of those makes two more: 2^k calls for exp = 2^k, which is as slow as the simple loop." },
+  { q: "Which of these is NOT divide and conquer?", o: ["Binary search", "Merge sort", "Adding a list up with one simple loop from start to end", "Fast power by halving the exponent"], a: 2, why: "A single loop solves the whole problem directly and never splits it. The others split it into smaller copies and combine the answers." }]} />
+
+<Exercise title="Reversing the load list">
+
+A list of crate numbers has to be written backwards before the truck leaves. Use divide and conquer: if the list has 0 or 1 value, return it unchanged; otherwise split it into two halves, reverse each half with the same function, then combine by putting the reversed right half before the reversed left half. Print `reverse([1, 2, 3, 4, 5, 6])` and `reverse(["a", "b", "c"])`. Expected output: the reversed six numbers, then the reversed three letters.
+<Fragment slot="solution">
+
+```text
+function part(a, lo, hi):
+  out = []
+  for i in range(lo, hi):
+    out.add(a[i])
+  return out
+function reverse(a):
+  n = length(a)
+  if n <= 1:
+    return a
+  mid = n // 2
+  left = reverse(part(a, 0, mid))
+  right = reverse(part(a, mid, n))
+  return right + left
+print(reverse([1, 2, 3, 4, 5, 6]))
+print(reverse(["a", "b", "c"]))
+```
+The output is `[6, 5, 4, 3, 2, 1]` and then `["c", "b", "a"]`. The trick is the last line: the left half `[1, 2, 3]` comes back as `[3, 2, 1]` and the right half `[4, 5, 6]` comes back as `[6, 5, 4]`. Putting the right one first gives `[6, 5, 4, 3, 2, 1]`. For `["a", "b", "c"]`, `mid = 1` gives left `["a"]` and right `["b", "c"]`; the right half reverses to `["c", "b"]`, and `right + left` makes `["c", "b", "a"]`. The base case `n <= 1` returns the list itself, because a list of zero or one value reads the same in both directions.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,161 @@
+---
+summary: "البرنامج بيطلب ذاكرة وهو شغّال، حتة صغيرة بعد التانية، وبيرجّعها بترتيب مختلف. لازم حد يتتبع الفاضي. الحد ده هو الـ allocator، والفوضى اللي لازم يتجنبها هي الـ fragmentation. هتشوف first fit والـ buddy system، وLinux وmacOS وWindows بيوزّعوا الذاكرة إزاي."
+mission: "الطيارات بتنزل وتمشي بترتيب عشوائي، وكل واحدة محتاجة طول مختلف من الأسفلت. بسرعة المطار بيمتلي فجوات، كل واحدة أقصر من الطيارة الجاية، مع إن مجموعها كبير. محتاج طريقة أحتفظ بيها بخريطة الفجوات، وسياسة لمين ياخد أنهي."
+minutes: 30
+needs: ["address-spaces", "paging"]
+takeaways:
+  - "الـ stack تلقائي وسريع. والـ heap لذاكرة إنت المتحكم في عمرها: malloc/free وnew أو الـ objects."
+  - "الـ allocator بيحتفظ بـ free list. الـ first fit بياخد أول ثقب كبير كفاية، والـ best fit أصغر ثقب بيتّسع."
+  - "الـ Fragmentation معناها ذاكرة فاضية في حتت صغيرة ملهاش لازمة. الخارجية بين البلوكات، والداخلية ضايعة جوّه البلوكات."
+  - "الـ kernels بتستخدم allocators خاصة (buddy system وslabs). واللغات ممكن تحرّر بدالك (garbage collection) أو تحرّر بنفسك."
+refs:
+  - { title: "OSTEP: Free-Space Management", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/vm-freespace.pdf", note: "إزاي الـ allocators بتتبع الثقوب الفاضية، وليه الـ fragmentation بتضر." }
+  - { title: "jemalloc", url: "https://jemalloc.net/", note: "allocator للإنتاج بتستخدمه FreeBSD وFirefox وسيرفرات كتير." }
+---
+
+## نوعين ذاكرة
+
+- الـ **stack** بيشيل المتغيرات المحلية. بيتعمل وبيتمسح تلقائي مع نداءات الدوال ورجوعها، بترتيب صارم. سريع جدًا، وصغير.
+- الـ **heap** بيشيل ذاكرة بتطلبها **وقت التشغيل**، ممكن تعيش أكتر من الدالة اللي عملتها، وتتحرّر بأي ترتيب: `malloc` في C، و`new` في لغات كتير، أو كل object في Python وJavaScript.
+
+الـ **allocator** هو المكتبة (والـ kernel تحتها) اللي بتدير الـ heap. بيطلب من الـ kernel مناطق كبيرة (بـ `mmap` أو `brk`)، وبعدين **بيقطّعها لقطع أصغر** للبرنامج.
+
+## الـ free list
+
+أبسط allocator بيحتفظ بليستة **بلوكات فاضية**. الطلب بيمشي على الليستة وبياخد أول بلوك كبير كفاية (**first fit**). والبلوك بيصغر بالقد اللي اتاخد.
+
+```text
+free_blocks = [{start: 0, size: 100}]
+function alloc(size):
+  for b in free_blocks:
+    if b["size"] >= size:
+      addr = b["start"]
+      b["start"] = b["start"] + size
+      b["size"] = b["size"] - size
+      return addr
+  return -1
+print(alloc(30))
+print(alloc(50))
+print(alloc(40))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تلات طلبات", "src": "free_blocks = [{start: 0, size: 100}]\nfunction alloc(size):\n  for b in free_blocks:\n    if b[\"size\"] >= size:\n      addr = b[\"start\"]\n      b[\"start\"] = b[\"start\"] + size\n      b[\"size\"] = b[\"size\"] - size\n      return addr\n  return -1\nprint(alloc(30))\nprint(alloc(50))\nprint(alloc(40))"}]}} caption="أول اتنين بينجحوا، عند 0 و30. والتالت محتاج 40 لكن فاضل 20 بس، فبيفشل بـ −1 مع إن الذاكرة عمرها ما امتلت." />
+
+سياسات تانية: **best fit** (أصغر بلوك بيتّسع، وبيسيب فتافيت صغيرة)، و**worst fit** (الأكبر، وبيحافظ على قطع كبيرة لحد). ولما حاجة تتحرّر، البلوكات الفاضية المتجاورة **بتتدمج** (**coalescing**)، وإلا الفجوات عمرها ما هترجع تكبر.
+
+## الـ Fragmentation
+
+- **External fragmentation:** فيه ذاكرة فاضية كتير في المجموع، لكن متقسمة لثقوب كل واحد أصغر من اللازم.
+- **Internal fragmentation:** البلوك أكبر من المطلوب، والزيادة ضايعة جواه.
+
+```text
+holes = [20, 10, 30]
+total = 0
+largest = 0
+for h in holes:
+  total = total + h
+  if h > largest:
+    largest = h
+print(total, largest)
+print(40 <= largest)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "60 فاضيين، وطلب 40", "src": "holes = [20, 10, 30]\ntotal = 0\nlargest = 0\nfor h in holes:\n  total = total + h\n  if h > largest:\n    largest = h\nprint(total, largest)\nprint(40 <= largest)"}]}} caption="مجموع الفاضي 60، وأكبر ثقب 30، فطلب 40 مينفعش يتلبّى. الـ fragmentation خلّت الذاكرة الفاضية مش قابلة للاستخدام." />
+
+العلاج: **compaction** (تحريك البلوكات جنب بعض، وده محتاج البرنامج يتحمل إن حاجاته تتحرك، فبينفع مع اللغات المُدارة ومش مع pointers في C)، أو تخصيص قطع بنفس الحجم، وسياسات كويسة.
+
+## الـ buddy system والـ slabs
+
+الـ Linux kernel محتاجة تدّي **pages** بسرعة. الـ **buddy allocator** بيحتفظ ببلوكات بأحجام قوى الـ 2 بس. البلوك بيتقسم لـ"أخوين" (buddies)، وأخوين فاضيين بيتدمجوا تاني لبلوك واحد. والطلب بيتقرّب **لفوق** لأقرب قوة 2، وده بيضيّع شوية مساحة (internal fragmentation) لكن بيخلّي الإيجاد والدمج سريعين.
+
+```text
+function buddy_size(n):
+  size = 1
+  while size < n:
+    size = size * 2
+  return size
+print(buddy_size(30))
+print(buddy_size(65))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تقريب لفوق", "src": "function buddy_size(n):\n  size = 1\n  while size < n:\n    size = size * 2\n  return size\nprint(buddy_size(30))\nprint(buddy_size(65))"}]}} caption="طلب 30 بياخد 32. وطلب 65 بياخد 128، وده بيضيّع تقريبًا النص. تمن السرعة." />
+
+للأجسام الصغيرة في الـ kernel (كروت الـ processes وسجلات الملفات) الـ kernel بتستخدم **slab allocator**: مجموعة خانات بنفس الحجم، متجهزة، فالتخصيص تقريبًا ببلاش ومفيش fragmentation.
+
+## التحرير: إنت، أو الماكينة
+
+- **يدوي:** المبرمج بينادي `free`. النسيان بيعمل leak. والتحرير مرتين، أو استخدام الذاكرة بعد تحريرها، بيبوّظها، وهو من أكبر أسباب الثغرات الأمنية.
+- **Reference counting:** كل object بيعدّ مين بيستخدمه، وبيتحرر عند صفر (Python وSwift). الدوائر محتاجة حرص.
+- **Garbage collection:** الـ runtime بتلاقي الـ objects اللي مش قابلة للوصول وبتحررها (Java وJavaScript وGo). وبتكلّف شوية توقفات.
+- **Ownership** (Rust): المترجم بيثبت مين بيحرر إيه، من غير collector.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| allocator مكتبة C | **glibc malloc** (ptmalloc)، بـ arenas لكل thread | **libmalloc**، بـ **zones** حسب الحجم | الـ **Heap Manager** (`HeapAlloc`)، وlow-fragmentation أو **segment heap** |
+| طلب من الـ kernel | `brk` و`mmap` | `mmap` و`vm_allocate` | `VirtualAlloc` |
+| جوّه الـ kernel | Buddy system للـ pages، و**slab/SLUB** للأجسام | Zone allocator (`kalloc`) | **Pools**: paged وnon-paged |
+| وعد بأكتر من الموجود | **Overcommit**: الوعود رخيصة، والـ OOM killer هو محصّل الدين | Overcommit مع الضغط | **Commit charge** بيتتبع بصرامة |
+| بدائل مشهورة | jemalloc وtcmalloc وmimalloc | زي كده | mimalloc وغيره |
+
+**ليه؟** البرامج المختلفة محتاجة صفقات مختلفة (سرعة، استهلاك ذاكرة، أمان)، فمفيش allocator أحسن واحد. عشان كده البرامج الكبيرة غالبًا بتحط بتاعتها (jemalloc في Firefox وtcmalloc في سيرفرات Google كتير). والـ kernels بتعكس فلسفتها: Linux متفائلة، وWindows بتمسك دفاتر صارمة.
+
+## ندخل أعمق: الأمان والسرعة
+
+- **Use-after-free** وـ**buffer overflow** بيخلّوا المهاجم يبوّظ دفاتر الـ allocator نفسه. الـ allocators الحديثة بتضيف canaries وعشوائية وguard pages لمنعه.
+- **Per-thread caches** بتخلّي الـ threads تخصص من غير lock، وده مهم على cores كتير.
+- **Arenas** (bump allocation): خصص بتحريك pointer، وحرّر كل حاجة مرة واحدة. مثالي لشغل على مراحل.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسى تحرّر.** برنامج شغّال من فترة طويلة بيعمل leak ببطء بيأكل الجهاز.
+- **تستخدم الذاكرة بعد تحريرها.** ممكن تكون بقت بتاعة حد تاني.
+- **تفتكر إن ذاكرة فاضية معناها إن الطلب هينجح.** الـ fragmentation ممكن تفشّله.
+
+</Note>
+
+<Note kind="life" title="الـ allocation حواليك">
+
+- جراج عربيات بأطوال مختلفة بتيجي وتمشي: بسرعة الفجوات كلها بتبقى أصغر من أتوبيس.
+- فندق بيدّي مجموعة من 3 أشخاص دور كامل، ويضيّع أوض: ده internal fragmentation.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه هو الـ external fragmentation؟", o: ["بلوك أكبر من المطلوب", "ذاكرة فاضية كفاية في المجموع، لكن في ثقوب صغيرة منفصلة", "disk مليان", "threads كتير"], a: 1, why: "الذاكرة الفاضية ممكن تكون موجودة ومش قابلة للاستخدام." },
+  { q: "ليه الـ buddy system بتقرّب الطلبات لفوق لقوة 2؟", o: ["بتحب الأرقام", "بتخلّي تقسيم البلوكات ودمجها سريع", "الـ disk محتاج كده", "لتوفير مساحة"], a: 1, why: "التمن هو مساحة ضايعة جوّه البلوكات." },
+  { q: "برنامج نسي يحرّر اللي خصصه. ده اسمه إيه؟", o: ["race", "memory leak", "page fault", "fragmentation"], a: 1, why: "استهلاك الذاكرة بيزيد لحد ما البرنامج أو الجهاز يخلص." },
+  { q: "الـ stack عامل إزاي بالنسبة للـ heap؟", o: ["هما نفس الحاجة", "الـ stack تلقائي وبترتيب صارم. والـ heap بيدّيره allocator", "الـ heap تلقائي", "الـ stack على الـ disk"], a: 1, why: "المتغيرات المحلية بتعيش وتموت مع نداء الدالة." }]} />
+
+<Exercise title="best fit">
+
+غيّر `alloc` عشان تختار **أصغر** بلوك كبير كفاية (best fit). ابدأ ببلوكات حجمها 50 و20، وخصص 15 وبعدين 40.
+<Fragment slot="solution">
+
+```text
+free_blocks = [{start: 0, size: 50}, {start: 100, size: 20}]
+function alloc(size):
+  best = nothing
+  for b in free_blocks:
+    if b["size"] >= size:
+      if best == nothing:
+        best = b
+      else:
+        if b["size"] < best["size"]:
+          best = b
+  if best == nothing:
+    return -1
+  addr = best["start"]
+  best["start"] = best["start"] + size
+  best["size"] = best["size"] - size
+  return addr
+print(alloc(15))
+print(alloc(40))
+```
+
+الـ 15 راحت للبلوك الأصغر (عند 100)، وسابت الكبير كامل، فـ 40 لسه بتتّسع (عند 0). مع first fit كانت الـ 15 هتروح للبلوك الكبير، وطلب الـ 40 كان هيفشل.
+
+</Fragment>
+</Exercise>

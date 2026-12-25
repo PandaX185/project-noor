@@ -1,0 +1,153 @@
+---
+summary: "Base and limit gives each program one solid block. Paging cuts memory into small equal pieces, so a program's memory can be scattered anywhere in RAM while still looking continuous. This is how every modern computer works, and the page table is its heart."
+mission: "Instead of giving each plane one long runway slot, I cut the airfield into small equal squares, and keep a table that says which square belongs to which plane. Squares can be anywhere, and each pilot still believes they have a single long strip. I want to build that table and use it."
+minutes: 32
+needs: ["address-spaces"]
+takeaways:
+  - "Virtual memory is cut into pages, physical memory into frames of the same size (usually 4 KB)."
+  - "A virtual address is a page number plus an offset. The page table maps the page to a frame, and the offset stays."
+  - "A missing mapping raises a page fault, which the kernel handles (it may load data, or end the program)."
+  - "A small cache, the TLB, remembers recent translations so that most accesses avoid the table."
+refs:
+  - { title: "OSTEP: Paging: Introduction", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/vm-paging.pdf", note: "Page tables explained from first principles." }
+  - { title: "Intel SDM: Paging", url: "https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html", note: "The reference for how x86 hardware reads page tables." }
+---
+
+## Equal pieces
+
+With base and limit, a program needs one **continuous** block, and finding one gets harder as memory fills with holes. **Paging** fixes this by cutting everything into equal pieces:
+
+- Virtual memory is divided into **pages**.
+- Physical memory is divided into **frames**, of the same size (typically **4 KB**).
+- Any page can go in any frame. The frames need not be next to each other.
+
+## Translating an address
+
+A virtual address splits into two parts:
+
+- the **page number**: which page (address divided by the page size)
+- the **offset**: where inside the page (the remainder)
+
+The **page table** (one per process) maps each page number to a frame number. The physical address is **frame × page size + offset**.
+
+```text
+page_size = 100
+table = [7, 3, 5]
+function translate(vaddr):
+  page = vaddr // page_size
+  offset = vaddr % page_size
+  if page >= length(table):
+    throw "page fault"
+  return table[page] * page_size + offset
+print(translate(42))
+print(translate(150))
+print(translate(299))
+try:
+  print(translate(350))
+catch e:
+  print(e)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A page table of three", "src": "page_size = 100\ntable = [7, 3, 5]\nfunction translate(vaddr):\n  page = vaddr // page_size\n  offset = vaddr % page_size\n  if page >= length(table):\n    throw \"page fault\"\n  return table[page] * page_size + offset\nprint(translate(42))\nprint(translate(150))\nprint(translate(299))\ntry:\n  print(translate(350))\ncatch e:\n  print(e)"}]}} caption="Address 42 is in page 0, which sits in frame 7, so it is physical 742. Page 1 sits in frame 3. Address 350 would be page 3, which has no entry, so the hardware raises a page fault." />
+
+Each entry also holds **permission bits** (readable, writable, executable) and a **present** bit. This is how the kernel makes code read-only, and how it stops a program from running its own data (the "NX" bit).
+
+## The page fault
+
+When the table says "not present" or "not allowed", the hardware stops the program and jumps into the kernel with a **page fault**. Then:
+
+- If the access was illegal: the kernel ends the program (segmentation fault).
+- If the page is simply not loaded yet (memory allocated but never used, or pushed out to disk): the kernel loads it, updates the table and **resumes** the instruction, as if nothing happened.
+
+## The table is big: two problems
+
+**1. Size.** A 32-bit address space with 4 KB pages has over a million pages. At 4 bytes each, a table is 4 MB per process, mostly empty.
+
+```text
+bytes_total = 4096 * 1024 * 1024
+page_bytes = 4096
+print(bytes_total // page_bytes)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "How many pages?", "src": "bytes_total = 4096 * 1024 * 1024\npage_bytes = 4096\nprint(bytes_total // page_bytes)"}]}} caption="4 GB divided by 4 KB gives 1,048,576 pages. A 64-bit space is far bigger, so real tables are **multi-level**: a tree where unused parts are simply absent. x86-64 uses four or five levels." />
+
+**2. Speed.** Reading the table is itself a memory access. With four levels, one load would cost five accesses! The **TLB** (translation lookaside buffer) caches recent translations inside the processor.
+
+```text
+table = [7, 3, 5, 9]
+tlb = {}
+function frame_of(page):
+  key = text(page)
+  if key in tlb:
+    return "hit"
+  tlb[key] = table[page]
+  return "miss"
+for p in [0, 1, 0, 0, 2, 1]:
+  print(p, frame_of(p))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Hits and misses", "src": "table = [7, 3, 5, 9]\ntlb = {}\nfunction frame_of(page):\n  key = text(page)\n  if key in tlb:\n    return \"hit\"\n  tlb[key] = table[page]\n  return \"miss\"\nfor p in [0, 1, 0, 0, 2, 1]:\n  print(p, frame_of(p))"}]}} caption="The first use of each page misses and fills the cache, and later uses hit. A real TLB holds some dozens or thousands of entries, and programs reuse pages a lot, so hit rates above 99% are normal." />
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Normal page | 4 KB | 4 KB on Intel, **16 KB** on Apple chips | 4 KB |
+| Large pages | **Huge pages** (2 MB or 1 GB), and "transparent" huge pages | **Superpages** | **Large pages** (2 MB), which need a special privilege |
+| Table | The kernel keeps `pgd`, `p4d`, `pud`, `pmd`, `pte` levels, in a portable form | Mach `pmap` layer over the hardware tables | Page table entries (PTEs) with a **PFN database** of frames |
+| Sharing | Copy-on-write, shared libraries, `mmap` | The same, plus a **shared cache** of system libraries | **Section objects** (file mappings) |
+| Free memory | Used for the **page cache** | Used for the file cache | Used for the **standby list** |
+
+**Why?** The hardware sets the main shape, so they are alike. The differences are about **practice**: Apple controls the chip, so it chose 16 KB pages for efficiency. Large pages cut TLB misses for big programs such as databases, which is why servers use them. Free memory is never wasted: all three use it to cache files and give it back when a program asks.
+
+## Going deeper: memory protection tricks
+
+- **Demand paging:** a program's memory is loaded only when touched. A huge program starts quickly.
+- **Copy-on-write:** after a fork, parent and child share pages marked read-only. The first write faults, the kernel copies that page, and both go on.
+- **Guard pages and ASLR** rely on the page table.
+- **Page-table side channels:** Meltdown and Spectre exploited the way the processor speculates across these checks, and changed how kernels are built.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking pages must be next to each other.** They can be anywhere in RAM.
+- **Confusing page and frame.** Pages are in virtual space, frames in physical.
+- **Treating a page fault as an error.** Most are routine: normal events that bring a page in.
+
+</Note>
+
+<Note kind="life" title="Paging around you">
+
+- A library with a card index: a book's shelf can be anywhere, and the card tells you where.
+- Moving house in boxes of equal size: they fit in any space.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "A virtual address is 250 and the page size is 100. What are the page number and offset?", o: ["25 and 0", "2 and 5", "2 and 50", "50 and 2"], a: 2, why: "250 divided by 100 gives 2 remainder 50." },
+  { q: "What does the TLB do?", o: ["Stores files", "Caches recent address translations", "Allocates frames", "Runs programs"], a: 1, why: "It avoids reading the page table on every access." },
+  { q: "What is a page fault?", o: ["A hardware failure", "A trap raised when a page is not present or not allowed, so the kernel can act", "A full disk", "A virus"], a: 1, why: "Many page faults are normal, such as loading a page on first use." },
+  { q: "Why are page tables multi-level?", o: ["To be slower", "So that unused regions need no table space", "Because of the kernel", "To store files"], a: 1, why: "Most of a huge address space is never used." }]} />
+
+<Exercise title="another table">
+
+Change the table to `[2, 9]` with a page size of 100. Translate 5, 105 and 199.
+<Fragment slot="solution">
+
+```text
+page_size = 100
+table = [2, 9]
+function translate(vaddr):
+  page = vaddr // page_size
+  offset = vaddr % page_size
+  if page >= length(table):
+    throw "page fault"
+  return table[page] * page_size + offset
+for a in [5, 105, 199]:
+  print(a, translate(a))
+```
+
+5 is page 0, frame 2, so 205. 105 is page 1, frame 9, so 905. 199 is page 1 with offset 99, so 999. Notice that the pages are not in order in RAM, and the program never needs to know.
+
+</Fragment>
+</Exercise>

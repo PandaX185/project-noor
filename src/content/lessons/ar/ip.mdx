@@ -1,0 +1,158 @@
+---
+summary: "الـ MAC address بيسمّي جهاز على شبكة محلية واحدة. عشان توصل لأي حد في العالم محتاج نوع تاني من الأسامي بيقول هو فين كمان: عنوان IP. هتتعلم IPv4 وIPv6، والنطاقات public وprivate، والـ IP packet والـ header بتاعها، والتوصيل best-effort، والـ TTL، والـ fragmentation، وليه IPv6 اتخترع."
+mission: "الجواب محتاج عنوان يشتغل عبر العالم، بدولة ومدينة وشارع. بتعلّم نسخة البوسطة: عنوان من أربع أرقام، أول جزء فيه بيقول أنهي شبكة، والباقي بيقول أنهي جهاز عليها. وبعدين هتابع إزاي الجواب بيتمرّر من مركز فرز لمركز فرز من غير ما حد يعرف الطريق كله."
+minutes: 32
+needs: ["wifi"]
+takeaways:
+  - "الـ **IP address** بيسمّي اتصال شبكة وكمان **مكانه** في الشبكة، فالـ routers تقدر تبعت بيه."
+  - "**IPv4**: 32 بت، بتتكتب أربع أرقام `192.168.1.10`، حوالي 4.3 مليار عنوان. **IPv6**: 128 بت، بتتكتب hex، `2001:db8::1`."
+  - "الـ IP **best effort**: الـ packets ممكن تضيع أو تتكرر أو تتلخبط أو تتأخر. الموثوقية بتتضاف فوقه."
+  - "كل packet ليها **TTL** بتنزل واحد في كل router وبتقتل الـ packets العالقة في loops."
+refs:
+  - { title: "IANA: IPv4 address space", url: "https://www.iana.org/assignments/ipv4-address-space/", note: "مين اتدّى أنهي blocks من العناوين." }
+  - { title: "Google IPv6 statistics", url: "https://www.google.com/intl/en/ipv6/statistics.html", note: "قد إيه من العالم بيستخدم IPv6 فعلًا." }
+  - { title: "RFC 791: Internet Protocol", url: "https://www.rfc-editor.org/rfc/rfc791", note: "المواصفة الأصلية، قصيرة ومقروءة." }
+---
+
+## عنوان بيقول فين
+
+الـ MAC address زي اسم شخص: بيمشي معاه. و**عنوان IP** زي عنوان بريدي: بيقول تلاقيه فين، في تسلسل هرمي. جزء منه بيسمّي **الشبكة**، والباقي بيسمّي **الـ host** على الشبكة دي. الـ routers محتاجة تبص على جزء الشبكة بس عشان تقرر تبعت الـ packet في أنهي اتجاه، زي مكتب فرز بيبص على الكود البريدي وبيتجاهل رقم البيت.
+
+## عناوين IPv4
+
+عنوان IPv4 هو **32 بت**، بيتكتب كأربع **octets** (بايتات) بالعشري: `192.168.1.10`. كل رقم من 0 لـ 255.
+
+```text
+function to_number(address):
+  parts = address.split(".")
+  total = 0
+  for p in parts:
+    total = total * 256 + number(p)
+  return total
+print("192.168.1.10 is the number", to_number("192.168.1.10"))
+print("0.0.0.0 to 255.255.255.255 holds", to_number("255.255.255.255") + 1, "addresses")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مجرد رقم كبير", "src": "function to_number(address):\n  parts = address.split(\".\")\n  total = 0\n  for p in parts:\n    total = total * 256 + number(p)\n  return total\nprint(\"192.168.1.10 is the number\", to_number(\"192.168.1.10\"))\nprint(\"0.0.0.0 to 255.255.255.255 holds\", to_number(\"255.255.255.255\") + 1, \"addresses\")"}]}} caption="العنوان فعلًا رقم واحد 32 بت متقسم لأربع بايتات عشان الإنسان يقراه. فيه 2 أُس 32، يعني حوالي **4.3 مليار** عنوان ممكن، والعالم فيه أجهزة أكتر من كده. النقص ده بيحرّك جزء كبير من اللي جاي." />
+
+### نطاقات خاصة
+
+| النطاق | المعنى |
+| --- | --- |
+| `10.0.0.0/8` وـ`172.16.0.0/12` وـ`192.168.0.0/16` | **Private**: بتتستخدم جوّه البيوت والشركات، ومبتتوجّهش على الإنترنت العام |
+| `127.0.0.1` | **Loopback**: "الجهاز ده" (واسمه localhost كمان) |
+| `169.254.x.x` | **Link-local**: بتتخصص ذاتيًا لما DHCP يفشل |
+| `255.255.255.255` | Broadcast على الشبكة المحلية |
+| أي حاجة تانية | **Public**، بتتخصص من سجلات إقليمية (RIPE وARIN وAFRINIC وAPNIC وLACNIC) |
+
+أجهزة بيتك غالبًا ليها عناوين private زي `192.168.1.x`. وبيتك كله بيشارك **عنوان public واحد**، بفضل الـ NAT (درس جاي).
+
+## IPv6
+
+**IPv6** عناوينه 128 بت (حوالي 3.4 × 10³⁸): كفاية إن كل حبة رمل ليها مليار عنوان. بتتكتب في مجموعات hex، وـ`::` بتمثّل سلسلة أصفار: `2001:db8::1`. مميزاته: مش محتاج NAT، وheaders أبسط، ودعم جاهز للتهيئة التلقائية. الانتشار ثابت أكتر منه سريع: حوالي **نص مستخدمي Google** بيتصلوا بـ IPv6 النهارده، والنسختين بتشتغلوا **جنب بعض** (dual stack).
+
+| | IPv4 | IPv6 |
+| --- | --- | --- |
+| الحجم | 32 بت | 128 بت |
+| الكتابة | `192.168.1.10` | `2001:db8::1` |
+| بيت معتاد | Private + NAT | كل جهاز بياخد عنوان public |
+| Fragmentation | الـ routers ممكن تقسّم | المرسل بس بيقسّم |
+
+## الـ IP packet
+
+كل packet بتبدأ بـ header. الحقول المهمة:
+
+| الحقل | المعنى |
+| --- | --- |
+| **Version** | 4 أو 6 |
+| **عنوان المصدر والوجهة** | مين ولمين |
+| **TTL** (hop limit) | قفزات الـ routers المتبقية |
+| **Protocol** | إيه جوّه: 6 = TCP، 17 = UDP، 1 = ICMP |
+| **الطول الكلي، وحقول الـ fragmentation** | الحجم، وإزاي تجمّع لو اتقسمت |
+| **Header checksum** (IPv4 بس) | بيكتشف ضرر الـ header |
+
+### الـ TTL: وقف الرحلات اللانهائية
+
+```text
+ttl = 4
+alive = true
+for hop in ["router A", "router B", "router C", "router D", "router E"]:
+  if alive:
+    ttl = ttl - 1
+    if ttl == 0:
+      print("dropped at", hop, "- time exceeded, the sender is told")
+      alive = false
+    else:
+      print("passed", hop, "with ttl", ttl)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "packet خلص عمرها", "src": "ttl = 4\nalive = true\nfor hop in [\"router A\", \"router B\", \"router C\", \"router D\", \"router E\"]:\n  if alive:\n    ttl = ttl - 1\n    if ttl == 0:\n      print(\"dropped at\", hop, \"- time exceeded, the sender is told\")\n      alive = false\n    else:\n      print(\"passed\", hop, \"with ttl\", ttl)"}]}} caption="الـ packet بدأت بـ TTL قدرها 4. كل router طرح واحد، والـ router اللي وصل لـ 0 **رماها** وقال للمرسل (رسالة **ICMP “time exceeded”**). من غير كده، packet عالقة في routing loop هتلف للأبد. وده بالظبط اللي `traceroute` بيستخدمه: بيبعت packets بـ TTL 1 وبعدين 2 وبعدين 3 وهكذا، وكل router بالدور بيكشف نفسه بالرد “time exceeded”." />
+
+## توصيل best-effort
+
+الـ IP **مبيوعدش بحاجة**. الـ router اللي طابوره مليان بيرمي packets. واتنين packets لنفس المكان ممكن يمشوا طرق مختلفة ويوصلوا بالترتيب الغلط. الـ IP مبيعيدش الإرسال ومبيقولش لحد. ده بيخلّي نص الإنترنت سريع وبسيط (مبدأ end-to-end)، وبيحط شغل الإصلاح في الـ hostين الطرفيين: **TCP** بيضيف ترقيم وإعادة إرسال، و**UDP** مبيضيفش حاجة.
+
+## الـ Fragmentation والـ MTU
+
+كل link ليها أقصى حجم packet، الـ **MTU** (1,500 بايت على Ethernet). packet IPv4 أكبر ممكن يتـ**قسّم** بـ router لحتت، والوجهة بتجمّعها. الـ Fragments مش كفء (ضيّع واحدة وكل الـ packet بتضيع) وبتتستخدم في هجمات، فالأنظمة الحديثة بتتجنبها بـ **path MTU discovery**: بتلاقي أصغر MTU على المسار وبتبعت packets بالحجم ده أو أقل.
+
+## الـ ICMP: رسول الشبكة
+
+الـ **ICMP** بيشيل الأخطاء والتشخيص: "destination unreachable" و"time exceeded" وecho request وreply اللي `ping` بيستخدمهم. وهو الطريقة اللي الـ routers تقدر تقول بيها "رميت الـ packet بتاعتك، وده السبب".
+
+## أنظمة حقيقية
+
+| | شوف عناوينك بـ |
+| --- | --- |
+| **Linux** | `ip addr` (الـ `ifconfig` القديم deprecated) |
+| **macOS** | `ifconfig` (على طريقة BSD) |
+| **Windows** | `ipconfig` (في PowerShell: `Get-NetIPAddress`) |
+
+**ليه الأوامر مختلفة؟** الأرقام نفسها، والـ packet على السلك **متطابقة**. الأدوات جاية من تاريخ نظام التشغيل: BSD (وبالتالي macOS) احتفظ بـ `ifconfig`، وLinux انتقل لـ `iproute2` (`ip`) الأقدر، وWindows ليه عيلته. والـ kernel جوّه كل نظام بينفّذ نفس الـ RFCs.
+
+## ندخل أعمق: ليه IPv6 أخد وقت طويل
+
+الـ IPv6 مش backward compatible مع IPv4: جهاز IPv4 بس مبيقدرش يوصل لجهاز IPv6 بس. كل router وfirewall وتطبيق وISP لازم يتـ upgrade، والـ **NAT** خلّى النظام القديم يفضل شغال بمشاركة عنوان public واحد بين أجهزة كتير. من غير وجع لحظة الاختيار، الانتشار زحف. الدرس للمهندسين: protocol "أحسن" لازم يوفّر migration سلسة، مش تقنية أحسن بس.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن IP address بيحدد شخص أو جهاز مدى الحياة.** بيتغيّر مع الشبكة، وناس كتير بتشاركه.
+- **تفتكر إن العنوان private ممكن توصله من برّا.** مينفعش، من غير ظبط خاص.
+- **تفتكر إن IP بيضمن توصيل أو ترتيب.** مبيضمنش حاجة منهم.
+- **تتعامل مع IP كنص أرقام.** `10.2.1.1` وـ`10.20.1.1` بيختلفوا على مستوى البايت. قارنهم كأرقام.
+
+</Note>
+
+<Note kind="life" title="الـ IP حواليك">
+
+- عنوان بريدي بدولة ومدينة وشارع وبيت: الأجزاء الأولى بتقرّبك، والأخير بيوصّلك.
+- أرقام تليفون بكود دولة ومنطقة: السنترال بيقرا أول أرقام بس.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "عنوان IPv4 كام بت؟", o: ["16", "32", "64", "128"], a: 1, why: "أربع بايتات." },
+  { q: "الـ `192.168.1.10` هو إيه؟", o: ["عنوان public", "عنوان private", "broadcast", "loopback"], a: 1, why: "في نطاق 192.168." },
+  { q: "الـ TTL بتعمل إيه؟", o: ["بتشفّر", "بتحدد القفزات، فالـ packets الضايعة بتموت", "بتعدّ بايتات", "بتسمّي المرسل"], a: 1, why: "بتنزل واحد في كل router." },
+  { q: "الـ IP بيضمن إيه؟", o: ["التوصيل", "الترتيب", "ولا حاجة، هو best effort", "التشفير"], a: 2, why: "الموثوقية بيضيفها TCP." }]} />
+
+<Exercise title="العنوان كرقم">
+
+حوّل `10.0.1.5` لرقم بالدالة، واطبعه.
+<Fragment slot="solution">
+
+```text
+function to_number(address):
+  parts = address.split(".")
+  total = 0
+  for p in parts:
+    total = total * 256 + number(p)
+  return total
+print(to_number("10.0.1.5"))
+```
+
+بتحسب ((10 × 256 + 0) × 256 + 1) × 256 + 5 = 167,772,421.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,164 @@
+---
+summary: "thread-ين كل واحدة ماسكة حاجة التانية محتاجاها، والاتنين بيستنوا للأبد. ده deadlock. مش crash ومش برنامج بطيء، ده برنامج وقف خالص. هتتعلم الأربع شروط اللي بتسببه، وإزاي تمنعه أو تتجنبه أو تكتشفه، والـ kernels الحقيقية بتعمل إيه."
+mission: "طيارتين على taxiway ضيق قابلوا بعض وش لوش. كل واحدة مستنية التانية تتحرك. ولا واحدة هتتحرك، لأن كل واحدة ماشية على قاعدة منطقية. البرج ساكت والرادار مش بيوري حاجة غلط، ومع ذلك مفيش حاجة بتتحرك. لازم أتعلم أشوف المأزق ده من فوق، وأظبط المطار بحيث ميحصلش."
+minutes: 30
+needs: ["semaphores"]
+takeaways:
+  - "الـ deadlock هو لما مجموعة threads كل واحدة بتستنى حاجة ماسكها حد في المجموعة."
+  - "لازم أربع شروط كلهم يتحققوا: mutual exclusion وhold and wait وno preemption وcircular wait. اكسر واحد والـ deadlock يبقى مستحيل."
+  - "العلاج المعتاد هو ترتيب الـ locks: الكل ياخدهم بنفس الترتيب."
+  - "الأنظمة ممكن تمنع أو تتجنب (banker's algorithm) أو تكتشف وتتعافى، أو تتجاهل. وLinux وWindows غالبًا بيسيبوها للمبرمج."
+refs:
+  - { title: "OSTEP: Common Concurrency Problems", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-bugs.pdf", note: "دراسة لـ deadlocks حقيقية في برامج حقيقية، وإزاي تتجنبها." }
+  - { title: "Linux kernel: lockdep", url: "https://docs.kernel.org/locking/lockdep-design.html", note: "إزاي Linux kernel بتلاقي deadlocks ممكنة قبل ما تحصل." }
+---
+
+## المأزق
+
+الـ thread 1 ماسكة الطابعة وعايزة الـ scanner. والـ thread 2 ماسكة الـ scanner وعايزة الطابعة. كل واحدة مستنية التانية تسيب، ومحدش هيسيب. البرنامج مش بطيء. هو **واقف**، وهيفضل واقف لحد ما حد يقتله.
+
+## الأربع شروط
+
+الـ deadlock محتاج **الأربعة** مع بعض في نفس الوقت (**شروط Coffman**):
+
+1. **Mutual exclusion:** المورد يستخدمه thread واحدة بس في المرة.
+2. **Hold and wait:** الـ thread بتحتفظ باللي معاها وهي بتستنى أكتر.
+3. **No preemption:** مينفعش تاخد المورد منها بالقوة.
+4. **Circular wait:** فيه حلقة threads كل واحدة بتستنى اللي بعدها.
+
+القايمة دي صندوق أدوات، لأن **شيل أي واحد** من الأربعة بيمنع الـ deadlock.
+
+## تشوف الحلقة
+
+ارسم سهم من كل thread للـ thread اللي مواردها بتستناها. الـ deadlock هو **cycle** في رسمة "waits-for" دي.
+
+```text
+waits_for = {A: "B", B: "C", C: "A"}
+function has_cycle(start):
+  seen = []
+  cur = start
+  while cur in waits_for:
+    if cur in seen:
+      return true
+    seen.add(cur)
+    cur = waits_for[cur]
+  return false
+print(has_cycle("A"))
+waits_for = {A: "B", B: "C"}
+print(has_cycle("A"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "حلقة، ومفيش حلقة", "src": "waits_for = {A: \"B\", B: \"C\", C: \"A\"}\nfunction has_cycle(start):\n  seen = []\n  cur = start\n  while cur in waits_for:\n    if cur in seen:\n      return true\n    seen.add(cur)\n    cur = waits_for[cur]\n  return false\nprint(has_cycle(\"A\"))\nwaits_for = {A: \"B\", B: \"C\"}\nprint(has_cycle(\"A\"))"}]}} caption="A بتستنى B، وB بتستنى C، وC بتستنى A: حلقة، يبقى deadlock. شيل آخر سهم والحلقة بتختفي. C تقدر تخلّص، وبعدها B، وبعدها A." />
+
+## المنع: اكسر شرط
+
+أكتر حل عملي هو إنك تكسر **circular wait**. إدّي كل الموارد **رقم**، واطلب إن كل thread تطلبهم **بترتيب تصاعدي**. ساعتها الحلقة مستحيلة، لأنها محتاجة تروح من رقم عالي لرقم واطي.
+
+```text
+function take_in_order(first, second):
+  order = [first, second]
+  order.sort()
+  return order
+print(take_in_order("printer", "disk"))
+print(take_in_order("disk", "printer"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "ترتيب متفق عليه", "src": "function take_in_order(first, second):\n  order = [first, second]\n  order.sort()\n  return order\nprint(take_in_order(\"printer\", \"disk\"))\nprint(take_in_order(\"disk\", \"printer\"))"}]}} caption="مهما الـ thread-ين طلبوا، الاتنين بيقفلوا الـ disk الأول والطابعة التانية، فمفيش واحدة تقدر تمسك الطابعة وهي بتستنى الـ disk." />
+
+طرق تانية: خد **كل** الموارد مرة واحدة (بتكسر hold and wait لكن بتضيّع حاجات)، أو استخدم `try_lock` و**رجّع** اللي ماسكه لما تفشل (بتكسر no-preemption).
+
+## التجنّب: ادخل حالات آمنة بس
+
+**banker's algorithm** بتاع Dijkstra بتقرر لو منح طلب ممكن يوصّل لـ deadlock. الحالة **آمنة** لو فيه ترتيب ما تقدر كل process تخلّص بيه، بالنسبة للي فاضي. والـ banker بيوافق على الطلبات اللي بتفضّل النظام آمن بس.
+
+```text
+available = 3
+need = {p1: 2, p2: 6, p3: 3}
+holding = {p1: 1, p2: 4, p3: 2}
+function safe():
+  work = available
+  finished = []
+  progress = true
+  while progress:
+    progress = false
+    for p in ["p1", "p2", "p3"]:
+      if not (p in finished):
+        if need[p] - holding[p] <= work:
+          work = work + holding[p]
+          finished.add(p)
+          progress = true
+  return length(finished) == 3
+print(safe())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "فيه ترتيب آمن؟", "src": "available = 3\nneed = {p1: 2, p2: 6, p3: 3}\nholding = {p1: 1, p2: 4, p3: 2}\nfunction safe():\n  work = available\n  finished = []\n  progress = true\n  while progress:\n    progress = false\n    for p in [\"p1\", \"p2\", \"p3\"]:\n      if not (p in finished):\n        if need[p] - holding[p] <= work:\n          work = work + holding[p]\n          finished.add(p)\n          progress = true\n  return length(finished) == 3\nprint(safe())"}]}} caption="مع 3 فاضيين: p1 محتاجة واحد كمان وبتخلّص وبترجّع مواردها. بعدها p2 تقدر تخلّص، وبعدها p3. فيه ترتيب آمن." />
+
+محتاجة تعرف **الحد الأقصى** اللي كل thread ممكن تطلبه من الأول، فنادرًا ما الأنظمة الحقيقية بتستخدمها.
+
+## الاكتشاف والنعامة
+
+- **اكتشف وتعافى:** دوّر على cycles كل شوية، وبعدين اقتل thread أو خد مورد. **قواعد البيانات** بتعمل كده (درس جاي): بتلغي واحدة من الـ transactions.
+- **خوارزمية النعامة:** تجاهلها. لو الـ deadlocks نادرة وتكلفة منعها عالية، الـ restart أرخص. معظم أنظمة الديسكتوب بتعمل كده فعليًا للبرامج العادية.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| للبرامج | مفيش حاجة تلقائية. الـ locks بتستنى للأبد إلا لو استخدمت timeouts أو `try_lock` | زي كده | زي كده. والـ wait ممكن يبقى معاه timeout |
+| للـ locks بتاعة الـ kernel نفسها | **lockdep** بيسجّل ترتيب أخذ الـ locks، وبيحذّر من ترتيب ممكن يعمل deadlock حتى لو لسه محصلش | أداة فحص ترتيب locks في الـ kernels الخاصة بالـ debug | **Driver Verifier** بيفحص استخدام الـ drivers للـ locks |
+| لما حاجة تقف | **watchdog** ممكن يبلّغ عن task معلقة، وتقدر تقتلها | **Activity Monitor** بيوري "Not Responding" | الشباك بيتعلّم "Not Responding"، وـ**Task Manager** بينهيه |
+
+**ليه؟** اكتشاف الـ deadlock بيكلّف وقت ومبيعرفش البرنامج كان قاصد إيه، فالأنظمة العامة بتسيبه للمبرمج، وبتعتمد على **الانضباط** (ترتيب الـ locks) وعلى **أدوات الاختبار**. جوّه الـ kernel بس، حيث الـ deadlock بيجمّد الجهاز كله، الأنظمة بتدفع في أدوات فحص، وغالبًا في نسخ الـ debug.
+
+## ندخل أعمق: livelock وstarvation والفلاسفة
+
+- **Livelock:** threads نشيطة لكن مفيش تقدّم، زي اتنين في ممر بيتنحّوا كل مرة لنفس الناحية.
+- **Starvation:** thread واحدة مبتاخدش اللي محتاجاه أبدًا، مع إن مفيش حلقة.
+- **Dining philosophers:** خمس فلاسفة وخمس شوكات، كل واحد محتاج اتنين. لو الكل أخد شوكته الشمال الأول، الكل بيجوع. العلاج ترتيب، أو إنك تحدد عدد اللي على الترابيزة بأربعة.
+- **Distributed deadlock:** في قاعدة بيانات أو microservices، الـ "locks" على أجهزة مختلفة، ولقاء الـ cycle أصعب. الـ timeouts هي العلاج الشائع.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تقفل بترتيب مختلف في أماكن مختلفة.** دالة بتاخد A وبعدين B، وتانية B وبعدين A، وتوقيت نادر بيقفل الاتنين للأبد.
+- **تنادي كود مجهول وانت ماسك lock.** الكود ده ممكن يحاول ياخد lock بالترتيب العكس.
+- **تفتكر إن برنامج بطيء عمل deadlock.** البرنامج الـ deadlocked مبيستخدمش معالج ومفيش أي تقدّم خالص.
+
+</Note>
+
+<Note kind="life" title="الـ deadlock حواليك">
+
+- أربع عربيات وصلوا تقاطع، وكلهم بيدّوا الأولوية للي على اليمين.
+- اتنين على كوبري ضيق ولا واحد موافق يرجع.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "أنهي واحد مش من الأربع شروط للـ deadlock؟", o: ["Circular wait", "Hold and wait", "Priority inversion", "No preemption"], a: 2, why: "الـ priority inversion مشكلة تانية، من درس الـ scheduling." },
+  { q: "ترتيب الـ locks بيمنع الـ deadlock إزاي؟", o: ["بيخلّي الـ locks أسرع", "بيخلّي الـ circular wait مستحيلة", "بيشيل الحاجة للـ locks", "بيدّي أولوية لـ thread"], a: 1, why: "الحلقة محتاجة تروح من رقم أعلى لرقم أقل." },
+  { q: "رسمة waits-for بتوري إيه لما يكون فيه deadlock؟", o: ["شجرة", "سهم واحد", "cycle", "رسمة فاضية"], a: 2, why: "كل thread في الـ cycle بتستنى اللي بعدها." },
+  { q: "ليه معظم أنظمة التشغيل مبتكتشفش الـ deadlocks في البرامج العادية؟", o: ["مبتقراش الكود", "الاكتشاف غالي ومبيعرفش البرنامج كان قاصد إيه", "ممنوع", "الـ deadlocks مبتحصلش"], a: 1, why: "بتسيبه للمبرمج، بـ timeouts وتصميم كويس." }]} />
+
+<Exercise title="لاقي المسؤول">
+
+في `waits_for`، زوّد thread رابعة D بتستنى A، وخلّي C تستنى D. لسه فيه cycle بيبدأ من A؟
+<Fragment slot="solution">
+
+```text
+waits_for = {A: "B", B: "C", C: "D", D: "A"}
+function has_cycle(start):
+  seen = []
+  cur = start
+  while cur in waits_for:
+    if cur in seen:
+      return true
+    seen.add(cur)
+    cur = waits_for[cur]
+  return false
+print(has_cycle("A"))
+```
+
+أيوه. A بتستنى B، وB بتستنى C، وC بتستنى D، وD بتستنى A، cycle من أربعة. الحلقة الأطول لسه حلقة، وكل thread فيها واقفة.
+
+</Fragment>
+</Exercise>

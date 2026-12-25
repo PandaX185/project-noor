@@ -1,0 +1,140 @@
+---
+summary: "A table that tries to say too much repeats facts, and repeated facts drift apart. Normalisation is the set of rules for splitting tables until each fact is stored exactly once. Learn the update, insert and delete anomalies, the first three normal forms, and when real systems break the rules on purpose."
+mission: "One register has a column for the student, her city, the course, and the teacher's room. When a teacher changes room, the clerks must fix forty rows, and they miss three. When the last student drops a course, its teacher disappears from the records. I want rules that tell me exactly how to cut this register into smaller ones, so these troubles cannot happen."
+minutes: 32
+needs: ["er-design"]
+takeaways:
+  - "A wide table repeats facts. That causes anomalies: an update touches many rows, an insert needs unrelated data, a delete loses facts."
+  - "1NF: each cell holds one value, and there are no repeating groups. 2NF: every non-key column depends on the whole key. 3NF: non-key columns depend only on the key, not on each other."
+  - "A simple slogan: every fact depends on the key, the whole key, and nothing but the key."
+  - "Normalisation is for correctness. Reading speed sometimes asks for denormalising, with care."
+refs:
+  - { title: "Normalisation: a friendly walk-through", url: "https://www.databasestar.com/database-normalization/", note: "The normal forms with plain-language examples." }
+  - { title: "A Simple Guide to Five Normal Forms (Kent)", url: "https://www.bkent.net/Doc/simple5.htm", note: "A classic short paper on the same ideas." }
+---
+
+## The messy table
+
+```text
+order_id | customer | customer_city | item
+1        | Maya     | Cairo         | pen
+2        | Maya     | Cairo         | book
+3        | Omar     | Giza          | pen
+```
+
+Maya's city is written **twice**. Three kinds of trouble follow, called **anomalies**:
+
+- **Update anomaly:** Maya moves. Change one row and forget the other, and the data disagrees.
+- **Insert anomaly:** you cannot record a customer who has not ordered anything yet, since every row needs an order.
+- **Delete anomaly:** delete Omar's only order, and Omar and his city vanish too.
+
+```text
+orders = [{id: 1, customer: "Maya", city: "Cairo", item: "pen"}, {id: 2, customer: "Maya", city: "Cairo", item: "book"}, {id: 3, customer: "Omar", city: "Giza", item: "pen"}]
+for o in orders:
+  if o["customer"] == "Maya":
+    o["city"] = "Aswan"
+cities = []
+for o in orders:
+  if o["customer"] == "Maya" and not (o["city"] in cities):
+    cities.add(o["city"])
+print(cities)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The disagreement", "src": "orders = [{id: 1, customer: \"Maya\", city: \"Cairo\", item: \"pen\"}, {id: 2, customer: \"Maya\", city: \"Cairo\", item: \"book\"}, {id: 3, customer: \"Omar\", city: \"Giza\", item: \"pen\"}]\nfor o in orders:\n  if o[\"customer\"] == \"Maya\":\n    o[\"city\"] = \"Aswan\"\ncities = []\nfor o in orders:\n  if o[\"customer\"] == \"Maya\" and not (o[\"city\"] in cities):\n    cities.add(o[\"city\"])\nprint(cities)"}]}} caption="Both of Maya's rows should say the same city, but a change to one row left her with two. The repeated fact drifted." />
+
+## The cure: say each fact once
+
+Move the customer's facts to their own table, and let orders **refer** to it.
+
+```text
+customers = {Maya: "Cairo", Omar: "Giza"}
+orders = [{id: 1, customer: "Maya", item: "pen"}, {id: 2, customer: "Maya", item: "book"}, {id: 3, customer: "Omar", item: "pen"}]
+customers["Maya"] = "Aswan"
+for o in orders:
+  print(o["id"], o["customer"], customers[o["customer"]])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One place for the city", "src": "customers = {Maya: \"Cairo\", Omar: \"Giza\"}\norders = [{id: 1, customer: \"Maya\", item: \"pen\"}, {id: 2, customer: \"Maya\", item: \"book\"}, {id: 3, customer: \"Omar\", item: \"pen\"}]\ncustomers[\"Maya\"] = \"Aswan\"\nfor o in orders:\n  print(o[\"id\"], o[\"customer\"], customers[o[\"customer\"]])"}]}} caption="The city lives in `customers`, once. Changing it there is seen by every order at once. No row can disagree with another, since there is no second copy." />
+
+## The normal forms
+
+**1NF (first normal form): atomic cells.**
+Every cell holds **one value**, and no column repeats (no `phone1`, `phone2`, `phone3`). A column holding "math,art" breaks it. Make a row per value (or a table).
+
+**2NF: depend on the whole key.**
+Matters when the key has **several columns**. In `enrolment(student, course, student_city)` the key is (student, course), but `student_city` depends only on the **student**: part of the key. Move it to `students`.
+
+**3NF: depend on nothing but the key.**
+A column should not depend on **another non-key column**. In `students(id, city, country)` the country follows from the city, not from the student's id. Move `city → country` to its own table.
+
+A memorable summary, by Bill Kent: *"every non-key attribute must provide a fact about the key, the whole key, and nothing but the key."* There are higher forms (BCNF, 4NF, 5NF), but 3NF is where most practical designs stop.
+
+## The price, and denormalising
+
+More tables mean more **joins**. Joins cost time, and for some jobs the cost matters.
+
+| | Normalised (3NF) | Denormalised |
+| --- | --- | --- |
+| Facts | Stored once | Repeated on purpose |
+| Writes | Simple, safe | Must update every copy |
+| Reads | Need joins | Fast, one table |
+| Typical use | **OLTP**: shops, banks, apps, lots of small writes | **OLAP**: reports and analytics, mostly reads |
+
+**Rule of thumb:** normalise first, measure, and denormalise only where a real, measured slowness demands it, and keep the copies in step with a trigger, a job or the application.
+
+A common analytics design is the **star schema**: one big **fact** table (sales) surrounded by **dimension** tables (product, customer, date). It is deliberately not 3NF, since reports are read much more often than written.
+
+## In real products
+
+| | Notes |
+| --- | --- |
+| **SQL databases** | All follow the same theory. PostgreSQL, MySQL and SQL Server help with constraints, triggers and views |
+| **Document databases** (MongoDB) | Encourage **embedding** (denormalised): an order holds a copy of the customer's address. Fast to read, and you manage the copies |
+| **Warehouses** (BigQuery, Snowflake, ClickHouse) | Wide, denormalised tables, because storage is cheap and scans are fast |
+
+**Why?** The theory is about **correctness under change**, and it is the same everywhere. The practice is a trade between that and speed, and each product favours a use: business apps want correctness, analytics want speed.
+
+## Going deeper: functional dependencies
+
+All the forms rest on one idea: a **functional dependency** `A → B`, meaning "the value of A decides the value of B". `student_id → city`. `city → country`. A key is a set of columns that decides **every** other column. Normalisation is finding the dependencies and giving each its own home. Spotting them is a skill of understanding the real world: a postcode decides a city, an ISBN decides a book's title, a student does not decide a course.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Copying a name instead of referencing an id.** A rename then needs a hunt through every table.
+- **Calculated fields stored as facts** (the total, the age). They go stale. Compute them, or keep them with care.
+- **Normalising everything to the end** and ignoring a real performance need.
+- **Denormalising first**, out of habit, before measuring.
+
+</Note>
+
+<Note kind="life" title="Normalisation around you">
+
+- A phone's contacts: each person once, and the groups refer to them. Change a number once.
+- A form that says "same as above" instead of copying the address again.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is an update anomaly?", o: ["A slow update", "A repeated fact changed in one place but not the others", "An update that fails", "A locked table"], a: 1, why: "The copies disagree." },
+  { q: "Which normal form says a column must depend on the whole key?", o: ["1NF", "2NF", "3NF", "BCNF"], a: 1, why: "It matters for keys of several columns." },
+  { q: "When is denormalising reasonable?", o: ["Always", "Never", "When a measured read speed need justifies it, and the copies are kept in step", "When you are tired"], a: 2, why: "Reports and analytics often do." },
+  { q: "In `students(id, city, country)`, why is `country` a problem for 3NF?", o: ["It is text", "It depends on city, not on the id", "It is a key", "It is NULL"], a: 1, why: "A non-key column depends on another non-key column." }]} />
+
+<Exercise title="split it">
+
+Take `books(id, title, author, author_country)`. Which column causes a 3NF problem, and what two tables fix it?
+<Fragment slot="solution">
+
+```text
+authors = {Herbert: "USA", Christie: "UK"}
+books = [{id: 1, title: "Dune", author: "Herbert"}, {id: 2, title: "Emma", author: "Christie"}, {id: 3, title: "Dune Messiah", author: "Herbert"}]
+authors["Herbert"] = "United States"
+for b in books:
+  print(b["title"], b["author"], authors[b["author"]])
+```
+
+`author_country` depends on the **author**, not on the book id. The fix is `books(id, title, author_id)` and `authors(id, name, country)`. Changing the country once, as above, shows in every book of that author.
+
+</Fragment>
+</Exercise>

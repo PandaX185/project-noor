@@ -1,0 +1,294 @@
+---
+summary: "BFS gives the route with the fewest cables, which is the fastest route only when every cable takes the same time. When cables have different times, you need Dijkstra's algorithm: always settle the station you can reach soonest, relax its cables, and repeat. This lesson builds that with a simple scan, adds a record so the route itself can be rebuilt, and meets the one thing Dijkstra cannot handle: negative weights, where Bellman–Ford takes over."
+mission: "The warehouse map has five stations and a cable between them with the number of minutes written under each one. The courier leaves from A for E. My BFS said two cables (A-B-E, 11 minutes), which felt like the answer until someone pointed at A-C-B-D-E: four cables, 9 minutes. Fewer cables is not faster. I want a method that reads the clock instead of counting hops, and that hands me the route back, not just a number."
+minutes: 35
+needs: ["graphs", "graph-search"]
+takeaways:
+  - "BFS counts cables. On a weighted graph it finds the route with the fewest edges, which may be slower than a route with more edges."
+  - "Dijkstra keeps `dist`, the best time found so far to every station (999 for \"not reached yet\"), and `done`. Each round it settles the unsettled station with the smallest `dist` and relaxes its cables: `new = dist[u] + g[u][v]`, update if `new < dist[v]`."
+  - "`before[v] = u` whenever `dist[v]` improves. Walking `before` back from the goal to the start rebuilds the route, and the start's `before` is `\"\"`."
+  - "Dijkstra needs non-negative weights. Bellman–Ford relaxes every edge V - 1 times, which is slower (O(V × E)) and also works with negative edges."
+refs:
+  - { title: "Dijkstra's algorithm (Wikipedia)", url: "https://en.wikipedia.org/wiki/Dijkstra%27s_algorithm", note: "The settling idea, the heap version, and why negative edges break it." }
+  - { title: "Bellman–Ford algorithm (Wikipedia)", url: "https://en.wikipedia.org/wiki/Bellman%E2%80%93Ford_algorithm", note: "Relax every edge again and again: slower, but it allows negative weights." }
+  - { title: "Shortest path problem (Wikipedia)", url: "https://en.wikipedia.org/wiki/Shortest_path_problem", note: "The whole family, from BFS to Floyd–Warshall." }
+---
+
+## Two cables, eleven minutes
+
+This is the warehouse map: five stations, joined by cables, with the number of minutes a signal needs along each cable written under it. A graph with a number on every edge is called a **weighted graph**, and that number is the **weight** of the edge.
+
+| Cable | Minutes | Cable | Minutes |
+| --- | --- | --- | --- |
+| A – B | 4 | B – D | 4 |
+| A – C | 2 | B – E | 7 |
+| B – C | 1 | C – D | 8 |
+| D – E | 2 | C – E | 10 |
+
+In Sahl the whole map fits in one record. `g["A"] = {"B": 4, "C": 2}` says that A is joined to B by a 4-minute cable and to C by a 2-minute cable. The map works in both directions, so every cable is written in both records: A's entry mentions C, and C's entry mentions A as well.
+
+How does a courier get from A to E as fast as possible? In the graph-search lesson, BFS found the route with the fewest cables. Let's ask it the same question on this map.
+
+```text
+g = {}
+g["A"] = {"B": 4, "C": 2}
+g["B"] = {"A": 4, "C": 1, "D": 4, "E": 7}
+g["C"] = {"A": 2, "B": 1, "D": 8, "E": 10}
+g["D"] = {"B": 4, "C": 8, "E": 2}
+g["E"] = {"B": 7, "C": 10, "D": 2}
+function hops(g, start, goal):
+  queue = [start]
+  front = 0
+  level = {}
+  level[start] = 0
+  while front < length(queue):
+    node = queue[front]
+    front = front + 1
+    for next in g[node]:
+      if not (next in level):
+        level[next] = level[node] + 1
+        queue.add(next)
+  return level[goal]
+print(hops(g, "A", "E"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The fewest cables is not the fastest", "src": "g = {}\ng[\"A\"] = {\"B\": 4, \"C\": 2}\ng[\"B\"] = {\"A\": 4, \"C\": 1, \"D\": 4, \"E\": 7}\ng[\"C\"] = {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 10}\ng[\"D\"] = {\"B\": 4, \"C\": 8, \"E\": 2}\ng[\"E\"] = {\"B\": 7, \"C\": 10, \"D\": 2}\nfunction hops(g, start, goal):\n  queue = [start]\n  front = 0\n  level = {}\n  level[start] = 0\n  while front < length(queue):\n    node = queue[front]\n    front = front + 1\n    for next in g[node]:\n      if not (next in level):\n        level[next] = level[node] + 1\n        queue.add(next)\n  return level[goal]\nprint(hops(g, \"A\", \"E\"))"}]}} caption="`hops(g, “A”, “E”)` prints 2: BFS reaches E in two steps, so two cables is the fewest any route can use. Those two-cable routes are A–B–E (4 + 7 = 11 minutes) and A–C–E (2 + 10 = 12 minutes). Meanwhile A–C–B–D–E uses four cables and takes 2 + 1 + 4 + 2 = 9 minutes. `hops` treats every cable as one step and never looks at the values in the record, so it cannot tell 2 minutes from 10. To find the fastest route we need a method that adds the weights." />
+
+## Settle the nearest station first
+
+Dijkstra's algorithm does exactly that. It was thought up by Edsger Dijkstra in 1956; by his own account he worked it out in about twenty minutes, without paper and pencil, while sitting on a café terrace with his fiancée.
+
+Here is the idea in words. Keep two records: `dist`, the smallest time found so far from the start to each station, and `done`, the stations whose time is final. At the beginning `dist[start] = 0` and every other station is at 999, a number bigger than any real route: this is our "not reached yet". Then repeat, once per station:
+
+1. Among the stations that are not done yet, pick the one with the smallest `dist`. If all of them are still at 999, the rest of the map cannot be reached, so stop.
+2. Mark it done. Its time will never change again.
+3. For each cable from it to a neighbour v, with weight w: the best route to v that ends along this cable takes `dist[u] + w`. If that is smaller than `dist[v]`, write it down. This step is called **relaxing** the edge.
+
+```text
+g = {}
+g["A"] = {"B": 4, "C": 2}
+g["B"] = {"A": 4, "C": 1, "D": 4, "E": 7}
+g["C"] = {"A": 2, "B": 1, "D": 8, "E": 10}
+g["D"] = {"B": 4, "C": 8, "E": 2}
+g["E"] = {"B": 7, "C": 10, "D": 2}
+function dijkstra(g, start):
+  dist = {}
+  done = {}
+  for name in g:
+    dist[name] = 999
+  dist[start] = 0
+  for round in range(0, length(g)):
+    u = ""
+    best = 999
+    for name in g:
+      if not (name in done):
+        if dist[name] < best:
+          best = dist[name]
+          u = name
+    if u == "":
+      break
+    done[u] = true
+    for v in g[u]:
+      new = dist[u] + g[u][v]
+      if new < dist[v]:
+        dist[v] = new
+  return dist
+print(dijkstra(g, "A"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Dijkstra from A", "src": "g = {}\ng[\"A\"] = {\"B\": 4, \"C\": 2}\ng[\"B\"] = {\"A\": 4, \"C\": 1, \"D\": 4, \"E\": 7}\ng[\"C\"] = {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 10}\ng[\"D\"] = {\"B\": 4, \"C\": 8, \"E\": 2}\ng[\"E\"] = {\"B\": 7, \"C\": 10, \"D\": 2}\nfunction dijkstra(g, start):\n  dist = {}\n  done = {}\n  for name in g:\n    dist[name] = 999\n  dist[start] = 0\n  for round in range(0, length(g)):\n    u = \"\"\n    best = 999\n    for name in g:\n      if not (name in done):\n        if dist[name] < best:\n          best = dist[name]\n          u = name\n    if u == \"\":\n      break\n    done[u] = true\n    for v in g[u]:\n      new = dist[u] + g[u][v]\n      if new < dist[v]:\n        dist[v] = new\n  return dist\nprint(dijkstra(g, \"A\"))"}]}} caption="`dijkstra(g, “A”)` prints `{A: 0, B: 3, C: 2, D: 7, E: 9}`: the fastest time from A to every station. The stations are settled in the order A (0), C (2), B (3), D (7), E (9). Watch B: A's cable first gives it 4, then C is settled and offers 2 + 1 = 3, so B drops to 3 before its own turn comes. Watch E: it goes 12 (through C), then 10 (through B), then 9 (through D). Every improvement comes from the station that was just settled, and the code writes a new time down only when it is smaller than the old one. `print(d)` shows the record in the order the stations were added to it, which is the order of the map's keys, not the order they were settled." />
+
+<Sim name="graphviz" opts={{"nodes": ["A", "B", "C", "D", "E"], "pos": [[64, 150], [205, 60], [195, 245], [360, 245], [410, 120]], "edges": [["A", "B", 4], ["A", "C", 2], ["C", "B", 1], ["B", "D", 4], ["C", "D", 8], ["D", "E", 2], ["B", "E", 7], ["C", "E", 10]], "algos": ["dijkstra"], "start": "A", "h": 300}} caption="Press Dijkstra and watch the numbers appear on each station: A 0, C 2, B 3, D 7, E 9. Every time a station is settled, its cables are relaxed and any shorter time is written next to the neighbour." />
+
+The scan for the nearest station is the `u = ""` part. `best` starts at 999, and every unsettled station with a smaller `dist` beats it. If no station beats 999, `u` stays empty and the loop breaks. The variable `round` is not used in the body: it only makes sure the outer loop runs at most once per station.
+
+## The route itself: remembering where you came from
+
+`dist` gives the time, not the way. To remember the way, add a third record, `before`. Every time a cable from u improves `dist[v]`, write `before[v] = u`: the best way to v found so far arrives from u. When the loop is over, walk backwards from the goal: `before[goal]` is the station before it, `before` of that is the station before that, and so on until you reach the start, whose `before` is the empty text `""`.
+
+```text
+g = {}
+g["A"] = {"B": 4, "C": 2}
+g["B"] = {"A": 4, "C": 1, "D": 4, "E": 7}
+g["C"] = {"A": 2, "B": 1, "D": 8, "E": 10}
+g["D"] = {"B": 4, "C": 8, "E": 2}
+g["E"] = {"B": 7, "C": 10, "D": 2}
+function shortest(g, start, goal):
+  dist = {}
+  before = {}
+  done = {}
+  for name in g:
+    dist[name] = 999
+  dist[start] = 0
+  before[start] = ""
+  for round in range(0, length(g)):
+    u = ""
+    best = 999
+    for name in g:
+      if not (name in done):
+        if dist[name] < best:
+          best = dist[name]
+          u = name
+    if u == "":
+      break
+    done[u] = true
+    for v in g[u]:
+      new = dist[u] + g[u][v]
+      if new < dist[v]:
+        dist[v] = new
+        before[v] = u
+  if dist[goal] == 999:
+    return "no path"
+  route = goal
+  node = before[goal]
+  while node != "":
+    route = node + "-" + route
+    node = before[node]
+  return route
+print(shortest(g, "A", "E"))
+print(shortest(g, "A", "B"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The route and its time", "src": "g = {}\ng[\"A\"] = {\"B\": 4, \"C\": 2}\ng[\"B\"] = {\"A\": 4, \"C\": 1, \"D\": 4, \"E\": 7}\ng[\"C\"] = {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 10}\ng[\"D\"] = {\"B\": 4, \"C\": 8, \"E\": 2}\ng[\"E\"] = {\"B\": 7, \"C\": 10, \"D\": 2}\nfunction shortest(g, start, goal):\n  dist = {}\n  before = {}\n  done = {}\n  for name in g:\n    dist[name] = 999\n  dist[start] = 0\n  before[start] = \"\"\n  for round in range(0, length(g)):\n    u = \"\"\n    best = 999\n    for name in g:\n      if not (name in done):\n        if dist[name] < best:\n          best = dist[name]\n          u = name\n    if u == \"\":\n      break\n    done[u] = true\n    for v in g[u]:\n      new = dist[u] + g[u][v]\n      if new < dist[v]:\n        dist[v] = new\n        before[v] = u\n  if dist[goal] == 999:\n    return \"no path\"\n  route = goal\n  node = before[goal]\n  while node != \"\":\n    route = node + \"-\" + route\n    node = before[node]\n  return route\nprint(shortest(g, \"A\", \"E\"))\nprint(shortest(g, \"A\", \"B\"))"}]}} caption="`shortest(g, “A”, “E”)` prints `A-C-B-D-E`, and `shortest(g, “A”, “B”)` prints `A-C-B`. The route to E uses four cables and takes 2 + 1 + 4 + 2 = 9 minutes, while A–B–E would be 11. Walk it backwards: `before[E]` is D, `before[D]` is B, `before[B]` is C, `before[C]` is A, and `before[A]` is `“”`, which ends the loop. Each station is stuck in front of the text, so the route comes out in forward order without any reversing. If the goal can never be reached, `dist[goal]` is still 999 and the function returns `no path` before reading `before[goal]`, which would fail with “There is no key” for a station that was never improved." />
+
+One thing to notice: `before` changes every time a better time is found, so at the end it describes the final best route, not the first route that was tried. B was first reached from A; then C offered a faster way and `before[B]` became C. That is why the route to B is A–C–B and not A–B.
+
+## When Dijkstra gets it wrong: negative weights
+
+So far every cable takes a positive number of minutes. What if an edge has a negative weight? A courier company could offer a rebate for one cable (the company pays you 2 minutes back), and in finance an exchange can bring a bonus instead of a cost.
+
+Dijkstra's rule "the nearest unsettled station is final" depends on every cable adding time. If a cable can subtract time, a route that goes through a station that has not been settled yet may still turn out cheaper than the settled one, and Dijkstra never reopens a station it has marked done.
+
+Here is the smallest example. The arrows are one-way:
+
+- S → A costs 2
+- S → B costs 3
+- S → T costs 9
+- A → T costs 2
+- B → A costs -2
+
+The true best times from S are: B = 3; A = S → B → A = 3 - 2 = 1; T = S → B → A → T = 1 + 2 = 3. Now watch Dijkstra's linear scan on the same graph: it settles S at 0, then picks A at 2 (B is still at 3 at that moment), and A sets T = 2 + 2 = 4. Only after that is B settled, and B finds A = 1; but A is already done, so its cable to T is never relaxed again, and T stays at 4. Dijkstra prints `1 3 4` for A, B and T, and the last number is wrong.
+
+**Bellman–Ford** drops the "settle once" idea. It relaxes every edge, in any order, and repeats the whole sweep V - 1 times, where V is the number of stations. One sweep lets every route grow by one more edge, so after V - 1 sweeps every shortest route has been found (a shortest route with no negative loop never needs more than V - 1 edges). It is slower than Dijkstra, O(V × E) relaxations instead of O(V² + E), but it works with negative weights and can even tell you when a negative loop exists.
+
+```text
+g = {}
+g["S"] = {"A": 2, "B": 3, "T": 9}
+g["A"] = {"T": 2}
+g["B"] = {"A": -2}
+g["T"] = {}
+function bellman(g, start):
+  dist = {}
+  for name in g:
+    dist[name] = 999
+  dist[start] = 0
+  for round in range(0, length(g) - 1):
+    for u in g:
+      for v in g[u]:
+        new = dist[u] + g[u][v]
+        if new < dist[v]:
+          dist[v] = new
+  return dist
+d = bellman(g, "S")
+print(d["A"], d["B"], d["T"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One negative cable, and Bellman–Ford", "src": "g = {}\ng[\"S\"] = {\"A\": 2, \"B\": 3, \"T\": 9}\ng[\"A\"] = {\"T\": 2}\ng[\"B\"] = {\"A\": -2}\ng[\"T\"] = {}\nfunction bellman(g, start):\n  dist = {}\n  for name in g:\n    dist[name] = 999\n  dist[start] = 0\n  for round in range(0, length(g) - 1):\n    for u in g:\n      for v in g[u]:\n        new = dist[u] + g[u][v]\n        if new < dist[v]:\n          dist[v] = new\n  return dist\nd = bellman(g, \"S\")\nprint(d[\"A\"], d[\"B\"], d[\"T\"])"}]}} caption="`bellman(g, “S”)` prints `1 3 3` for A, B and T. In the first sweep the edges are relaxed in key order: S gives A = 2, B = 3 and T = 9; A lowers T to 4; then B's negative cable lowers A to 1. The second sweep uses the new A: 1 + 2 = 3, so T becomes 3. The third sweep changes nothing, and the loop ends after V - 1 = 3 sweeps. Run `dijkstra` from the previous sections on the same graph and it prints `1 3 4`: it settles A with 2 before B gets its chance, and after that A's cable is never looked at again." />
+
+So which tool for which map?
+
+| Situation | Method | Time |
+| --- | --- | --- |
+| every cable takes the same time | BFS | O(V + E) |
+| weights 0 or more | Dijkstra with a linear scan | O(V² + E) |
+| weights 0 or more, a big map | Dijkstra with a heap | O((V + E) log V) |
+| negative weights, no negative loop | Bellman–Ford | O(V × E) |
+| the best time between every pair | Floyd–Warshall | O(V³) |
+
+If a negative loop is reachable from the start, there is no shortest route at all: every trip round the loop saves you more time, so you can keep going round for ever. One extra sweep of Bellman–Ford that still improves something is the sign that this has happened.
+
+## Going deeper
+
+- **Why a settled station is safe.** Suppose u is the unsettled station with the smallest `dist`, and some route reaches u more cheaply by first going through another unsettled station x. That route costs at least `dist[x]` (to reach x) plus the rest of the way, which cannot be negative when all weights are 0 or more. Since x is unsettled, `dist[x]` is at least `dist[u]`. So the route cannot be cheaper than `dist[u]` after all. The start is settled first, and the same argument holds for every station after it. Negative weights break the "the rest cannot be negative" step, which is exactly what happened to T in the example.
+- **The heap version.** The linear scan goes through all V stations once per round to find the smallest `dist`: V × V checks. With a map of a whole country that is slow. Instead, keep a **min-heap** of (time, station) pairs: put the start in it, and each time a station's `dist` improves push the new pair. Pop the smallest pair; if that station is already done, ignore it; otherwise settle it and relax its cables. Each edge pushes at most one pair, so the total is O((V + E) log V). On our five stations both versions are instant; on a road map with a million junctions the difference is seconds against hours. That is how route planners work, usually with one more trick, the A* algorithm, which prefers stations that look close to the goal.
+- **Floyd–Warshall, or dynamic programming strikes again.** Want the best time between every pair of stations at once? Keep a table `dp[i][j]` = the best time from i to j, filled in with the edge weights (and 0 on the diagonal). Then for each station k, try using k as a middle stop for every pair: `dp[i][j] = min(dp[i][j], dp[i][k] + dp[k][j])`. After k has been tried for all pairs, every route that uses only stations up to k in the middle has been considered. Three nested loops, O(V³), and the same table from the dynamic programming lessons: the cell reads the row and column of k.
+- **Finding the negative loop.** In Bellman–Ford, run one more sweep after the V - 1 sweeps. If any edge can still be relaxed, there is a negative loop reachable from the start. Some versions of the algorithm also keep `before`, so the loop itself can be printed.
+- **One-way or two-way?** Our warehouse map is undirected: a cable works both ways, so every edge appears in both records. If some roads are one-way, list each edge in one record only and the same code finds the best one-way route. The only difference is in how the graph is written down.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the `new < dist[v]` check.** Writing `dist[v] = new` every time overwrites better times with worse ones. On our map Dijkstra then prints `{A: 7, B: 16, C: 19, D: 11, E: 9}`: the start itself ends up at 7, because E's cable back to B and the later cables keep replacing good numbers with bad ones.
+- **Picking the nearest station from all of them, not from the unsettled ones.** Without `not (name in done)` the start (always 0) is chosen every round, its cables offer nothing new, and the loop ends with `{A: 0, B: 4, C: 2, D: 999, E: 999}`: D and E were never reached.
+- **No `before[start]`.** The walk back ends at the start, so `before[start]` must exist (set to the empty text). Without it, rebuilding the route reads a key that is not there: "There is no key A".
+- **Using Dijkstra on negative weights.** It prints `1 3 4` where the right answer is 3. Settling early is only safe when every weight is 0 or more; for negative weights use Bellman–Ford.
+- **Undirected cable written in one record only.** If you write `g["A"]["C"] = 2` but leave `"A"` out of `g["C"]`, the map says there is a cable from A to C and none from C to A. Routes that need to travel the other way quietly disappear.
+
+<Note kind="life" title="Shortest paths around you">
+
+- Every maps app: junctions are nodes, roads are edges, and the weight is the driving time (or walking time, or fare). Dijkstra plus an A* hint is what finds your route.
+- The internet: the OSPF routing protocol inside large networks gives each link a cost and runs Dijkstra's algorithm, each router for itself, to fill its routing table.
+- A train or metro planner: "fewest changes" is BFS and "shortest time" is Dijkstra; the two can disagree, just like the courier's two-cable route.
+- A game character walking around obstacles: the map is a grid where the weight is terrain cost (roads cheap, mud expensive), and the path comes from Dijkstra on that grid.
+- A currency trader looking for the cheapest chain of exchanges (or the most profitable one, when some exchange rates act like negative weights): Bellman–Ford, including its check for a loop you could go round for ever.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does BFS give on a map whose cables have different times?", o: ["The fastest route", "The route with the fewest cables and the smallest time among those", "The route with the fewest cables, which may not be the fastest", "All routes, in order of time"], a: 2, why: "BFS treats every cable as one step, so it finds the route with the fewest edges. On the warehouse map that route is A–B–E at 11 minutes, while A–C–B–D–E takes 9." },
+  { q: "Dijkstra runs on the warehouse map from A, and C has just been settled. Which station is settled next?", o: ["D", "B", "E", "A"], a: 1, why: "After C is settled the times are A 0, C 2, B 3, D 10, E 12. Among the unsettled stations, B has the smallest time, 3, so B is next. (D then drops to 7 and E to 10 because of B.)" },
+  { q: "What does the `before` record do?", o: ["It remembers which station improved each time, so the route can be rebuilt backwards from the goal", "It stores the time from the start to every station", "It lists the stations already settled", "It counts the cables on the fastest route"], a: 0, why: "`before[v] = u` is written whenever a cable from u gives v a better time. Walking `before` from the goal back to the start rebuilds the route in reverse." },
+  { q: "With n stations and m cables, how long does Dijkstra take with the linear scan of an array?", o: ["O(log n)", "O(n × m)", "O(n!)", "O(n² + m)"], a: 3, why: "Each of the n rounds scans all n stations for the smallest unsettled `dist`, which is n² checks in total, and each cable is relaxed once, adding m. With a min-heap it becomes O((n + m) log n)." },
+  { q: "Which graph can make Dijkstra settle the wrong answer?", o: ["A graph with a thousand stations", "A graph with a negative-weight edge", "A graph with a cycle whose weights are all positive", "A graph with a station that has no cables"], a: 1, why: "Dijkstra assumes a settled station can never be improved later. A negative edge can make a route through a later station cheaper; on the S, A, B, T example it prints 4 for T when the best is 3. Bellman–Ford handles that case." }]} />
+
+<Exercise title="The cable from A to C is cut">
+
+The cable between A and C is cut: remove it from the map (both records, since the cable used to work in both directions). Take the `shortest` function from the lesson and make it also report the total time: return the route, a space, and the time as text. Print the result for A to E. Expected output: `A-B-D-E 10`.
+<Fragment slot="solution">
+
+```text
+g = {}
+g["A"] = {"B": 4}
+g["B"] = {"A": 4, "C": 1, "D": 4, "E": 7}
+g["C"] = {"B": 1, "D": 8, "E": 10}
+g["D"] = {"B": 4, "C": 8, "E": 2}
+g["E"] = {"B": 7, "C": 10, "D": 2}
+function shortest(g, start, goal):
+  dist = {}
+  before = {}
+  done = {}
+  for name in g:
+    dist[name] = 999
+  dist[start] = 0
+  before[start] = ""
+  for round in range(0, length(g)):
+    u = ""
+    best = 999
+    for name in g:
+      if not (name in done):
+        if dist[name] < best:
+          best = dist[name]
+          u = name
+    if u == "":
+      break
+    done[u] = true
+    for v in g[u]:
+      new = dist[u] + g[u][v]
+      if new < dist[v]:
+        dist[v] = new
+        before[v] = u
+  if dist[goal] == 999:
+    return "no path"
+  route = goal
+  node = before[goal]
+  while node != "":
+    route = node + "-" + route
+    node = before[node]
+  return route + " " + text(dist[goal])
+print(shortest(g, "A", "E"))
+```
+With the A–C cable gone, the first station settled from A is B at 4, and C is reached through B at 4 + 1 = 5. The old route A–C–B–D–E is no longer available, so E has to be reached through B and D: A–B–D–E = 4 + 4 + 2 = 10. The record printed by the lesson's version would be `{A: 0, B: 4, C: 5, D: 8, E: 10}`. If you removed the cable from `g["A"]` only, the map would still say that C is joined to A; it happens not to change this answer, because reaching A is never useful, but the map would be wrong. Removing both records keeps it honest.
+
+</Fragment>
+</Exercise>

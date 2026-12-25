@@ -16,3 +16,18 @@ export function paint() {
   document.querySelectorAll<HTMLElement | SVGElement>('[data-slug]').forEach((e) => e.classList.toggle('lit', d.includes(e.dataset.slug!)));
   document.querySelectorAll<HTMLElement>('[data-count]').forEach((e) => { e.textContent = String(d.length); });
 }
+
+/** Download the progress as a small file the reader can keep. */
+export function exportFile() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ nour: 1, done: done() })], { type: 'application/json' }));
+  a.download = 'nour-progress.json'; a.click(); URL.revokeObjectURL(a.href);
+}
+/** Merge a file made by exportFile. Returns false when the file is not one of ours. */
+export async function importFile(f: File) {
+  try {
+    const v = JSON.parse(await f.text());
+    if (v.nour !== 1 || !Array.isArray(v.done) || !v.done.every((x: unknown) => typeof x === 'string')) return false;
+    save([...done(), ...v.done]); return true;
+  } catch { return false; }
+}

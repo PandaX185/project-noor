@@ -1,0 +1,11 @@
+import { predict, fill, trace, order, bug, type Scene } from '../kit';
+export default [
+  { h: ["The order of calls", "ترتيب النداءات"], p: ["Put the server's calls in order.", "رتّب نداءات السيرفر."], do: ["drag them.", "اسحبهم."], more: ["socket, bind, listen, accept.", "socket وbind وlisten وaccept."],
+    stage: order({items:[["socket: get a socket", "socket: خد socket"], ["bind: claim a port", "bind: احجز port"], ["listen: start queuing clients", "listen: ابدأ تصفّ العملاء"], ["accept: take one client", "accept: خد عميل"]],mix:[1,3,0,2],ok:["The script of every server.", "سكريبت كل سيرفر."],no:["You need the socket before anything else.", "محتاج الـ socket قبل أي حاجة."]}) },
+  { h: ["Echo", "echo"], p: ["Run it. What did the client read back?", "شغّله. العميل قرا إيه؟"], do: ["reach the end.", "وصّل للآخر."], more: ["echo: hello.", "echo: hello."],
+    stage: trace({src:"inbox = {}\ninbox[\"server\"] = []\ninbox[\"client\"] = []\nfunction send(to, data):\n  inbox[to].add(data)\nfunction receive(who):\n  return inbox[who].pop(0)\nsend(\"server\", \"hello\")\nrequest = receive(\"server\")\nsend(\"client\", \"echo: \" + request)\nprint(receive(\"client\"))",ok:["Send, receive, reply, read.", "ابعت، استقبل، رد، اقرا."]}) },
+  { h: ["One at a time", "واحد واحد"], p: ["Run it. In what order are the clients served?", "شغّله. العملاء بيتخدموا بأنهي ترتيب؟"], do: ["reach the end.", "وصّل للآخر."], more: ["In arrival order, one after another.", "بترتيب الوصول، واحد ورا التاني."],
+    stage: trace({src:"queue = [\"Maya: hi\", \"Omar: hello\", \"Lina: salam\"]\nwhile length(queue) > 0:\n  msg = queue.pop(0)\n  parts = msg.split(\": \")\n  print(\"the server answers\", parts[0], \"- you said\", parts[1])",ok:["A slow client would block the others.", "عميل بطيء هيوقّف الباقي."]}) },
+  { h: ["Complete the reply", "كمّل الرد"], p: ["Make the server answer with \"echo: \" and the request.", "خلّي السيرفر يرد بـ \"echo: \" والطلب."], do: ["fill the blank.", "املا الفراغ."], more: ["Join the prefix to the request.", "ضيف البادئة للطلب."],
+    stage: fill({src:"request = \"hello\"\nprint(___ + request)",opts:["\"echo: \"", "\"\"", "\"echo\""],goal:"echo: hello",ok:["Now it says echo: hello.", "دلوقتي بيقول echo: hello."],no:["Which text keeps the space after the colon?", "أنهي نص بيحافظ على المسافة بعد النقطتين؟"]}) },
+] satisfies Scene[];

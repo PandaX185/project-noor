@@ -1,0 +1,178 @@
+---
+summary: "Counting sort does not compare values at all. It counts how many times each value occurs, turns those counts into positions, and writes the values out in order. Time and memory are O(n + k), where k is the biggest value. It is stable when equal items are placed left to right, and it is wonderful for small whole numbers and terrible for wide ranges like 1 and 1,000,000 together. This is the sort that walks around the comparison barrier."
+mission: "The warehouse's locker keys are numbered from 0 to 500, and I have 2,000 of them to put in order before the shift starts. Every key is a small whole number, and comparing them one by one feels like counting sheep. Is there a way to sort without comparing at all: just count how many keys have each number and then write them out? Show me that sort, and tell me when it stops being a good idea."
+minutes: 40
+needs: ["simple-sorts"]
+takeaways:
+  - "Counting sort keeps a `count` list with one slot for every possible value. First pass: for each value x, add 1 to `count[x]`. Second pass: walk the values from 0 to k and write each value as many times as it was counted."
+  - "Time O(n + k) and memory O(n + k), where n is the number of items and k is the biggest value. When k is about the same size as n, this is O(n): faster than any comparison sort can ever be."
+  - "Stable version: turn the counts into starting positions with a prefix sum, then place each item at its value's next free slot, walking the input left to right. Equal items keep their original order, which is what radix sort needs."
+  - "It needs whole-number keys in a small range 0..k. A range like 1 to 1,000,000 with only a few items wastes time and memory on empty buckets."
+refs:
+  - { title: "Counting sort (Wikipedia)", url: "https://en.wikipedia.org/wiki/Counting_sort", note: "The algorithm, stability and the radix sort connection." }
+  - { title: "Radix sort (Wikipedia)", url: "https://en.wikipedia.org/wiki/Radix_sort", note: "How one linear pass per digit sorts whole numbers." }
+  - { title: "VisuAlgo: sorting", url: "https://visualgo.net/en/sorting", note: "Run counting sort and watch the buckets fill." }
+---
+
+## Sorting without comparing
+
+Every sort so far decided where values go by comparing them: is a bigger than b? Counting sort never asks. If the values are whole numbers from 0 to k, it just counts how many of each one there are. Then it writes 0 as many times as it counted, then 1 as many times, and so on. What comes out is sorted.
+
+<Sim name="sortviz" opts={{"algos": ["counting"], "start": [4, 2, 2, 8, 3, 3, 1]}} caption="Press Counting sort and watch the buckets under the bars: every bar drops a +1 into its bucket. Then the values are written back into the list, starting from bucket 0. Keep an eye on the Comparisons counter: it stays at 0 the whole time, while Writes grows." />
+
+## One slot per value
+
+A list of scores from 0 to 8 needs nine slots, one for each possible score. Slot `v` holds how many times v appeared. Building it takes one walk over the data, because each value jumps straight to its own slot: no searching, no comparing.
+
+```text
+function count_scores(a, k):
+  count = []
+  for i in range(0, k + 1):
+    count.add(0)
+  for x in a:
+    count[x] = count[x] + 1
+  return count
+print(count_scores([4, 2, 2, 8, 3, 3, 1], 8))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A histogram of scores", "src": "function count_scores(a, k):\n  count = []\n  for i in range(0, k + 1):\n    count.add(0)\n  for x in a:\n    count[x] = count[x] + 1\n  return count\nprint(count_scores([4, 2, 2, 8, 3, 3, 1], 8))"}]}} caption="For 4, 2, 2, 8, 3, 3, 1 and k = 8 the counts are: 0 appears 0 times, 1 once, 2 twice, 3 twice, 4 once, 5, 6 and 7 never, and 8 once. That is 0, 1, 2, 2, 1, 0, 0, 0, 1. This is the same shape as a bar chart of the data, which is why it is called a **histogram**. Count the slots: the list has k + 1 = 9 entries, even though the data has only 7 values." />
+
+## Counting sort: write each value out in order
+
+Once you know how many of each value there are, the sorted list writes itself: go through the values from 0 to k and add each value `count[v]` times.
+
+```text
+function counting_sort(a, k):
+  count = []
+  for i in range(0, k + 1):
+    count.add(0)
+  for x in a:
+    count[x] = count[x] + 1
+  out = []
+  for v in range(0, k + 1):
+    for times in range(0, count[v]):
+      out.add(v)
+  return out
+print(counting_sort([4, 2, 2, 8, 3, 3, 1], 8))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One pass to count, one to write", "src": "function counting_sort(a, k):\n  count = []\n  for i in range(0, k + 1):\n    count.add(0)\n  for x in a:\n    count[x] = count[x] + 1\n  out = []\n  for v in range(0, k + 1):\n    for times in range(0, count[v]):\n      out.add(v)\n  return out\nprint(counting_sort([4, 2, 2, 8, 3, 3, 1], 8))"}]}} caption="count[1] is 1, count[2] is 2, count[3] is 2, count[4] is 1, count[8] is 1, and the empty buckets add nothing. Writing them out gives 1, 2, 2, 3, 3, 4, 8. No two values were ever compared: the work is one pass over the n values, one pass over the k + 1 buckets, and n writes. That is O(n + k), and when k is about the same size as n it is O(n)." />
+
+## A stable counting sort: scores with names
+
+What if each item carries something else with it, like a name next to a score? Then equal scores must keep their original order. The trick is to turn the counts into **starting positions**. A value v starts after all the items with smaller values: `start[v] = count[0] + count[1] + ... + count[v - 1]`. Then walk the people from left to right, put each one at `out[start[score]]`, and move `start[score]` one slot to the right so the next person with the same score lands just after.
+
+```text
+function count_scores_of(people, k):
+  count = []
+  for i in range(0, k + 1):
+    count.add(0)
+  for p in people:
+    count[p[1]] = count[p[1]] + 1
+  return count
+function stable_by_score(people, k):
+  count = count_scores_of(people, k)
+  start = []
+  total = 0
+  for v in range(0, k + 1):
+    start.add(total)
+    total = total + count[v]
+  out = []
+  for i in range(0, length(people)):
+    out.add(nothing)
+  for p in people:
+    s = p[1]
+    out[start[s]] = p
+    start[s] = start[s] + 1
+  return out
+people = [["Omar", 3], ["Maya", 1], ["Ali", 3], ["Nour", 2]]
+print(stable_by_score(people, 3))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Equal scores keep their order", "src": "function count_scores_of(people, k):\n  count = []\n  for i in range(0, k + 1):\n    count.add(0)\n  for p in people:\n    count[p[1]] = count[p[1]] + 1\n  return count\nfunction stable_by_score(people, k):\n  count = count_scores_of(people, k)\n  start = []\n  total = 0\n  for v in range(0, k + 1):\n    start.add(total)\n    total = total + count[v]\n  out = []\n  for i in range(0, length(people)):\n    out.add(nothing)\n  for p in people:\n    s = p[1]\n    out[start[s]] = p\n    start[s] = start[s] + 1\n  return out\npeople = [[\"Omar\", 3], [\"Maya\", 1], [\"Ali\", 3], [\"Nour\", 2]]\nprint(stable_by_score(people, 3))"}]}} caption="The scores are 3, 1, 3, 2. start is 0 for score 1, 1 for score 2 and 2 for score 3: each score's block begins right after all the smaller scores. Omar goes to slot 2, Maya to slot 0, Ali to slot 3 (the second slot for score 3) and Nour to slot 1. Result: Maya 1, Nour 2, Omar 3, Ali 3. Omar is still before Ali, exactly as in the input. That is **stability**, and it is what lets you sort by one key and then by another." />
+
+## The catch: k is the range, not the count
+
+Counting sort costs O(n + k): the number of items plus the **size of the range**. A tiny list with one huge value is the worst case for it, because buckets are allocated and walked for every number in between, empty or not.
+
+```text
+function buckets_needed(a):
+  biggest = a[0]
+  for x in a:
+    if x > biggest:
+      biggest = x
+  return biggest + 1
+print(buckets_needed([4, 2, 2, 8, 3, 3, 1]))
+print(buckets_needed([1, 1000000]))
+print(buckets_needed([1000000, 1000001]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Small lists, huge ranges", "src": "function buckets_needed(a):\n  biggest = a[0]\n  for x in a:\n    if x > biggest:\n      biggest = x\n  return biggest + 1\nprint(buckets_needed([4, 2, 2, 8, 3, 3, 1]))\nprint(buckets_needed([1, 1000000]))\nprint(buckets_needed([1000000, 1000001]))"}]}} caption="The seven scores need 9 slots. The two values 1 and 1000000 need 1000001 slots, and 1000000 and 1000001 need 1000002 slots: a million and one empty buckets for two numbers. Counting sort needs whole numbers from 0 to k, and it is only fast when k is not much bigger than n. For a list like that, `a.sort()` or merge sort with its O(n log n) is far better." />
+
+## What it costs
+
+| | Counting sort | Merge sort |
+| --- | --- | --- |
+| Compares values? | never | yes |
+| Time | O(n + k) | O(n log n) always |
+| Memory | O(n + k) | O(n) |
+| Works on | whole numbers 0..k | anything comparable |
+| Stable | yes, when items are placed left to right | yes |
+| Shines when | k is about n or smaller | any data |
+
+## Going deeper: radix sort, and why O(n) is possible
+
+- **Why the n log n wall does not apply.** The lower bound of about n log₂ n comparisons only holds for sorts that learn about the data by comparing pairs. Counting sort learns from the value itself: `count[x]` jumps straight to the right bucket. No comparisons, no wall.
+- **Radix sort.** A number with several digits is sorted one digit at a time, from the last digit to the first, using a stable counting sort with only ten buckets (one per digit) on each pass. After d digits the list is sorted, and the cost is O(d · (n + 10)), which is linear when d is small. Stability is not optional here: it is what keeps the order from the earlier digits when two numbers tie on the current digit.
+- **Words.** Words can be sorted the same way, one character at a time. Or a counting sort on length, or on first letter when ties can stay in any order.
+- **When not to use it.** Negative numbers need an offset, fractions do not fit at all, and a wide range with few items wastes memory. That is why the built-in `a.sort()` still uses comparison-based algorithms: they work on anything comparable.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Allocating k slots instead of k + 1.** Values run from 0 to k, which is k + 1 different values. `range(0, k)` misses the largest value, and writing `count[k]` then fails.
+- **Using it on a huge range.** 1 and 1,000,000 need a million buckets between them. If k is much bigger than n, counting sort is slower and hungrier than a comparison sort.
+- **Forgetting that keys must be whole numbers from 0.** Negative values, fractions and words need another plan: an offset for negatives, radix sort for digits and words.
+- **Writing equal values back in reverse order.** Building the stable output from right to left reverses ties and silently breaks stability, which in turn breaks radix sort.
+- **Assuming it is always O(n).** The real cost is O(n + k). It is linear only when k is of the same order as n.
+
+<Note kind="life" title="Counting sort around you">
+
+- Election night: volunteers stack ballot papers into piles by candidate and count each pile. That is counting sort by hand.
+- A shelf of exam papers graded 0 to 100: count how many papers got each mark, then list the marks from 0 upward.
+- Radix sort is how punch-card sorters and many fast integer sorts work: one digit per pass, ten buckets each time.
+- A histogram in statistics is this count list drawn as a bar chart.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is the running time of counting sort on n values whose biggest value is k?", o: ["O(n log n)", "O(n + k)", "O(n²)", "O(k²)"], a: 1, why: "It walks the n values once to count them and the k + 1 buckets once to write them out, plus n writes." },
+  { q: "Why can counting sort be faster than merge sort?", o: ["It uses a bigger list", "It never compares values: each value goes straight to its own bucket", "It reads the input faster", "It skips duplicates"], a: 1, why: "Comparison sorts have to compare pairs. Counting sort uses the value itself as an index, so it learns where everything goes without a single comparison." },
+  { q: "When is counting sort a bad choice?", o: ["The list has many duplicates", "The list is already sorted", "The values span a huge range, like 1 and 1,000,000 with only 5 items", "The list holds only 0 and 1"], a: 2, why: "The cost is O(n + k), and k is the biggest value, not the number of items. A range of a million with five items builds a million buckets for almost nothing." },
+  { q: "In the stable version, what do the starting positions hold?", o: ["The number of times each value appears", "The first output slot where each value's block begins", "The position of each item in the input", "The final sorted position of every item"], a: 1, why: "start[v] is the sum of the counts of all values smaller than v, so it is the first slot of v's block. After placing an item, start[v] moves one slot right for the next item with the same value." },
+  { q: "What happens to Omar and Ali, who both scored 3, in the stable counting sort?", o: ["Ali comes before Omar because 3 is bigger", "Omar stays before Ali because items are placed left to right", "One of them is dropped", "They are sorted by name"], a: 1, why: "Both scored 3; Omar appears first in the input and is placed first. Stable means equal keys keep their original relative order." }]} />
+
+<Exercise title="Who won the vote?">
+
+Votes for five candidates numbered 0 to 4 arrived as `[2, 0, 2, 4, 2, 1, 4, 0]`. Build the count list with a loop (no hand-written numbers), print it, then find the candidate with the most votes by scanning the counts and print their number. Expected output: the counts list, then the winner's number.
+<Fragment slot="solution">
+
+```text
+votes = [2, 0, 2, 4, 2, 1, 4, 0]
+count = []
+for i in range(0, 5):
+  count.add(0)
+for v in votes:
+  count[v] = count[v] + 1
+print(count)
+best = 0
+for c in range(1, 5):
+  if count[c] > count[best]:
+    best = c
+print(best)
+```
+The counts are `[2, 1, 3, 0, 2]`: candidate 0 has 2 votes, 1 has 1, 2 has 3, 3 has none and 4 has 2. Scanning from 1 to 4, only candidate 2 beats the best so far, so the winner is candidate 2. The same count list is the first half of a counting sort: writing the votes out sorted would give 0, 0, 1, 2, 2, 2, 4, 4.
+
+</Fragment>
+</Exercise>

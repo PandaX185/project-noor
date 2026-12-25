@@ -1,0 +1,165 @@
+---
+summary: "An IP address gets a packet to the right computer, but a computer runs many programs at once. A port number says which program inside. Learn what ports are, the well-known ones, how UDP adds just ports and a checksum on top of IP, why that \"unreliable\" simplicity is exactly right for DNS, calls, games and QUIC, and how it compares to TCP."
+mission: "The packet reaches the right building, and now it must reach the right desk. The building has hundreds of desks: one for web requests, one for the phone directory, one for time. A short number on the envelope names the desk. Some letters are so small and urgent that nobody wants a receipt: a postcard that asks one question, \"what time is it?\"."
+minutes: 28
+needs: ["nat"]
+takeaways:
+  - "A **port** is a 16-bit number (0 to 65535) that selects a **program** on a machine. IP address + port = a precise endpoint."
+  - "Well-known ports: 80 HTTP, 443 HTTPS, 53 DNS, 22 SSH, 25 SMTP. Servers **listen** on a port; clients use a temporary (**ephemeral**) one."
+  - "**UDP** adds only ports (and an optional checksum) to IP: no connection, no ordering, no resending, no flow control. Header: 8 bytes."
+  - "UDP is the right tool when **speed and low delay** matter more than perfection: DNS, voice/video, games, and as the base for **QUIC** (HTTP/3)."
+refs:
+  - { title: "RFC 768: User Datagram Protocol", url: "https://www.rfc-editor.org/rfc/rfc768", note: "The whole UDP specification is about three pages." }
+  - { title: "IANA: Service names and port numbers", url: "https://www.iana.org/assignments/service-names-port-numbers/", note: "The official list of well-known ports." }
+  - { title: "QUIC explained (Cloudflare)", url: "https://www.cloudflare.com/learning/ddos/what-is-quic/", note: "How a modern protocol is built on UDP." }
+---
+
+## Ports: which program?
+
+One computer runs a browser, a mail client, a game and a music app, all using the network at once. When a packet arrives, the operating system must know which one it belongs to. The **port number** does that: **demultiplexing** (sorting incoming packets to the right program).
+
+```text
+services = {}
+services["53"] = "DNS server"
+services["80"] = "web server"
+services["443"] = "secure web server"
+services["123"] = "time server"
+function deliver(port, data):
+  if text(port) in services:
+    print("port", port, "->", services[text(port)], "gets", data)
+  else:
+    print("port", port, "-> nobody listens, the packet is dropped")
+deliver(80, "GET /")
+deliver(53, "who is example.com?")
+deliver(9999, "hello?")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A switchboard of services", "src": "services = {}\nservices[\"53\"] = \"DNS server\"\nservices[\"80\"] = \"web server\"\nservices[\"443\"] = \"secure web server\"\nservices[\"123\"] = \"time server\"\nfunction deliver(port, data):\n  if text(port) in services:\n    print(\"port\", port, \"->\", services[text(port)], \"gets\", data)\n  else:\n    print(\"port\", port, \"-> nobody listens, the packet is dropped\")\ndeliver(80, \"GET /\")\ndeliver(53, \"who is example.com?\")\ndeliver(9999, \"hello?\")"}]}} caption="Each port is like an extension number. Packets for 80 reach the web server, those for 53 the DNS server. A packet for port 9999, where nobody listens, is dropped (TCP would send back a “refused”, and UDP an ICMP “port unreachable”)." />
+
+A connection is identified by **four things**: source IP, source port, destination IP, destination port (plus the protocol). That is why one server on port 443 can talk to thousands of clients: each client has a different source address or port.
+
+| Range | Use |
+| --- | --- |
+| 0 to 1023 | **Well-known**: assigned services; on Linux/macOS only an administrator may listen here |
+| 1024 to 49151 | **Registered**: applications (PostgreSQL 5432, MySQL 3306, many games) |
+| 49152 to 65535 | **Ephemeral**: picked by your OS for outgoing connections |
+
+Common ones to know: **22** SSH, **25/587** email sending, **53** DNS, **80** HTTP, **123** NTP (time), **443** HTTPS, **3389** Remote Desktop, **5432** PostgreSQL, **6379** Redis.
+
+## UDP: the postcard
+
+**UDP** (User Datagram Protocol) is as thin as a protocol can be. Its header has only four fields:
+
+| Field | Size |
+| --- | --- |
+| Source port | 2 bytes |
+| Destination port | 2 bytes |
+| Length | 2 bytes |
+| Checksum | 2 bytes |
+
+Everything else is missing, on purpose:
+
+- **No connection:** no handshake. Send the first datagram immediately.
+- **No guaranteed delivery:** lost datagrams are not noticed or resent.
+- **No ordering:** datagram 3 may arrive before 2.
+- **No flow or congestion control:** UDP sends as fast as the program asks.
+- **Message boundaries are kept:** one send is one datagram (unlike TCP's stream of bytes).
+
+```text
+sent = [1, 2, 3, 4, 5, 6]
+lost = [2, 5]
+received = []
+for p in sent:
+  if not (p in lost):
+    received.add(p)
+print("sent", sent)
+print("received", received)
+print("UDP does not resend, so the application decides what missing", lost, "means")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "What UDP does not repair", "src": "sent = [1, 2, 3, 4, 5, 6]\nlost = [2, 5]\nreceived = []\nfor p in sent:\n  if not (p in lost):\n    received.add(p)\nprint(\"sent\", sent)\nprint(\"received\", received)\nprint(\"UDP does not resend, so the application decides what missing\", lost, \"means\")"}]}} caption="Six messages were sent and four arrived. Nobody told the sender, and nobody resent them. Whether that matters is up to the **application**: a video call just skips the lost frame, and a game uses the newest position anyway." />
+
+<Sim name="net" opts={{"mode": "path", "hops": ["phone", "wifi", "router", "ISP", "server"], "loss": 30}} caption="Send a packet down a lossy path, without retries. Press the button several times: sometimes it arrives, sometimes it vanishes, and nobody is told." />
+
+## Why would anyone choose unreliable?
+
+Because reliability costs **time**. If a video frame is lost, waiting a second to resend it would make the picture freeze, and by then the frame is out of date. A fresh frame is better than a perfect old one. Likewise:
+
+| Use | Why UDP |
+| --- | --- |
+| **DNS** | One small question and one small answer. A handshake would double the time. The app just retries |
+| **Voice and video calls** | Late data is useless data. Skip it |
+| **Online games** | Position updates 60 times a second. Old ones do not matter |
+| **Live streaming** | Same idea |
+| **DHCP, NTP, SNMP** | Tiny request and reply |
+| **QUIC / HTTP/3** | Builds its own reliability, streams and encryption **inside UDP**, so it can improve without waiting for operating systems to change TCP |
+| **Broadcast / multicast** | One to many (TCP is one to one) |
+
+## UDP against TCP (preview)
+
+| | UDP | TCP (next lesson) |
+| --- | --- | --- |
+| Connection | None | Handshake first |
+| Delivery | Best effort | Guaranteed, in order |
+| Speed, delay | Lowest | Higher (setup, waiting for ACKs) |
+| Header | 8 bytes | 20 bytes or more |
+| Typical | Real-time, short exchanges | Web pages, email, files |
+
+## Real systems
+
+| | Notes |
+| --- | --- |
+| **Linux, macOS, Windows** | All expose UDP through sockets (a later lesson). The kernel keeps a per-socket **buffer**: if the program is too slow, the buffer fills and the kernel **silently drops** datagrams. Default buffer sizes differ per system and can be raised |
+| **Firewalls and NAT** | Treat UDP carefully. Since there is no connection, they track a "flow" with a **timeout** (often 30 to 120 seconds) |
+| **Some corporate networks** | Block or rate-limit UDP, which is why video calls fall back to TCP there |
+
+**Why do they differ?** The protocol is a 1980 standard that nobody changes. What differs are **defaults and limits** in each operating system, such as the socket buffer, which is a common hidden cause of "my UDP service loses packets under load".
+
+## Going deeper: UDP is also abused
+
+Because UDP needs no handshake and the source address can be **forged** (spoofed), attackers use it for **amplification** attacks: they send a small request to a public server (DNS, NTP, memcached) with the **victim's address** as the source, and the server sends a much bigger reply to the victim. The fix is on the servers (rate limits, restricting open services) and on networks (blocking spoofed sources). The attacks lesson comes back to this.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using UDP and expecting TCP's guarantees.** Add your own ack and retry if you need them.
+- **Sending huge datagrams** that fragment. Keep them under about 1,200 bytes to be safe.
+- **Not handling lost or reordered messages** in the program.
+- **Leaving open UDP services on the internet** that can be used for amplification.
+
+</Note>
+
+<Note kind="life" title="Ports and UDP around you">
+
+- An apartment block: the building address is the IP, and the flat number is the port.
+- A postcard "Wish you were here" against a registered parcel: the postcard may be lost, and it is cheap and fast.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a port number select?", o: ["A computer", "A program on a computer", "A router", "A cable"], a: 1, why: "Together with the IP, an endpoint." },
+  { q: "Which is true of UDP?", o: ["It guarantees delivery", "It adds ports and a checksum, nothing more", "It orders packets", "It needs a handshake"], a: 1, why: "A thin layer over IP." },
+  { q: "Why do games and calls often choose UDP?", o: ["They need encryption", "Old data is useless, and waiting costs more than losing", "UDP is secure", "UDP never loses"], a: 1, why: "Fresh beats perfect." },
+  { q: "What port does HTTPS use by default?", o: ["80", "22", "443", "25"], a: 2, why: "443 for secure web." }]} />
+
+<Exercise title="a port table">
+
+Add port 22 as "SSH server" to the table, and deliver a message to it.
+<Fragment slot="solution">
+
+```text
+services = {}
+services["22"] = "SSH server"
+services["80"] = "web server"
+function deliver(port, data):
+  if text(port) in services:
+    print("port", port, "->", services[text(port)], "gets", data)
+  else:
+    print("port", port, "-> nobody listens")
+deliver(22, "login")
+```
+
+It prints `port 22 -> SSH server gets login`.
+
+</Fragment>
+</Exercise>

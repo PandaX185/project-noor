@@ -1,0 +1,168 @@
+---
+summary: "البرنامج وصفة قاعدة على الـ disk. الـ process هي الوصفة وهي بتتطبخ دلوقتي، بذاكرتها وبمكانها في الكود وبملف معلومات الـ kernel محتفظة بيه. هتشوف الـ process مكوّنة من إيه، وبتعيش وتموت إزاي، وLinux وmacOS وWindows كل واحد بيعمل واحدة إزاي."
+mission: "رادار البرج بيظهر عشرات النقط. كل نقطة برنامج عايش دلوقتي. قبل ما أوجّههم لازم أعرف البرج محتفظ بإيه بالظبط عن كل واحد، عشان يتوقّف ويصحى من غير ما ينسى حاجة."
+minutes: 34
+needs: ["kernel", "system-calls"]
+takeaways:
+  - "البرنامج ملف. والـ process هي نسخة شغّالة منه، والبرنامج الواحد ممكن يبقى له processes كتير."
+  - "الـ kernel بتحتفظ بـ process control block لكل process: رقمها وحالتها والـ registers المحفوظة وخريطة الذاكرة والملفات المفتوحة."
+  - "الـ process بتتنقل بين ready وrunning وwaiting، والـ context switch بتحفظ واحدة وتحمّل التانية."
+  - "أنظمة Unix بتعمل process بنسخ (fork) وبعدين استبدال (exec). وWindows بتبني واحدة جديدة مباشرة (CreateProcess)."
+refs:
+  - { title: "OSTEP: The Abstraction: The Process", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-intro.pdf", note: "فصل الكتاب عن يعني إيه process وبتغيّر حالتها إزاي." }
+  - { title: "Windows Internals: Processes and Jobs", url: "https://learn.microsoft.com/en-us/windows/win32/procthread/processes-and-threads", note: "إزاي Windows بتوصف الـ processes والـ threads للبرامج." }
+---
+
+## وصفة وطبيخ
+
+الـ **program** ملف: تعليمات وبيانات قاعدة على الـ disk ومبتعملش حاجة. الـ **process** هي برنامج **شغّال**. الفرق زي وصفة في كتاب ووجبة على النار. تقدر تطبخ نفس الوصفة تلات مرات مع بعض، وساعتها عندك تلات processes من برنامج واحد: تلات شبابيك متصفح، كل واحد بصفحاته وذاكرته.
+
+كل process ليها:
+
+- **address space** خاصة بيها، رؤية خاصة للذاكرة (درس الـ paging بيشرح إزاي)
+- **مكانها في الكود** (الـ program counter) وـregisters خاصة
+- قايمة **ملفات مفتوحة** واتصالات
+- **صاحب** (المستخدم اللي شغّالة باسمه)، وهو اللي بيحدد مسموحلها بإيه
+
+## كارت البرج
+
+الـ kernel محتاجة كارت لكل process، عشان توقّفها وتكمّل بعدين من نفس النقطة. السجل ده هو **process control block** (**PCB**). في Linux هو structure كبير اسمه `task_struct`، والأنظمة التانية عندها نفس الحاجة بأسامي تانية. فيه الـ **pid** (رقم الـ process) والـ **state** والـ registers المحفوظة وخريطة الذاكرة والملفات المفتوحة والـ parent.
+
+```text
+table = []
+function spawn(name):
+  p = {pid: length(table) + 1, name: name, state: "ready"}
+  table.add(p)
+  return p
+a = spawn("music")
+b = spawn("mail")
+a["state"] = "running"
+for p in table:
+  print(p["pid"], p["name"], p["state"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "جدول processes صغير", "src": "table = []\nfunction spawn(name):\n  p = {pid: length(table) + 1, name: name, state: \"ready\"}\n  table.add(p)\n  return p\na = spawn(\"music\")\nb = spawn(\"mail\")\na[\"state\"] = \"running\"\nfor p in table:\n  print(p[\"pid\"], p[\"name\"], p[\"state\"])"}]}} caption="كل spawn بتضيف كارت. واحدة بس `running` هنا لأن عندنا core واحدة، والتانية مستنية." />
+
+## حياة الـ process
+
+الـ process دايمًا في واحدة من كام **حالة**:
+
+| الحالة | معناها |
+| --- | --- |
+| **New** | بتتعمل |
+| **Ready** | تقدر تشتغل دلوقتي، ومستنية معالج |
+| **Running** | بتستخدم المعالج |
+| **Waiting** (blocked) | مش قادرة تكمّل لحد ما يحصل حاجة، زي قراية من disk أو ضغطة زرار |
+| **Terminated** | خلصت. الـ kernel لسه محتفظة بسجل صغير لحد ما الـ parent ياخد النتيجة (و"zombie" لحد ساعتها) |
+
+الـ scheduler (الدرس الجاي) بيختار مين يروح من ready لـ running. والـ process بتروح waiting لما تطلب حاجة بطيئة، عشان المعالج ميقعدش فاضي، وترجع ready لما الرد يوصل.
+
+## الـ context switch
+
+عشان توقّف process، الـ kernel **بتحفظ** registers المعالج (ومنها الـ program counter) في كارتها، وبعدين **بتحمّل** الـ registers المحفوظة في الكارت اللي بعده. ده **context switch**. بعده الـ process الجديدة بتكمّل كأنها عمرها ما اتقطعت.
+
+```text
+saved = {}
+cpu = {pc: 12, acc: 3}
+function switch_to(old, new):
+  saved[old] = {pc: cpu["pc"], acc: cpu["acc"]}
+  s = saved[new]
+  cpu["pc"] = s["pc"]
+  cpu["acc"] = s["acc"]
+saved["mail"] = {pc: 40, acc: 7}
+switch_to("music", "mail")
+print("cpu now", cpu["pc"], cpu["acc"])
+switch_to("mail", "music")
+print("cpu now", cpu["pc"], cpu["acc"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "كارتين ومعالج واحد", "src": "saved = {}\ncpu = {pc: 12, acc: 3}\nfunction switch_to(old, new):\n  saved[old] = {pc: cpu[\"pc\"], acc: cpu[\"acc\"]}\n  s = saved[new]\n  cpu[\"pc\"] = s[\"pc\"]\n  cpu[\"acc\"] = s[\"acc\"]\nsaved[\"mail\"] = {pc: 40, acc: 7}\nswitch_to(\"music\", \"mail\")\nprint(\"cpu now\", cpu[\"pc\"], cpu[\"acc\"])\nswitch_to(\"mail\", \"music\")\nprint(\"cpu now\", cpu[\"pc\"], cpu[\"acc\"])"}]}} caption="registers بتاعة `music` اتخزنت، وبتاعة `mail` اتحمّلت. ولما نرجع، music بترجع زي ما كانت بالظبط." />
+
+الـ switch **تكلفة صافية**: مفيش حاجة مفيدة بتتحسب وهو بيحصل، والـ caches بتبرد. عشان كده الـ kernel مبتبدّلش كتير (الدرس الجاي عن قد إيه).
+
+## الـ process بتتولد إزاي
+
+في **أنظمة Unix-like** (Linux وmacOS) الـ process الجديدة بتتعمل على خطوتين. **`fork`** بتعمل نسخة من الـ process اللي نادت، برقم جديد ونفس محتوى الذاكرة. وبعدين الـ child بتنادي **`exec`** عشان تستبدل نفسها ببرنامج تاني. الـ shell بيعمل كده كل مرة بتكتب أمر.
+
+```text
+function fork(parent):
+  return {pid: parent["pid"] + 100, memory: parent["memory"].copy(), parent: parent["pid"]}
+shell = {pid: 1, memory: ["a", "b"], parent: 0}
+kid = fork(shell)
+kid["memory"].add("c")
+print(shell["memory"])
+print(kid["memory"])
+print(kid["pid"], kid["parent"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "نسخة بتمشي في طريقها", "src": "function fork(parent):\n  return {pid: parent[\"pid\"] + 100, memory: parent[\"memory\"].copy(), parent: parent[\"pid\"]}\nshell = {pid: 1, memory: [\"a\", \"b\"], parent: 0}\nkid = fork(shell)\nkid[\"memory\"].add(\"c\")\nprint(shell[\"memory\"])\nprint(kid[\"memory\"])\nprint(kid[\"pid\"], kid[\"parent\"])"}]}} caption="الـ child بتبدأ بنفس ذاكرة الـ parent بس عندها نسختها. الإضافة على ليستة الـ child مبتغيّرش ليستة الـ parent." />
+
+الأنظمة الحقيقية مبتنسخش الذاكرة كلها مرة واحدة. بتستخدم **copy-on-write**: الـ parent والـ child بيتشاركوا صفحات الذاكرة لحد ما واحد يكتب، وصفحة واحدة بس هي اللي بتتنسخ.
+
+في **Windows** مفيش fork. `CreateProcess` بتبني process جديدة لبرنامج بالاسم في نداء واحد. ده أبسط في التفكير لكن مينفعش يعمل حركة "انسخ نفسي".
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| الإنشاء | `fork` / `clone` وبعدين `exec` | `fork` و`exec` وكمان `posix_spawn` الأسرع | `CreateProcess` |
+| اللي الـ kernel بتحتفظ بيه | `task_struct` | process من BSD فوق **task** من Mach | object اسمه `EPROCESS` بنوصله بـ handles |
+| الـ process والـ thread | الاتنين "tasks". والـ thread هي task بتشارك الذاكرة | الـ task بتملك الذاكرة والـ threads بتشتغل جواها | الـ process حاوية. والـ threads هي اللي بتتجدول |
+| بعد ما تخلص | zombie لحد ما الـ parent ينادي `wait` | زي كده | الـ kernel object عايش طول ما حد ماسك handle ليه |
+| أول process | `init` / `systemd` (pid 1) | `launchd` (pid 1) | الـ Session Manager (`smss.exe`) وبعدين غيره |
+
+**ليه بيختلفوا؟** Unix اتعمل عشان برامج صغيرة تشغّل برامج تانية بتكلفة رخيصة، فـ `fork` و`exec` صغيرين ويتركّبوا بحرية. وWindows NT اتصمم حوالين الـ objects والـ handles، وتشغيل تطبيقات رسومية بإعدادات كتير في نداء واحد. وLinux بعدين خلّى الـ threads والـ processes تقريبًا نفس الحاجة، لأن ده بسيط وسريع. أما Windows فسابهم فكرتين منفصلتين تمامًا.
+
+## ندخل أعمق: zombies وorphans وdaemons
+
+- **Zombie:** child خلصت، والـ parent لسه ماسألش على exit code بتاعها. مبتستهلكش ذاكرة غير كارتها. لو كتير يبقى فيه parent مش بينادي `wait`.
+- **Orphan:** child مات الـ parent بتاعها قبلها. أول process بتتبنّاها، فدايمًا فيه حد بيلمّها.
+- **Daemon** (اسمها **service** في Windows): process بتشتغل في الخلفية من غير نافذة، زي web server أو مدير الطباعة.
+- **Process groups وsessions:** الـ kernel بتجمّع الـ processes عشان Ctrl+C في terminal توقّف كل اللي تبع نفس الشغلانة.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن البرنامج والـ process نفس الحاجة.** افتح نفس البرنامج مرتين وهيبقى عندك processes اتنين.
+- **تفتكر إن الـ context switch ببلاش.** ليها تكلفة، فالتبديل ألف مرة في الثانية من غير سبب بيبطّئ كل حاجة.
+- **تتوقع إن child من fork بتشارك المتغيرات مع الـ parent.** هي بتاخد نسخة. والتغيير في واحدة مش باين في التانية.
+
+</Note>
+
+<Note kind="life" title="الـ processes حواليك">
+
+- وصفة واحدة بتتطبخ في تلات مطابخ في نفس الوقت: نفس التعليمات ومكونات منفصلة.
+- أمينة مكتبة بتحط علامة في كتابك عشان تخدم حد تاني، وبعدين تفتحه على صفحتك.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه الصح عن البرنامج والـ process؟", o: ["نفس الحاجة", "الـ process ملف على الـ disk", "البرنامج الواحد ممكن يبقى له processes كتير", "البرنامج له حالة واحدة والـ process ملهاش"], a: 2, why: "البرنامج وصفة، والـ process مرة طبخ منها." },
+  { q: "الـ kernel بتحفظ إيه في الـ context switch؟", o: ["الـ disk", "باسورد المستخدم", "الـ registers ومنها الـ program counter في الـ process control block", "ولا حاجة"], a: 2, why: "من غير الـ registers المحفوظة الـ process مش هتكمّل من مكانها." },
+  { q: "`fork` بتعمل إيه في Linux وmacOS؟", o: ["بتشغّل برنامج جديد من ملف", "بتعمل نسخة من الـ process اللي نادتها", "بتقتل الـ process", "بتبدّل لـ kernel mode بس"], a: 1, why: "غالبًا بتتبعها exec اللي بتستبدل النسخة ببرنامج تاني." },
+  { q: "ليه الـ process بتروح waiting لما تقرا من الـ disk؟", o: ["عشان بتتعاقب", "الـ disk محتاج process", "عشان المعالج يشغّل process تانية وهي مستنية", "الـ kernel مليانة"], a: 2, why: "الانتظار هو طريقة الحاجة البطيئة عشان متضيّعش المعالج." }]} />
+
+<Exercise title="جدول بتلات processes">
+
+استخدم `spawn` من المثال الأول وأنشئ تلات processes: "music" و"mail" و"game". خلّي "game" running و"music" waiting. اطبع الكروت التلاتة.
+<Fragment slot="solution">
+
+```text
+table = []
+function spawn(name):
+  p = {pid: length(table) + 1, name: name, state: "ready"}
+  table.add(p)
+  return p
+a = spawn("music")
+b = spawn("mail")
+c = spawn("game")
+c["state"] = "running"
+a["state"] = "waiting"
+for p in table:
+  print(p["pid"], p["name"], p["state"])
+```
+
+الكروت records في جدول. تغيير الحالة معناه تغيير field واحد. الـ scheduler في الـ kernel بيعمل بالظبط كده، بس بحقول أكتر بكتير.
+
+</Fragment>
+</Exercise>

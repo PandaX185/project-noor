@@ -1,0 +1,149 @@
+---
+summary: "الـ kernel لازم تقرر، مع كل فتح ملف وكل system call، مين بيطلب وهل مسموحله. هتتعلم الهويات والمالكين والمجموعات وbits الـ read-write-execute وقوايم الوصول، وصلاحيات root وAdministrator الخاصة، وLinux وmacOS وWindows بيحموا النظام من الناس والبرامج عليه إزاي."
+mission: "مش كل طيار مسموحله يدخل كل هنجر. الطيار بيوري بادج عند الباب. والحارس بيفحصه على قايمة الهنجر ده، ومبيهتمش الطيار بيقول هو مين. محتاج نظام البادجات والقايمة، ومحتاج أحرص مع المفتاح الرئيسي الواحد."
+minutes: 30
+needs: ["processes", "files"]
+takeaways:
+  - "كل process بتشتغل كـ user (وgroups). كل ملف ليه owner وgroup وصلاحيات للـ owner والـ group والباقي (others)."
+  - "في Unix الصلاحيات bits قراية وكتابة وتنفيذ لتلات فئات، وغالبًا بتتكتب تلات أرقام octal زي 754."
+  - "Windows بتستخدم access control lists (ACLs): قايمة allow وdeny لكل object، بتتفحص بالترتيب."
+  - "Least privilege: ادّي كل برنامج ومستخدم اللي محتاجه بس. والحساب القوي (root وAdministrator) يتستخدم نادرًا."
+refs:
+  - { title: "Linux man page: chmod(1)", url: "https://man7.org/linux/man-pages/man1/chmod.1.html", note: "إزاي بتتظبط modes الملفات بحروف وأرقام." }
+  - { title: "Microsoft: Access control lists", url: "https://learn.microsoft.com/en-us/windows/win32/secauthz/access-control-lists", note: "إزاي Windows بتقرر مين يعمل إيه في object." }
+---
+
+## مين اللي بيطلب؟
+
+كل process شايلة **هوية**: الـ **user** اللي شغّالة باسمه، والـ **groups** اللي المستخدم فيها (أرقام، **uid** وـ**gids**). لما process تعمل system call، الـ kernel بتبص على الهوية دي، **مش على اللي البرنامج بيدّعيه**. والـ process مبتقدرش تغيّر هويتها بحرية: برامج مميّزة بس هي اللي تقدر تبدّل المستخدم (ده اللي بيحصل في الـ login).
+
+## صلاحيات Unix
+
+كل ملف عنده **owner** وـ**group** وتلات مجموعات **bits صلاحيات**، للـ **owner** وللـ **group** وللـ **others**. كل مجموعة فيها:
+
+- **r** (قراية)، قيمتها **4**
+- **w** (كتابة)، قيمتها **2**
+- **x** (تنفيذ، أو دخول directory)، قيمتها **1**
+
+```text
+function allowed(file, user, action):
+  if user == file["owner"]:
+    return action in file["owner_perms"]
+  return action in file["other_perms"]
+notes = {owner: "nour", owner_perms: "rw", other_perms: "r"}
+print(allowed(notes, "nour", "w"))
+print(allowed(notes, "sam", "w"))
+print(allowed(notes, "sam", "r"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مين يعمل إيه", "src": "function allowed(file, user, action):\n  if user == file[\"owner\"]:\n    return action in file[\"owner_perms\"]\n  return action in file[\"other_perms\"]\nnotes = {owner: \"nour\", owner_perms: \"rw\", other_perms: \"r\"}\nprint(allowed(notes, \"nour\", \"w\"))\nprint(allowed(notes, \"sam\", \"w\"))\nprint(allowed(notes, \"sam\", \"r\"))"}]}} caption="الـ owner يقدر يقرا ويكتب. والباقي يقرا بس. الـ kernel بتختار قاعدة الـ owner لما المستخدم يبقى الـ owner، وقاعدة الباقي غير كده." />
+
+جمع القيم بيدّي رقم لكل فئة، فـ `rw-` هي 6 وـ`r--` هي 4. والملف بـ mode **640** يقرا ويكتب للـ owner، وللـ group قراية بس، وللباقي ولا حاجة.
+
+```text
+function mode_digit(r, w, x):
+  d = 0
+  if r:
+    d = d + 4
+  if w:
+    d = d + 2
+  if x:
+    d = d + 1
+  return d
+print(mode_digit(true, true, false))
+print(mode_digit(true, false, false))
+print(mode_digit(true, true, true))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تحويل bits لأرقام", "src": "function mode_digit(r, w, x):\n  d = 0\n  if r:\n    d = d + 4\n  if w:\n    d = d + 2\n  if x:\n    d = d + 1\n  return d\nprint(mode_digit(true, true, false))\nprint(mode_digit(true, false, false))\nprint(mode_digit(true, true, true))"}]}} caption="rw هي 6، وr لوحدها 4، وrwx هي 7. تلات أرقام، زي 754، بتوصف الـ owner والـ group والباقي." />
+
+لـ **directory**، "read" معناها اعرض الأسامي، و"write" معناها زوّد أو شيل أسامي، و"execute" معناها عدّي منه عشان توصل للي جواه.
+
+## Access control lists
+
+تلات فئات أحيانًا بتبقى خشنة. "كل اللي في staff، ما عدا Sam." الـ **access control list** (ACL) قايمة entries، كل واحدة بتقول **مين** وـ**allow ولا deny**. النظام بيفحصها **بالترتيب** وبيستخدم أول واحدة تطابق.
+
+```text
+acl = [{who: "sam", allow: false}, {who: "staff", allow: true}]
+function check(user, groups):
+  for entry in acl:
+    if entry["who"] == user or entry["who"] in groups:
+      return entry["allow"]
+  return false
+print(check("sam", ["staff"]))
+print(check("amy", ["staff"]))
+print(check("bob", []))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أول مطابقة بتكسب", "src": "acl = [{who: \"sam\", allow: false}, {who: \"staff\", allow: true}]\nfunction check(user, groups):\n  for entry in acl:\n    if entry[\"who\"] == user or entry[\"who\"] in groups:\n      return entry[\"allow\"]\n  return false\nprint(check(\"sam\", [\"staff\"]))\nprint(check(\"amy\", [\"staff\"]))\nprint(check(\"bob\", []))"}]}} caption="Sam كمان في staff، لكن entry الـ deny بتاعته جاية الأول، فبيترفض. وAmy بتطابق staff فمسموحلها. وBob مبيطابقش حاجة، فالافتراضي لأ." />
+
+## الحساب القادر على كل حاجة
+
+بعض الأفعال لازم تتخطى القواعد: تثبيت برامج وفتح أرقام ports واطية وتغيير ملفات مستخدمين تانيين. الحساب اللي بيتخطى معظم الفحوصات هو **root** (uid 0) في Unix، وـ**Administrator** أو **SYSTEM** في Windows. برنامج شغّال كـ root وبيتخدع أو فيه bug يقدر يعمل أي حاجة، فالقاعدة هي **least privilege**: استخدم الحساب القوي لأقصر وقت، ولأصغر شغلانة.
+
+- **sudo** بتشغّل أمر واحد كـ root، بعد ما تسألك على الباسورد.
+- برامج **setuid** بتشتغل بقوة صاحبها، فلازم تتكتب بحرص شديد.
+- **UAC** في Windows بتطلب من المستخدم يأكّد قبل ما برنامج يستخدم قوة الـ administrator.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| النموذج الأساسي | owner وgroup وothers بـ `rwx`، وممكن **ACLs** | زي كده، وكمان **ACLs** | **ACLs** على كل object، بـ **SIDs** (security identifiers) للمستخدمين والمجموعات |
+| الحساب القوي | **root**، وـ**capabilities** أدق (بتقسّم قوى root لقطع صغيرة) | root (مقفول افتراضيًا، استخدم `sudo`)، ومحدود بـ **SIP** | **Administrator** وSYSTEM، وطلبات **UAC** |
+| طبقات إضافية | **SELinux** وـ**AppArmor** (mandatory access control) وـ**seccomp** | **System Integrity Protection** بتحمي ملفات النظام حتى من root، وـ**sandbox**، وـ**TCC** (طلبات صلاحية للكاميرا والملفات) | **Integrity levels** وـ**AppContainer** وـ**Defender** وكود موقّع |
+| التطبيقات وهي بتطلب | غالبًا بتثق في المستخدم | التطبيقات بتطلب صلاحية للكاميرا والملفات والموقع | UAC وصلاحيات التطبيقات للكاميرا والملفات |
+
+**ليه؟** Unix بدأت على أجهزة مشتركة باحتياجات بسيطة، فتلات فئات كفاية، وبساطتها لسه هي قوتها. وWindows NT اتصممت لشركات فيها أقسام، فاستخدمت قوايم بقواعد deny من الأول. وApple بتبني أمانها على فكرة إن **حتى برامج المستخدم نفسها مينفعش نثق فيها بعمى**، فتطبيق منزّل بيسأل قبل ما يلمس الكاميرا. ولما الهجمات لقت إن حساب root واحد قوي أوي، التلاتة ضافوا قطع أدق: capabilities وintegrity levels وSIP.
+
+## ندخل أعمق: sandboxes وnamespaces والتصميم الآمن
+
+- الـ **Sandbox** بيقيّد برنامج أكتر من حقوق المستخدم نفسه. الـ renderer بتاع صفحة في المتصفح مش مسموحله يفتح ملفات.
+- الـ **Capabilities** (بتاعة Linux) بتكسّر "root" لحوالي أربعين قوة منفصلة، زي ربط port واطي.
+- الـ **Mandatory access control** (SELinux) بيطبّق قواعد حطها administrator، وحتى صاحب الملف مبيقدرش يخفّفها.
+- **متثقش في المدخلات:** برنامج مميّز بياخد اسم ملف لازم يتأكد إن المستخدم فعلًا مسموحله يفتحه.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تشغّل كل حاجة كـ root أو Administrator.** bug واحد بيبقى سيطرة كاملة.
+- **`chmod 777`.** بتخلّي أي حد يقرا ويكتب وينفّذ. نادرًا بتبقى الحل الصح.
+- **تخبّي حاجة باسم صعب التخمين.** الصلاحيات، مش سرية الأسامي، هي الحماية.
+
+</Note>
+
+<Note kind="life" title="الصلاحيات حواليك">
+
+- كارت مفتاح الفندق: بيفتح أوضتك والجيم، ومبيفتحش الأدوار التانية.
+- مكتب مديرينه بس هم اللي يفتحوا الخزنة، والكل يقرا لوحة الإعلانات.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه الـ mode لملف مقروء ومكتوب للـ owner ومقروء لباقي الناس؟", o: ["777", "444", "644", "600"], a: 2, why: "الـ owner 4+2=6، والـ group 4، والباقي 4." },
+  { q: "مين بيحدد هوية الـ process؟", o: ["البرنامج نفسه", "الـ kernel، حسب طريقة ما اتشغّلت", "الملف", "المستخدم، بالكتابة"], a: 1, why: "البرنامج مبيقدرش يغيّر هويته بحرية." },
+  { q: "الـ ACL بتفحص إيه الأول؟", o: ["آخر entry", "الـ entries بالترتيب، وبتستخدم أول مطابقة", "الـ owner", "entries الـ deny بس"], a: 1, why: "الترتيب مهم: deny قبل allow بيكسب." },
+  { q: "إيه هو least privilege؟", o: ["برامج سريعة", "باسوردات ضعيفة", "إنك تدّي كل مستخدم وبرنامج القوة اللي محتاجها بس", "مفيش مستخدمين"], a: 2, why: "بيقلّل ضرر الأخطاء والهجمات." }]} />
+
+<Exercise title="قاعدة group">
+
+وسّع المثال الأول: زوّد field اسمه `group` بقيمة "staff" وـ`group_perms` بقيمة "r". اسمح للمستخدم اللي الـ group بتاعه "staff" بالقراية، ومش الكتابة.
+<Fragment slot="solution">
+
+```text
+function allowed(file, user, groups, action):
+  if user == file["owner"]:
+    return action in file["owner_perms"]
+  if file["group"] in groups:
+    return action in file["group_perms"]
+  return action in file["other_perms"]
+notes = {owner: "nour", owner_perms: "rw", group: "staff", group_perms: "r", other_perms: ""}
+print(allowed(notes, "sam", ["staff"], "r"))
+print(allowed(notes, "sam", ["staff"], "w"))
+print(allowed(notes, "bob", [], "r"))
+```
+
+Unix بتفحص الـ owner الأول، وبعدين الـ group، وبعدين الباقي، و**بتقف عند أول فئة بتنطبق**. Sam في الـ group، فقاعدة الـ group هي اللي بتقرر: يقرا لكن مش يكتب. وBob بيقع على الباقي، اللي ملهمش صلاحيات هنا.
+
+</Fragment>
+</Exercise>

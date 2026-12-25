@@ -1,0 +1,150 @@
+---
+summary: "One server can only hold so much data and take so many writes. Sharding splits the data across servers, each holding part. Learn how to choose a shard key, hash against range sharding, hot spots, the pain of cross-shard queries, and rebalancing, plus how real systems do it."
+mission: "The records office has outgrown its building: no more shelves fit. The answer is to split the archive across several buildings, each with a range of the files. The clerks must now know which building holds a given file, and any question that spans buildings gets slow and awkward. I want to learn how to cut well."
+minutes: 30
+needs: ["replication", "indexes"]
+takeaways:
+  - "**Sharding** (horizontal partitioning) splits one big table over several servers, by a **shard key**."
+  - "**Hash sharding** spreads rows evenly. **Range sharding** keeps neighbours together, good for range queries, bad for hot spots."
+  - "A query with the shard key goes to **one** shard. Without it, it must ask **all** (scatter-gather)."
+  - "Shard only when you must: it complicates joins, transactions and operations. First try indexes, caching, replicas and a bigger machine."
+refs:
+  - { title: "Vitess: How sharding works", url: "https://vitess.io/docs/", note: "Sharding MySQL at YouTube scale." }
+  - { title: "Citus: Choosing a distribution column", url: "https://docs.citusdata.com", note: "Sharding PostgreSQL in practice." }
+---
+
+## Why split?
+
+Two limits push you:
+
+- **Size:** the data no longer fits on one machine's disks.
+- **Write rate:** one leader cannot take all the writes (replicas help reads only).
+
+**Vertical scaling** (a bigger machine) is simplest, and works for a long time. **Horizontal scaling** (more machines) has no ceiling, but costs complexity.
+
+## Choosing where each row goes
+
+A **shard key** (say `user_id`) decides the shard. Two main ways:
+
+| | Hash | Range |
+| --- | --- | --- |
+| Rule | `hash(key) mod N` or consistent hashing | `1-1M` shard A, `1M-2M` shard B |
+| Spread | Even | Can be lumpy |
+| Range queries ("ids 100 to 200") | Ask every shard | One or two shards |
+| Hot spots | Rare | Common: new rows all land on the last range |
+
+```text
+hash_count = [0, 0, 0]
+range_count = [0, 0, 0]
+for uid in range(9, 15):
+  h = uid - 3 * (uid // 3)
+  hash_count[h] = hash_count[h] + 1
+  if uid <= 4:
+    r = 0
+  else:
+    if uid <= 8:
+      r = 1
+    else:
+      r = 2
+  range_count[r] = range_count[r] + 1
+print("newest 6 users by hash:", hash_count, "| by range:", range_count)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A hot shard", "src": "hash_count = [0, 0, 0]\nrange_count = [0, 0, 0]\nfor uid in range(9, 15):\n  h = uid - 3 * (uid // 3)\n  hash_count[h] = hash_count[h] + 1\n  if uid <= 4:\n    r = 0\n  else:\n    if uid <= 8:\n      r = 1\n    else:\n      r = 2\n  range_count[r] = range_count[r] + 1\nprint(\"newest 6 users by hash:\", hash_count, \"| by range:\", range_count)"}]}} caption="The newest six users, with ids 9 to 14, were spread 2, 2, 2 by hash. By range, **all six** landed on the last shard, which takes every new write while the others rest. That is a **hot spot**, and a hash (or a key that is not increasing) avoids it." />
+
+Good shard keys have **many different values**, an **even spread** of traffic, and appear in **most queries**. A bad key (country, with 90% of users in one) creates giant shards.
+
+## Cross-shard queries
+
+```text
+shards = [[{uid: 3, city: "Cairo"}, {uid: 6, city: "Giza"}], [{uid: 1, city: "Cairo"}, {uid: 4, city: "Aswan"}], [{uid: 2, city: "Giza"}, {uid: 5, city: "Cairo"}]]
+function shard_for(uid):
+  return uid - 3 * (uid // 3)
+wanted = 5
+found = nothing
+for r in shards[shard_for(wanted)]:
+  if r["uid"] == wanted:
+    found = r
+print("by id: asked 1 shard ->", found)
+cairo = []
+asked = 0
+for s in shards:
+  asked = asked + 1
+  for r in s:
+    if r["city"] == "Cairo":
+      cairo.add(r["uid"])
+print("by city: asked", asked, "shards ->", cairo)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One shard, or all of them", "src": "shards = [[{uid: 3, city: \"Cairo\"}, {uid: 6, city: \"Giza\"}], [{uid: 1, city: \"Cairo\"}, {uid: 4, city: \"Aswan\"}], [{uid: 2, city: \"Giza\"}, {uid: 5, city: \"Cairo\"}]]\nfunction shard_for(uid):\n  return uid - 3 * (uid // 3)\nwanted = 5\nfound = nothing\nfor r in shards[shard_for(wanted)]:\n  if r[\"uid\"] == wanted:\n    found = r\nprint(\"by id: asked 1 shard ->\", found)\ncairo = []\nasked = 0\nfor s in shards:\n  asked = asked + 1\n  for r in s:\n    if r[\"city\"] == \"Cairo\":\n      cairo.add(r[\"uid\"])\nprint(\"by city: asked\", asked, \"shards ->\", cairo)"}]}} caption="Asking for user 5 went straight to one shard, because the key tells where it is. Asking “all users in Cairo” had to visit **all 3** shards and merge the answers (**scatter-gather**). With a hundred shards, that is a hundred calls for every such question, and it is as slow as the slowest shard." />
+
+The same problem hits other things:
+
+- **Joins** across shards are expensive. Designers **co-locate** related rows (a user and their orders share the same shard key).
+- **Transactions** across shards need distributed commit (the transactions lesson), or are avoided.
+- **Unique constraints** and auto-increment ids are hard: use UUIDs or per-shard ranges.
+- **Global sorting and counts** need a merge step.
+
+## Rebalancing
+
+With `hash mod N`, going from 3 shards to 4 **moves almost all the data**. Better: **consistent hashing** (a ring, where adding a node moves only a small fraction), or many **small virtual shards** (say 1,024) assigned to a few servers, so that moving a shard moves a ready-made unit.
+
+## Real systems
+
+| | Approach |
+| --- | --- |
+| **MongoDB** | Built-in sharded clusters, hashed or ranged keys, and an automatic balancer |
+| **Cassandra, DynamoDB** | Hash partitioning from day one: you **must** choose a partition key |
+| **Vitess** (MySQL) | A layer that shards MySQL, built at YouTube |
+| **Citus** (PostgreSQL) | An extension that distributes tables across nodes |
+| **Spanner, CockroachDB, TiDB** | "NewSQL": automatic **range** shards that split and move, with distributed transactions |
+| **SQLite, plain PostgreSQL/MySQL/SQL Server** | No automatic sharding: done by the application, or with an added layer |
+
+**Why do they differ?** Systems born for scale (Cassandra, DynamoDB) make you face sharding **up front** and keep queries simple (by key). The classic SQL databases were built for one machine and got sharding as an add-on. NewSQL systems try to give you SQL and transactions **and** automatic sharding, paying with more complex machinery and some extra latency.
+
+## Going deeper: other kinds of splitting
+
+- **Partitioning** (within one server): a table split by date, so that old partitions can be dropped instantly and a query on one month reads one partition. Not the same as sharding, but the same idea.
+- **Functional sharding:** put different **features** on different databases (users here, orders there). Simple and very common, a first step before splitting a table.
+- **Geo sharding:** keep European users' data in Europe, for speed and for laws about where data may live.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Sharding too early.** It is a one-way, costly door.
+- **A bad shard key**, such as a timestamp or a low-cardinality field.
+- **Ignoring cross-shard queries** until production is slow.
+- **`hash mod N` with no plan for growth.** Resizing becomes a mass migration.
+
+</Note>
+
+<Note kind="life" title="Sharding around you">
+
+- A library with several buildings by the first letter of the title: easy if you know the title, a long walk if you want "all books by this author".
+- Supermarket checkouts: customers divided between lanes.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is a shard key?", o: ["A password", "The column that decides which shard holds a row", "A foreign key", "An index type"], a: 1, why: "It routes each row." },
+  { q: "Why can range sharding create a hot spot?", o: ["Ranges are slow", "New rows with increasing keys all land on the last shard", "It uses hashes", "It needs no key"], a: 1, why: "One shard takes every write." },
+  { q: "What is scatter-gather?", o: ["A backup method", "Asking all shards and merging the answers", "A hash function", "A join type"], a: 1, why: "It is the cost of a query without the key." },
+  { q: "What is a sensible order of trying things?", o: ["Shard first", "Indexes, cache, replicas, a bigger machine, and then sharding", "Delete data", "Rewrite everything"], a: 1, why: "Sharding is the last resort." }]} />
+
+<Exercise title="route the rows">
+
+With 4 shards and `uid mod 4`, count how many of the ids 1 to 10 land on each shard. (Use `uid - 4 * (uid // 4)`.)
+<Fragment slot="solution">
+
+```text
+counts = [0, 0, 0, 0]
+for uid in range(1, 11):
+  s = uid - 4 * (uid // 4)
+  counts[s] = counts[s] + 1
+print(counts)
+```
+
+It prints `[2, 3, 3, 2]`: ids 4 and 8 go to shard 0, ids 1, 5, 9 to shard 1, ids 2, 6, 10 to shard 2, and ids 3, 7 to shard 3.
+
+</Fragment>
+</Exercise>

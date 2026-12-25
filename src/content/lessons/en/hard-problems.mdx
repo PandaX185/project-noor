@@ -1,0 +1,298 @@
+---
+summary: "Some problems have no known fast solution: the van route that must visit every stop and come home (the travelling salesman problem), and picking crates that add up to a target weight (subset sum). Trying every possibility grows factorially or exponentially, yet checking one proposed answer is quick. That gap is the P versus NP question. Along the way: why nearest-first greedy can lose, how a small DP table tames subset sum for small targets, and what programmers do when they meet a problem nobody can solve quickly."
+mission: "The manager hung a sign above the van keys: some problems nobody knows how to solve quickly. I laughed, then I tried to plan the van's round trip by hand. Five stops, every route I wrote down cost something different, and the sign stopped being funny. I want to know how bad this gets, why I can check somebody else's route in seconds and still not find the best one, and what I should do when a real problem looks like this one."
+minutes: 35
+needs: ["big-o", "graphs"]
+takeaways:
+  - "A round trip that visits every city once and returns home is the travelling salesman problem. Trying all routes means (n - 1)! routes: 24 for five stops, about 1.2 × 10^17 for twenty. That is too many to try."
+  - "Checking a proposed tour is quick: one pass over the list confirms every stop is visited once and adds up the minutes. Problems with answers that are quick to check are called NP; problems that are quick to solve are called P. Whether P = NP is unknown, and it is worth a million dollars."
+  - "Greedy \"go to the nearest unvisited city\" is not always best: on the six-stop map it gives 73 minutes while a different route costs 67. Greedy needs a proof, and here the proof is false."
+  - "Subset sum (do some crates add up to exactly T?) is exponential by brute force, 2^n subsets, but a DP table with n rows and T + 1 columns fills in quickly when T is small. When T is huge, the table is too big to build, and the problem is hard again."
+refs:
+  - { title: "Travelling salesman problem (Wikipedia)", url: "https://en.wikipedia.org/wiki/Travelling_salesman_problem", note: "The story of the problem, exact methods and heuristics, and why it is still studied." }
+  - { title: "P versus NP problem (Wikipedia)", url: "https://en.wikipedia.org/wiki/P_versus_NP_problem", note: "What P and NP mean, the Millennium Prize, and what a proof either way would change." }
+  - { title: "Subset sum problem (Wikipedia)", url: "https://en.wikipedia.org/wiki/Subset_sum_problem", note: "The DP table for small targets and why big numbers make it hard again." }
+---
+
+## The van that tries every route
+
+Every lesson so far ended with a program that gives the right answer quickly, even when the input gets big. This lesson ends differently: with problems where nobody in the world knows a fast way to get the answer. Not because programmers have not tried hard enough, but because it is one of the biggest open questions in computing, with a million dollars waiting for whoever settles it.
+
+It starts with the warehouse van. Five stops, A to E, and the numbers this time are minutes of driving between stops. The roads work both ways, so the table is symmetric.
+
+| | A | B | C | D | E |
+| --- | --- | --- | --- | --- | --- |
+| A | – | 2 | 4 | 7 | 5 |
+| B | 2 | – | 6 | 5 | 3 |
+| C | 4 | 6 | – | 4 | 5 |
+| D | 7 | 5 | 4 | – | 5 |
+| E | 5 | 3 | 5 | 5 | – |
+
+The van leaves A, has to visit each of the other four stops, and come back to A. What is the fastest round trip? There is one method that is always right: try every route that exists, and keep the cheapest. Here is the map in a record and a search that does exactly that.
+
+```text
+g = {}
+g["A"] = {"B": 2, "C": 4, "D": 7, "E": 5}
+g["B"] = {"A": 2, "C": 6, "D": 5, "E": 3}
+g["C"] = {"A": 4, "B": 6, "D": 4, "E": 5}
+g["D"] = {"A": 7, "B": 5, "C": 4, "E": 5}
+g["E"] = {"A": 5, "B": 3, "C": 5, "D": 5}
+best = {"cost": 999, "path": [], "tours": 0}
+function search(cur, seen, cost, path):
+  if length(path) == length(g):
+    best["tours"] = best["tours"] + 1
+    total = cost + g[cur]["A"]
+    if total < best["cost"]:
+      best["cost"] = total
+      best["path"] = path.copy()
+    return nothing
+  for nxt in g[cur]:
+    if not seen[nxt]:
+      seen[nxt] = true
+      path.add(nxt)
+      more = cost + g[cur][nxt]
+      search(nxt, seen, more, path)
+      path.pop()
+      seen[nxt] = false
+seen = {}
+for name in g:
+  seen[name] = false
+seen["A"] = true
+search("A", seen, 0, ["A"])
+print(best["tours"], best["cost"])
+print(best["path"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Every route, one by one", "src": "g = {}\ng[\"A\"] = {\"B\": 2, \"C\": 4, \"D\": 7, \"E\": 5}\ng[\"B\"] = {\"A\": 2, \"C\": 6, \"D\": 5, \"E\": 3}\ng[\"C\"] = {\"A\": 4, \"B\": 6, \"D\": 4, \"E\": 5}\ng[\"D\"] = {\"A\": 7, \"B\": 5, \"C\": 4, \"E\": 5}\ng[\"E\"] = {\"A\": 5, \"B\": 3, \"C\": 5, \"D\": 5}\nbest = {\"cost\": 999, \"path\": [], \"tours\": 0}\nfunction search(cur, seen, cost, path):\n  if length(path) == length(g):\n    best[\"tours\"] = best[\"tours\"] + 1\n    total = cost + g[cur][\"A\"]\n    if total < best[\"cost\"]:\n      best[\"cost\"] = total\n      best[\"path\"] = path.copy()\n    return nothing\n  for nxt in g[cur]:\n    if not seen[nxt]:\n      seen[nxt] = true\n      path.add(nxt)\n      more = cost + g[cur][nxt]\n      search(nxt, seen, more, path)\n      path.pop()\n      seen[nxt] = false\nseen = {}\nfor name in g:\n  seen[name] = false\nseen[\"A\"] = true\nsearch(\"A\", seen, 0, [\"A\"])\nprint(best[\"tours\"], best[\"cost\"])\nprint(best[\"path\"])"}]}} caption="The two lines print `24 18` and `[“A”, “B”, “E”, “D”, “C”]`: the search tried 24 routes, the cheapest costs 18 minutes, and it goes A → B → E → D → C and then home to A." />
+
+The function `search` carries four things: the city the van is at now (`cur`), the record `seen` of cities already visited, the minutes driven so far (`cost`), and the route itself (`path`). When `path` holds all five cities, every stop has been visited; the only gap left is the drive home, `g[cur]["A"]`. If the total is better than `best["cost"]`, the search remembers it. Note `path.copy()`: `path` is going to change again in a moment, so without the copy `best["path"]` would end up pointing at the same list.
+
+Otherwise, for every city `nxt` that `cur` has a road to and that has not been visited yet: mark it, add it to the path, and call `search` to go deeper. When that call comes back, it has tried everything down that branch, so undo both moves (`path.pop()`, `seen[nxt] = false`) and let the loop try the next city. It is the backtracking pattern from the backtracking lesson: choose, explore, undo.
+
+Why 24? The start is fixed at A, and the other four cities can come in any of 4 × 3 × 2 × 1 = 24 orders. (Driving a route backwards is the same round trip, so really 12 round trips.) For five stops that is nothing. But the number of orders is a factorial, and factorials do not grow, they explode:
+
+| Stops | Orders to try | At a billion routes every second |
+| --- | --- | --- |
+| 5 | 24 | instantly |
+| 6 | 120 | instantly |
+| 7 | 720 | instantly |
+| 8 | 5,040 | instantly |
+| 10 | 9! = 362,880 | less than a millisecond |
+| 12 | 11! = 39,916,800 | a few hundredths of a second |
+| 15 | 14! = 87,178,291,200 | a minute and a half |
+| 20 | 19! = 121,645,100,408,832,000 | almost four years |
+
+That last column generously assumes a computer could test a whole route in a billionth of a second, which it cannot: adding up the legs takes a few more operations. Give the van 25 stops and the same column reads almost twenty million years. A delivery company does not decide not to try every route; it cannot.
+
+This problem has a name: the **travelling salesman problem** (TSP). Visit every city exactly once, come back to where you started, and pay as little as possible.
+
+## Easy to check, hard to find
+
+Suppose somebody walks up with a route sheet and says "mine is cheaper than 18". Do you have to run the search again to answer? No. Write the route as a list and check it in one walk: each stop shows up exactly once, and the legs add up to such and such.
+
+```text
+g = {}
+g["A"] = {"B": 2, "C": 4, "D": 7, "E": 5}
+g["B"] = {"A": 2, "C": 6, "D": 5, "E": 3}
+g["C"] = {"A": 4, "B": 6, "D": 4, "E": 5}
+g["D"] = {"A": 7, "B": 5, "C": 4, "E": 5}
+g["E"] = {"A": 5, "B": 3, "C": 5, "D": 5}
+function checkTour(g, tour):
+  seen = {}
+  for name in tour:
+    if name in seen:
+      return "repeats " + name
+    seen[name] = true
+  if length(seen) != length(g):
+    return "missing a city"
+  total = 0
+  for i in range(0, length(tour)):
+    u = tour[i]
+    v = tour[(i + 1) % length(tour)]
+    total = total + g[u][v]
+  return total
+tour1 = ["A", "B", "E", "D", "C"]
+tour2 = ["A", "B", "E", "C", "B"]
+tour3 = ["A", "C", "D"]
+print(checkTour(g, tour1))
+print(checkTour(g, tour2))
+print(checkTour(g, tour3))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Check a route without searching", "src": "g = {}\ng[\"A\"] = {\"B\": 2, \"C\": 4, \"D\": 7, \"E\": 5}\ng[\"B\"] = {\"A\": 2, \"C\": 6, \"D\": 5, \"E\": 3}\ng[\"C\"] = {\"A\": 4, \"B\": 6, \"D\": 4, \"E\": 5}\ng[\"D\"] = {\"A\": 7, \"B\": 5, \"C\": 4, \"E\": 5}\ng[\"E\"] = {\"A\": 5, \"B\": 3, \"C\": 5, \"D\": 5}\nfunction checkTour(g, tour):\n  seen = {}\n  for name in tour:\n    if name in seen:\n      return \"repeats \" + name\n    seen[name] = true\n  if length(seen) != length(g):\n    return \"missing a city\"\n  total = 0\n  for i in range(0, length(tour)):\n    u = tour[i]\n    v = tour[(i + 1) % length(tour)]\n    total = total + g[u][v]\n  return total\ntour1 = [\"A\", \"B\", \"E\", \"D\", \"C\"]\ntour2 = [\"A\", \"B\", \"E\", \"C\", \"B\"]\ntour3 = [\"A\", \"C\", \"D\"]\nprint(checkTour(g, tour1))\nprint(checkTour(g, tour2))\nprint(checkTour(g, tour3))"}]}} caption="`checkTour` gives `18` for the best route found above, `repeats B` for a list that visits B twice, and `missing a city` for a list that leaves out B and E." />
+
+`checkTour` does two tests before it adds anything. The first loop builds the `seen` record and returns `"repeats " + name` the moment a city shows up a second time. After the loop, `length(seen)` is how many different cities the list mentions; if that is not the same as the number of stops in the map (`length(g)`), some stop is missing. Only then comes the sum: for every `i`, add the leg from `tour[i]` to the next stop. For the last stop, `(i + 1) % length(tour)` wraps around to `tour[0]`, the leg back home.
+
+One pass over the list, whatever the route. For n stops that is about n steps: the search needed about n! steps to find the route, the check needs n. Finding is hard; checking is easy.
+
+That gap has a name too. **NP** is the family of problems where a proposed answer can be *checked* quickly, even when nobody knows how to *find* one quickly. The proposed answer is called a **certificate**. Once you start looking, certificates are everywhere:
+
+- **Colouring a map with three colours.** The certificate is one colour per region. Checking it: walk every border once and confirm the two sides never share a colour. Finding a colouring, or proving none exists, can take ages.
+- **A finished Sudoku.** Hand in the grid and anyone checks every row, column and box in a minute. Nobody knows a quick way to produce that grid for the hardest puzzles.
+- **A timetable.** Each lesson's room, teacher and time: the checker confirms each lesson appears once and nothing clashes. Building a clash-free timetable from nothing is much harder.
+- **A load of crates.** "These five crates weigh exactly 10 kg": add five numbers. Choosing which crates to put on the van can take trying many combinations.
+- **A route for the van.** The `checkTour` you just wrote.
+
+In the other corner sits **P**: the problems that can be *solved* quickly from scratch. Any problem in P is in NP, because a fast finder is also a fast checker (run the finder, compare its answer with the sheet). The question everybody wants answered is the other direction:
+
+**Does P equal NP?** If every answer that is quick to check is also quick to find, then P = NP. If not, P ≠ NP, and there are problems where checking is easy and finding is hopeless.
+
+Nobody knows. In the year 2000 the Clay Mathematics Institute named P versus NP one of its seven Millennium Prize Problems, a million dollars each. The prize is still unclaimed. Most researchers believe P ≠ NP, which would mean the hard problems really are hard; but belief is not proof, and nobody has proved it either way.
+
+It gets stranger. Thousands of problems are secretly the same problem wearing different clothes. Take any Sudoku puzzle: there is a mechanical translation, quick for a computer, that turns it into a graph to be coloured with three colours, and the graph has a valid colouring exactly when the puzzle has a solution. There is a similar translation from colouring to the van route, and another from the van route to SAT: deciding whether variables can be set true or false so that a logical formula comes out true. Because each translation is fast, a fast program for *any one* of these problems would give a fast program for *all* of them. Such problems are called **NP-complete**: the hardest problems in NP. The van route, subset sum, 3-colouring, Sudoku, timetabling, packing a container and SAT are all on the list. SAT was the first to be proved NP-complete, by Stephen Cook in 1971 and, independently, by Leonid Levin in 1973.
+
+## When the greedy shortcut loses
+
+Some hard-looking problems give way the moment you look from the right angle. The van route looks like a place where greedy should score: at each stop, drive to the nearest city you have not visited yet, and leave the long drives for later. It is what anyone would do by hand.
+
+The greedy lesson gave you the rule: greedy is only right when you can prove it is right. Let's test the idea on a bigger map: six stops, A to F, again in minutes.
+
+```text
+g = {}
+g["A"] = {"B": 23, "C": 16, "D": 25, "E": 20, "F": 9}
+g["B"] = {"A": 23, "C": 10, "D": 16, "E": 4, "F": 15}
+g["C"] = {"A": 16, "B": 10, "D": 23, "E": 6, "F": 13}
+g["D"] = {"A": 25, "B": 16, "C": 23, "E": 19, "F": 16}
+g["E"] = {"A": 20, "B": 4, "C": 6, "D": 19, "F": 14}
+g["F"] = {"A": 9, "B": 15, "C": 13, "D": 16, "E": 14}
+function tourCost(g, tour):
+  total = 0
+  for i in range(0, length(tour)):
+    u = tour[i]
+    v = tour[(i + 1) % length(tour)]
+    total = total + g[u][v]
+  return total
+function nearest(g, start):
+  tour = [start]
+  seen = {}
+  seen[start] = true
+  while length(tour) < length(g):
+    u = tour[length(tour) - 1]
+    best = ""
+    bestD = 999
+    for v in g[u]:
+      if not (v in seen):
+        if g[u][v] < bestD:
+          bestD = g[u][v]
+          best = v
+    seen[best] = true
+    tour.add(best)
+  return tour
+tour = nearest(g, "A")
+print(tour, tourCost(g, tour))
+print(tourCost(g, ["A", "C", "E", "B", "D", "F"]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Nearest first, then a better route", "src": "g = {}\ng[\"A\"] = {\"B\": 23, \"C\": 16, \"D\": 25, \"E\": 20, \"F\": 9}\ng[\"B\"] = {\"A\": 23, \"C\": 10, \"D\": 16, \"E\": 4, \"F\": 15}\ng[\"C\"] = {\"A\": 16, \"B\": 10, \"D\": 23, \"E\": 6, \"F\": 13}\ng[\"D\"] = {\"A\": 25, \"B\": 16, \"C\": 23, \"E\": 19, \"F\": 16}\ng[\"E\"] = {\"A\": 20, \"B\": 4, \"C\": 6, \"D\": 19, \"F\": 14}\ng[\"F\"] = {\"A\": 9, \"B\": 15, \"C\": 13, \"D\": 16, \"E\": 14}\nfunction tourCost(g, tour):\n  total = 0\n  for i in range(0, length(tour)):\n    u = tour[i]\n    v = tour[(i + 1) % length(tour)]\n    total = total + g[u][v]\n  return total\nfunction nearest(g, start):\n  tour = [start]\n  seen = {}\n  seen[start] = true\n  while length(tour) < length(g):\n    u = tour[length(tour) - 1]\n    best = \"\"\n    bestD = 999\n    for v in g[u]:\n      if not (v in seen):\n        if g[u][v] < bestD:\n          bestD = g[u][v]\n          best = v\n    seen[best] = true\n    tour.add(best)\n  return tour\ntour = nearest(g, \"A\")\nprint(tour, tourCost(g, tour))\nprint(tourCost(g, [\"A\", \"C\", \"E\", \"B\", \"D\", \"F\"]))"}]}} caption="The greedy van tours `[“A”, “F”, “C”, “E”, “B”, “D”]` at 73 minutes. The second line checks a different route, A → C → E → B → D → F → A, and gets 67. Same six stops, six minutes cheaper." />
+
+Follow the greedy van through the first line. From A the nearest stop is F (9). From F the unvisited stops are B (15), C (13), D (16) and E (14), so it goes to C. From C it goes to E (6); from E to B (4); from B the only stop left is D (16); and from D it has to drive home to A, 25 minutes. Total: 9 + 13 + 6 + 4 + 16 + 25 = 73. Every single choice was the cheapest one available from where the van stood.
+
+Now check the other route by hand: A → C (16), C → E (6), E → B (4), B → D (16), D → F (16), F → A (9). Total 67. The greedy van drove the 9-minute leg A–F right at the start; the cheaper route drives the same road at the very end, F → A. That one difference is worth six minutes.
+
+Is 67 the best there is, or just better than greedy? On this map the search from the first section can tell us, if we give it the six-stop map and wait: all 120 routes take about 5,300 steps. Sahl's limit is 1,500 steps, so the search stops with `Stopped after too many steps. This loop probably never ends`. The message is a little unfair: the loop does end, just five times later than Sahl is willing to watch. On a laptop, 120 routes are a blink, and 67 really is the smallest total on the map.
+
+So why did greedy lose? Each step was the cheapest step from where the van stood, and the total was not the cheapest total. Greedy has no memory of the big picture: leaving A by the cheapest road forced the van to come home later over a 25-minute road. In the spanning-trees lesson, greedy won because there was a proof, the exchange argument for the cut, that it never makes the cost worse. Here the proof fails, and it fails for real: the greedy route costs 73, not 67.
+
+People who plan real vans live with this. They use nearest neighbour as a first guess and then improve it: 2-opt, for instance, looks at pairs of legs and swaps them whenever the tour gets shorter, over and over. Or they give up "the best" and settle for "close to the best, with a promise": for maps where going through another city is never shorter than the direct road, the Christofides algorithm finds a tour at most 1.5 times the best, in a time that grows like n³ for n stops. Or they keep "the best" and tame the search with **branch and bound**: keep the best complete route found so far, and cut off any partial route whose minutes have already passed it. That turns "impossible" into "fast on most real maps", but the worst case stays the worst case.
+
+## When the numbers are small, a table tames the problem
+
+The van route is not the only problem of this kind. Here is one that fits on a shelf. Parcels come with weights, say 3, 5, 2 and 7 kg. The question: can some of the parcels add up to exactly 10 kg?
+
+Brute force tries every pick: each parcel is either in or out, two choices for each, so 2 × 2 × 2 × 2 = 16 picks. For four parcels that is nothing. For 30 parcels it is 2^30, more than a billion picks; for 60 it is about 10^18. It is the same wall as the van in a different costume, and this problem is **subset sum**. For general weights, no one knows a method much better than trying the picks.
+
+But when the numbers are small, the problem falls over. Watch what happens when we ask a more modest question: not "which parcels", just "which totals are possible". Make a table whose rows are the parcels, one after another, and whose columns are totals from 0 to 10. Fill it row by row: the new parcel `w` either is not used (so the row starts as a copy of the row above) or it is added to a total the previous row could already make (so `row[s]` becomes true when `prev[s - w]` was true).
+
+```text
+weights = [3, 5, 2, 7]
+target = 10
+first = []
+for s in range(0, target + 1):
+  first.add(s == 0)
+table = [first]
+for w in weights:
+  prev = table[length(table) - 1]
+  row = prev.copy()
+  for s in range(w, target + 1):
+    if prev[s - w]:
+      row[s] = true
+  table.add(row)
+  print(w, row)
+last = table[length(weights)]
+print("target", target, last[target])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Which totals can the parcels make?", "src": "weights = [3, 5, 2, 7]\ntarget = 10\nfirst = []\nfor s in range(0, target + 1):\n  first.add(s == 0)\ntable = [first]\nfor w in weights:\n  prev = table[length(table) - 1]\n  row = prev.copy()\n  for s in range(w, target + 1):\n    if prev[s - w]:\n      row[s] = true\n  table.add(row)\n  print(w, row)\nlast = table[length(weights)]\nprint(\"target\", target, last[target])"}]}} caption="Each line is one parcel added: the list says which totals from 0 to 10 are possible using the parcels so far, and the last line reads `target 10 true`." />
+
+Read the rows. With no parcels only 0 is possible: that is `first`, true at position 0 and false everywhere else. Add the 3 kg parcel: now 0 and 3. Add 5: the row keeps the old totals and adds the old totals shifted 5 places, so 0, 3, 5 and 8. Add 2: 0, 2, 3, 5, 7, 8 and 10. Add 7: 7, 9 and 10 join in. The last entry for 10 is true, so some pick of parcels weighs exactly 10 kg (3 + 5 + 2), and no parcel was used twice.
+
+Count the work. Four parcels and eleven columns: 44 cells, each one asking a single question. In general n parcels and a target T need about n × (T + 1) cells. For 30 parcels and a target of 1,000 that is about 30,000 cells against more than a billion picks: the table wins by a factor of thirty thousand. This is dynamic programming again, a table where each cell reads cells that are already filled, and it is the same clean success that `dp-intro` and `dp-patterns` were about.
+
+Now the catch, because there always is one. What if the parcels weigh 1,000,000,003 and 1,000,000,005 kg, and the target is 4,000,000,016? The table would need billions of columns, and it would be out of reach again. The table is fast only when T is small compared with the number of parcels; when the numbers are huge, subset sum is as hard as the van. That is where the hardness lives: not in any one algorithm, but in the problem itself.
+
+## Going deeper
+
+- **What a proof of P = NP would change.** If somebody found a truly fast method for any NP-complete problem, the translation trick would turn it into fast methods for all of them: van routes, timetables, packing containers, protein folding, chip layout, scheduling factories. Shipping would quietly get cheaper and a lot of hard software would become easy. (It would also break a great deal of cryptography: much of today's secure communication rests on problems like factoring that are believed to be hard.) Most researchers think this will never happen, and that P ≠ NP; but that too is only a belief so far.
+- **Why "the hardest problems in NP" is a fair description.** A problem is NP-complete when (1) one proposed answer can be checked quickly, and (2) any other problem in NP can be translated into it quickly. Point (2) is why one fast program for a single NP-complete problem would be a fast program for every problem in NP. Thousands of problems from logic, graphs, numbers, games (Minesweeper on big boards, Sudoku, Tetris) and scheduling are known to be NP-complete. When a new problem shows up in your work, checking whether it is one of them is often the most valuable thing you can do in an afternoon.
+- **"No short certificate" is the other half.** Our certificates only prove answers of the form "yes, here it is". If the van route does not exist under 67 minutes, what paper could prove that? Checking such a "no" answer seems to need going through the alternatives, which is exactly the hard part. If P ≠ NP, then for these problems "no" answers are hard to certify too.
+- **Hard is not the same as hopeless in practice.** A problem can be NP-complete and still easy for the inputs you actually meet. Tools built on branch and bound, SAT solvers and integer programming solve puzzles, timetables and tours with thousands or millions of stops that would defy brute force by a universe. They carry no promise for every input, and sometimes they grind for hours; but in practice they are how industry gets its schedules. (Some NP-complete problems are even "easy on average": the hard cases are rare, specially built maps.)
+- **Special cases fall out easily.** Van routes on a single straight road: drive to the far end and come back. Weights that are all equal: count how many parcels you need. On a tree of roads: run a DFS and cross every road twice. Hardness is about the general problem, and good programmers always check whether their real inputs are a special case.
+- **Cryptography: the same gap on purpose.** Multiplying two primes is fast; factoring the product is believed to be hard, which is why a lot of encrypted traffic is safe to shout across the internet. Notice the shape: checking a proposed factor (multiply two numbers) is quick, finding it is hard. Factoring is not known to be NP-complete, and a fast factoring method would not prove P = NP, but the design principle is the same as the van: the answer is easy to check and hard to find.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Saving the path without copying it.** Writing `best["path"] = path` stores a reference to the one list that gets popped and pushed all the way through the search. After the search the best route is `["A"]`, so the program prints `24 18` and then `["A"]`: the cost is right, the route is gone. `path.copy()` takes a snapshot at that moment.
+- **Using `in` for the visited check.** `seen[nxt] = false` when undoing does not remove the key, and `nxt in seen` asks whether the key exists, not whether it is true. Change `if not seen[nxt]` to `if not (nxt in seen)` and the record looks complete before the search even starts: it finds no route at all and prints `0 999` and `[]`. Use `seen[key]` for "is it true right now" and `in` for "does the key exist"; they are different questions.
+- **Not marking the start.** Without `seen["A"] = true` the van is allowed to drive back to A halfway through the route. The search reaches a "full" path that ends at A and asks for `g["A"]["A"]`, which nobody wrote in the map: `There is no key A`.
+- **Forgetting the leg home.** Dropping `+ g[cur]["A"]` turns the round trip into a one-way path. The search then finds the cheapest path that visits all five stops and prints `24 14` with `["A", "B", "E", "C", "D"]`: a brilliant route that leaves the van and the driver stranded with no way back to the depot. The return leg is what makes it a tour.
+- **Trusting a checker that skips a test.** Delete the `length(seen) != length(g)` block from `checkTour` and the list `["A", "C", "D"]` no longer gets `missing a city`: the function cheerfully adds A–C, C–D and D–A and returns `15` for a tour that never visits B or E. And without the repeat test, `["A", "B", "E", "C", "B"]` is reported as `missing a city`, which hides the real problem (B twice, D never). A checker is only as good as the rules it checks.
+- **Reusing a parcel twice in the subset-sum table.** If a row is not copied, or if the inner loop reads `row[s - w]` instead of `prev[s - w]`, the freshly set true values feed themselves. The first row then says 6 and 9 kg are possible from the 3 kg parcel alone: `[true, false, false, true, false, false, true, false, false, true, false]`. Each row must be built only from the row above.
+- **Forgetting that zero is reachable.** Starting the table with `first.add(false)` everywhere throws away "pick nothing = 0 kg". Nothing can build on nothing, every row is all false, and the answer to everything is `false`. Base cases look boring and decide everything.
+- **Deciding "the greedy one must be best".** Nearest neighbour gave 73 on the six-stop map while a checked route gave 67. Whenever a program returns a route that looks good, ask how you know nothing is better. For spanning trees we had a proof; for tours we do not.
+
+<Note kind="life" title="Warnings worth knowing how to read">
+
+- Delivery companies, school buses, snow ploughs, parcel lockers and supermarket refills plan routes with a mix of nearest neighbour, 2-opt and exact methods for the hard cases; the vehicle routing literature is enormous because even a few percent saved is real money every day.
+- Factories drill hundreds of holes in circuit boards: the drill head wants the shortest route through the holes, which is a TSP. Chip layout, telescope observation schedules, DNA sequencing and the order of experiments in a lab all hide the same problem.
+- Every package manager, spreadsheet and build tool shows you the easy-check side daily: versions, formulas and dependency lists are verified quickly, while "find the best combination" is where the hard problems hide.
+- Job interviews, hospital rotas, exam timetables and classroom seating: small instances are solved by brute force or greedy, big ones by branch and bound or clever heuristics; recognising which one you are facing saves days.
+- When you read that someone "proved P = NP" or "broke encryption with an AI", look for the details: which problem, which size, exact or approximate. A method that works for small inputs has existed for decades; the open question is about all inputs.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "The van leaves A and must visit five other stops once each before returning to A. How many orders of those five stops does the search from the lesson try?", o: ["24", "120", "720", "32"], a: 1, why: "With the start fixed, the other five stops can come in any of 5 × 4 × 3 × 2 × 1 = 120 orders. For the five-stop map (four other stops) it was 4! = 24." },
+  { q: "A colleague hands you a route list for the six-stop map and says it is valid and costs 67 minutes. What is the quickest way to be sure?", o: ["Run the full search again and compare", "Add up the legs and check each stop appears once, in one pass over the list", "Apply nearest neighbour to the same map", "Nothing can be checked without trying every route"], a: 1, why: "Checking a given tour is a single walk over the list: every stop once, then add the legs. That is the whole point of NP: the answer is easy to check even though finding it took all 120 routes." },
+  { q: "Which statement about P and NP is true today?", o: ["P = NP was proved in 2000", "Nobody has proved whether P equals NP; it is one of the Millennium Prize Problems", "NP is the family of problems nobody can check", "Every problem in NP is NP-complete"], a: 1, why: "Whether P = NP is open. The Clay Mathematics Institute listed it in 2000 with a million-dollar prize, and it is unclaimed. NP is the family of problems whose answers can be checked quickly, and most problems in it are not NP-complete (only the hardest ones)." },
+  { q: "Nearest neighbour on the six-stop map gives 73 minutes and a checked route gives 67. What is the lesson?", o: ["The 67 route must have a mistake, because greedy is optimal", "Nearest neighbour is never useful", "Each greedy step was cheapest from where the van stood, yet the total was not cheapest: greedy had no proof here", "The map distances are wrong"], a: 2, why: "Greedy picks the best-looking leg at every stop and still ends with 73. The route A–C–E–B–D–F–A costs 67, and the search over all 120 routes confirms 67 is the minimum. Greedy is only trustworthy when there is a proof, as there was for Prim and Kruskal." },
+  { q: "Subset sum with 40 parcels and a target of 500: brute force checks 2^40 picks, about a trillion. Roughly how many cells does the DP table need?", o: ["About 20,000: 40 rows and 501 columns", "About a trillion, the same as brute force", "About 500", "About 40"], a: 0, why: "Rows are the parcels (40) and columns are totals from 0 to 500 (501 columns), so about 20,000 cells, each asking one true/false question about the row above. That is why the table wins while the target is small." }]} />
+
+<Exercise title="Weighing heavier targets">
+
+A fifth parcel arrives, of 4 kg, so `weights = [3, 5, 2, 7, 4]`, and the driver asks about heavier targets. Write a function `canMake(weights, target)` that returns `true` or `false`: can some of the parcels add up to exactly `target` kg? Build it from the table in the lesson, then print `canMake(weights, 12)` and `canMake(weights, 20)`. Expected output: `true` and then `false`.
+<Fragment slot="solution">
+
+```text
+weights = [3, 5, 2, 7, 4]
+function canMake(weights, target):
+  first = []
+  for s in range(0, target + 1):
+    first.add(s == 0)
+  table = [first]
+  for w in weights:
+    prev = table[length(table) - 1]
+    row = prev.copy()
+    for s in range(w, target + 1):
+      if prev[s - w]:
+        row[s] = true
+    table.add(row)
+  return table[length(weights)][target]
+print(canMake(weights, 12))
+print(canMake(weights, 20))
+```
+The function is the lesson's table wrapped up, with `target` in place of the fixed 10. For 12 the last row is true: 3 + 5 + 4 makes 12. For 20 the table has 21 columns (0 to 20) and five rows, and the last entry stays false: the five parcels total 3 + 5 + 2 + 7 + 4 = 21 kg, and the only way to leave out 1 kg is to find a selection of 1 kg, which does not exist. Working through every pick by hand would mean 2 × 2 × 2 × 2 × 2 = 32 picks; the table needs five rows of at most 21 cells.
+
+</Fragment>
+</Exercise>

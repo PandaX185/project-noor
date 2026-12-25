@@ -1,0 +1,146 @@
+---
+summary: "Some changes only make sense together: take money from one account and add it to another. A transaction groups steps so they either all happen or none do. Learn the ACID promises, BEGIN, COMMIT and ROLLBACK, and why a crash half-way must never leave half a transfer."
+mission: "A customer moves 30 pounds between two accounts. Two steps: take, give. If the lights go out between them, money has vanished from the world. The records office needs a rule: a group of steps counts only when it is completely finished, and otherwise it is as if it never started."
+minutes: 30
+needs: ["sql-changes"]
+takeaways:
+  - "A transaction is a group of statements treated as one unit: all of them take effect, or none."
+  - "ACID: **A**tomic (all or nothing), **C**onsistent (rules always hold), **I**solated (concurrent work does not interfere), **D**urable (once committed, it survives a crash)."
+  - "`BEGIN`, then your statements, then `COMMIT` to keep them or `ROLLBACK` to undo them."
+  - "Every statement already runs in a transaction. Without BEGIN, each one is its own tiny transaction (autocommit)."
+refs:
+  - { title: "PostgreSQL: Transactions tutorial", url: "https://www.postgresql.org/docs/current/tutorial-transactions.html", note: "A short, friendly introduction with the bank example." }
+  - { title: "SQLite: Atomic commit", url: "https://www.sqlite.org/atomiccommit.html", note: "How a tiny database makes commits all-or-nothing." }
+---
+
+## The problem
+
+```text
+accounts = {maya: 100, omar: 50}
+function transfer(frm, to, amount, fail):
+  accounts[frm] = accounts[frm] - amount
+  if fail:
+    throw "crash"
+  accounts[to] = accounts[to] + amount
+try:
+  transfer("maya", "omar", 30, true)
+catch e:
+  print("failed:", e)
+print(accounts, "total", accounts["maya"] + accounts["omar"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Half a transfer", "src": "accounts = {maya: 100, omar: 50}\nfunction transfer(frm, to, amount, fail):\n  accounts[frm] = accounts[frm] - amount\n  if fail:\n    throw \"crash\"\n  accounts[to] = accounts[to] + amount\ntry:\n  transfer(\"maya\", \"omar\", 30, true)\ncatch e:\n  print(\"failed:\", e)\nprint(accounts, \"total\", accounts[\"maya\"] + accounts[\"omar\"])"}]}} caption="The money was taken from Maya and then the program crashed before it reached Omar. The total fell from 150 to 120. Thirty pounds simply do not exist any more, and nothing is “wrong” from the database's point of view, because each single step was valid." />
+
+## The solution: a transaction
+
+```sql
+BEGIN;
+UPDATE accounts SET balance = balance - 30 WHERE owner = 'maya';
+UPDATE accounts SET balance = balance + 30 WHERE owner = 'omar';
+COMMIT;
+```
+
+If anything goes wrong before `COMMIT`, the database undoes **everything** since `BEGIN`. The simulation below does the same by hand.
+
+```text
+accounts = {maya: 100, omar: 50}
+function transfer(frm, to, amount, fail):
+  accounts[frm] = accounts[frm] - amount
+  if fail:
+    throw "crash"
+  accounts[to] = accounts[to] + amount
+saved = {maya: accounts["maya"], omar: accounts["omar"]}
+try:
+  transfer("maya", "omar", 30, true)
+catch e:
+  print("failed:", e, "so rolling back")
+  accounts["maya"] = saved["maya"]
+  accounts["omar"] = saved["omar"]
+print(accounts, "total", accounts["maya"] + accounts["omar"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Rolling back", "src": "accounts = {maya: 100, omar: 50}\nfunction transfer(frm, to, amount, fail):\n  accounts[frm] = accounts[frm] - amount\n  if fail:\n    throw \"crash\"\n  accounts[to] = accounts[to] + amount\nsaved = {maya: accounts[\"maya\"], omar: accounts[\"omar\"]}\ntry:\n  transfer(\"maya\", \"omar\", 30, true)\ncatch e:\n  print(\"failed:\", e, \"so rolling back\")\n  accounts[\"maya\"] = saved[\"maya\"]\n  accounts[\"omar\"] = saved[\"omar\"]\nprint(accounts, \"total\", accounts[\"maya\"] + accounts[\"omar\"])"}]}} caption="The failure happened, the program undid the first step, and the total is 150 again. The outside world sees either the old state or the new one, never the middle. Real databases do this for you with a log (the recovery lesson)." />
+
+## ACID, one letter at a time
+
+| Letter | Promise | Example |
+| --- | --- | --- |
+| **A**tomicity | All or nothing | A crash mid-transfer leaves both accounts unchanged |
+| **C**onsistency | Rules (keys, checks, constraints) hold before and after | A balance never drops below zero if there is a CHECK |
+| **I**solation | Transactions running together behave as if one at a time | Two people booking the last seat: only one succeeds |
+| **D**urability | Once COMMIT returns, the data survives power loss | The ATM said "done", so it is done |
+
+Consistency is partly **your** job: the database enforces the rules you declare (constraints), but it cannot know a rule you never told it.
+
+## Practical rules
+
+- **Keep transactions short.** A long one holds locks, blocks others and grows the log.
+- **Do not wait for a human** (a button click) inside a transaction.
+- **Handle failure:** a commit can fail (a conflict, a deadlock, a lost connection), so your code must be ready to **retry**.
+- **Savepoints** let you undo part of a transaction: `SAVEPOINT a; ... ROLLBACK TO a;`.
+- **Autocommit** is the default in most clients. Check it before running several statements together.
+
+## Real products
+
+| | Notes |
+| --- | --- |
+| **SQLite** | Fully ACID, even though it is one file. Only **one writer** at a time |
+| **PostgreSQL** | ACID, including DDL (a `CREATE TABLE` can be rolled back) |
+| **MySQL (InnoDB)** | ACID with InnoDB. The old MyISAM engine had **no transactions**, a famous source of lost data |
+| **SQL Server / Oracle** | ACID with their own logs. Oracle starts a transaction automatically at your first change |
+| **MongoDB** | Single-document changes are atomic. Multi-document transactions came in version 4.0 (2018) |
+| **Many NoSQL stores** | Often atomic per key only, giving up more for scale (a later lesson) |
+
+**Why do they differ?** Atomic multi-step work costs coordination. Engines built for huge scale (many NoSQL systems) dropped it to stay fast and available, and pushed the problem to the application. Engines built for money (the SQL family) kept it, as banks cannot give up correctness.
+
+## Going deeper: distributed transactions
+
+When the two accounts live on **different servers**, one server's commit is not enough. The classic protocol is **two-phase commit**: first everyone is asked "can you commit?", and only if **all** say yes, everyone is told "commit". It is correct but slow, and it blocks if the coordinator dies. Modern designs often avoid it with **sagas**: a series of local transactions, each with a **compensating** action (a refund) if a later step fails.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting COMMIT.** The change is invisible to others, and lost at disconnect.
+- **Catching an error and carrying on** inside the transaction. After an error it is usually unusable until rolled back.
+- **Huge transactions** ("update everything") that block the whole system.
+- **Assuming the application and the database agree** about where a transaction starts. Know your library's behaviour.
+
+</Note>
+
+<Note kind="life" title="Transactions around you">
+
+- Buying a coffee: the money leaves and the coffee arrives, or neither does.
+- A sale in a shop: stock goes down, the till goes up, and the receipt prints, all together.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does atomicity promise?", o: ["Speed", "All the steps happen, or none", "Encryption", "Sorted rows"], a: 1, why: "No half-done work." },
+  { q: "What is ROLLBACK for?", o: ["Saving changes", "Undoing everything since BEGIN", "Making a copy", "Closing the database"], a: 1, why: "It cancels the transaction." },
+  { q: "What does durability mean?", o: ["The data is compressed", "Committed data survives a crash", "The disk never fails", "Queries are cheap"], a: 1, why: "A COMMIT is a promise." },
+  { q: "Which statement is true of autocommit?", o: ["It is never used", "Each statement is its own transaction", "It rolls back automatically", "It locks the table"], a: 1, why: "Use BEGIN to group several." }]} />
+
+<Exercise title="a safe transfer">
+
+Write a transfer that takes 40 from `a` and gives it to `b`, but **rolls back** if `a` would go below zero. Print both balances.
+<Fragment slot="solution">
+
+```text
+accounts = {a: 30, b: 10}
+saved = {a: accounts["a"], b: accounts["b"]}
+try:
+  accounts["a"] = accounts["a"] - 40
+  if accounts["a"] < 0:
+    throw "not enough money"
+  accounts["b"] = accounts["b"] + 40
+catch e:
+  print("rolled back:", e)
+  accounts["a"] = saved["a"]
+  accounts["b"] = saved["b"]
+print(accounts)
+```
+
+Since 30 − 40 is negative, the program throws, restores both balances and prints `{a: 30, b: 10}`: the world as it was.
+
+</Fragment>
+</Exercise>

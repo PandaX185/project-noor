@@ -1,0 +1,162 @@
+---
+summary: "البرنامج مبيتكلمش مع كروت الشبكة مباشرة. بيطلب من نظام التشغيل socket: handle بيتصرف كملف تقدر تقرا منه وتكتب فيه. هتتعلم sockets API (create وbind وlisten وaccept وconnect وsend وreceive)، وإزاي السيرفر بيتعامل مع آلاف العملاء، وblocking قدام non-blocking وـevent loops، وإزاي Linux وmacOS وWindows بيختلفوا."
+mission: "شباك في البوسطة. زائر بيسلّم مظروف والموظف بيهتم بكل الباقي: الطوابع والطرق والعربيات. بالنسبة لبرنامج، الشباك ده هو الـ socket. عايز أتعلم الكلام بالظبط اللي البرنامج بيقوله عند الشباك، وإزاي محل بآلاف العملاء بيحافظ على طابوره، وليه بوسطات مختلفة بتشغّل شبابيكها مختلف."
+minutes: 30
+needs: ["congestion"]
+takeaways:
+  - "الـ **socket** هو handle نظام التشغيل لطرف واحد من محادثة شبكة. البرامج بتستخدمه زي ملف: اكتب عشان تبعت، واقرا عشان تستقبل."
+  - "الـ **server** بيعمل socket، و**بيعمل bind** له على port، و**بيسمع (listen)**، وبعدين **بيقبل (accept)** كل عميل. والـ **client** بيعمل socket و**بيتصل (connect)**."
+  - "الـ socket اللي **بيسمع** بيقبل اتصالات، وكل اتصال متقبّل هو socket **جديد** للعميل ده."
+  - "عملاء كتير محتاجين **concurrency**: threads، أو **event loop** (`epoll` وـ`kqueue` وـ**IOCP**). الأنظمة التلاتة الكبيرة بتختلف هنا."
+refs:
+  - { title: "Beej's Guide to Network Programming", url: "https://beej.us/guide/bgnet/", note: "الدليل المجاني الكلاسيكي لـ sockets API بلغة C." }
+  - { title: "Python: socket programming HOWTO", url: "https://docs.python.org/3/howto/sockets.html", note: "أول server وclient بلطف." }
+  - { title: "The C10K problem (Kegel)", url: "http://www.kegel.com/c10k.html", note: "ليه التعامل مع اتصالات كتير محتاج أكتر من thread لكل واحد." }
+---
+
+## الشباك على الشبكة
+
+برنامجك عايش في user space. والـ TCP/IP stack عايش في الـ kernel (أول درس في القصة دي). والباب بينهم هو **sockets API**، اتصمم سنة **1983** في BSD Unix بتاع Berkeley، واتنسخ في تقريبًا كل نظام بعدها.
+
+نوعين هتستخدمهم:
+
+- **Stream sockets** (`SOCK_STREAM`): TCP. byte stream موثوق.
+- **Datagram sockets** (`SOCK_DGRAM`): UDP. رسايل منفصلة.
+
+نقطة النهاية **عنوان وport**. و`127.0.0.1` (loopback) معناه دايمًا "الجهاز ده"، فتقدر تجرّب السيرفرات من غير شبكة.
+
+## حياة السيرفر
+
+TCP server بيمشي على سكريبت ثابت:
+
+1. `socket()`: اطلب من الـ OS socket.
+2. `bind(address, port)`: احجز port ("أنا سيرفر الويب على 8080").
+3. `listen()`: ابدأ قبول الاتصالات (الـ OS بيعمل queue للمنتظرين في **backlog**).
+4. `accept()`: استنى عميل وخد **socket جديد** للعميل ده. والـ listening socket بيفضل مفتوح.
+5. `recv()` وـ`send()`: اتكلم.
+6. `close()`.
+
+والعميل بيعمل بس: `socket()` وـ`connect(address, port)` وـ`send()`/`recv()` وـ`close()`. مبيعملش bind، لأن الـ OS بيختار port مصدر ephemeral.
+
+في كود حقيقي (Python، اللي بيغلّف نفس نداءات C):
+
+```python
+import socket
+s = socket.socket()                 # socket()
+s.bind(("127.0.0.1", 8080))         # bind()
+s.listen()                          # listen()
+conn, addr = s.accept()             # accept(): socket جديد للعميل ده
+data = conn.recv(1024)              # recv()
+conn.sendall(b"echo: " + data)      # send()
+conn.close()
+```
+
+```text
+inbox = {}
+inbox["server"] = []
+inbox["client"] = []
+function send(to, data):
+  inbox[to].add(data)
+function receive(who):
+  return inbox[who].pop(0)
+send("server", "hello")
+request = receive("server")
+send("client", "echo: " + request)
+print(receive("client"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "رسالة داخلة، وصدى خارج", "src": "inbox = {}\ninbox[\"server\"] = []\ninbox[\"client\"] = []\nfunction send(to, data):\n  inbox[to].add(data)\nfunction receive(who):\n  return inbox[who].pop(0)\nsend(\"server\", \"hello\")\nrequest = receive(\"server\")\nsend(\"client\", \"echo: \" + request)\nprint(receive(\"client\"))"}]}} caption="المحاكاة بتستخدم صندوقين بريد بدل شبكة حقيقية، لكن الشكل نفسه: العميل بيبعت، والسيرفر بيستقبل وبيرد، والعميل بيقرا الإجابة. كل `send` وـ`receive` نداء لنظام التشغيل، اللي بيحتفظ بالبيانات في **buffer** لحد ما الطرف التاني يقراها." />
+
+## عملاء كتير مرة واحدة
+
+لو السيرفر بيخلّص عميل بالكامل قبل ما يقبل اللي بعده، الباقي بيتصفّ ويستنى.
+
+```text
+queue = ["Maya: hi", "Omar: hello", "Lina: salam"]
+while length(queue) > 0:
+  msg = queue.pop(0)
+  parts = msg.split(": ")
+  print("the server answers", parts[0], "- you said", parts[1])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "واحد واحد", "src": "queue = [\"Maya: hi\", \"Omar: hello\", \"Lina: salam\"]\nwhile length(queue) > 0:\n  msg = queue.pop(0)\n  parts = msg.split(\": \")\n  print(\"the server answers\", parts[0], \"- you said\", parts[1])"}]}} caption="loop واحدة جاوبت Maya، وبعدين Omar، وبعدين Lina. لو اتصال Maya بطيء، الباقي هيستنوا وراها. السيرفرات الحقيقية بتتجنب ده بواحد من تلات تصاميم:" />
+
+| التصميم | إزاي | الكويس | الوحش |
+| --- | --- | --- | --- |
+| **Process أو thread لكل عميل** | thread جديد بيتعامل مع كل اتصال | بسيط في الكتابة | آلاف الـ threads بتستهلك ذاكرة ووقت تبديل كتير ("مشكلة C10K") |
+| **Thread pool** | فريق ثابت من العمال بياخد اتصالات من queue | موارد محدودة | العملاء البطيئين ممكن يمسكوا عمال |
+| **Event loop** | thread واحد بيسأل الـ OS "أنهي sockets جاهزة؟" وبيتعامل مع دي بس | بيتعامل مع **عشرات الآلاف** من اتصالات أغلبها ساكت | مينفعش تعمل block أبدًا، والكود أصعب في المتابعة |
+
+نداءات الـ **Blocking** (الافتراضي) بتخلّي البرنامج يستنى. وsockets الـ **Non-blocking** بترجع فورًا بـ "مش جاهز"، وده اللي event loop بيستخدمه. اللغات الحديثة بتخبّي ده بـ `async`/`await` (درس async في قصة البرمجة).
+
+## الأنظمة التلاتة بتختلف
+
+| | Event notification API | ملاحظات |
+| --- | --- | --- |
+| **Linux** | **epoll** | بيكبر لمئات الآلاف من sockets. و**io_uring** الأحدث بيبعت I/O في دفعات من غير system calls |
+| **macOS / BSD** | **kqueue** | تصميم نضيف جدًا، بيتعامل مع sockets وملفات وsignals وtimers في واحد |
+| **Windows** | **IOCP** (I/O completion ports) | فكرة مختلفة: بتبدأ العملية وبيتقالك **لما تخلص**، بدل ما يتقالك إنها جاهزة |
+| **قبل كلهم** | `select` / `poll` | portable، لكن بطيء مع sockets كتير (الـ OS بيمسح الليستة كلها كل مرة) |
+
+والـ sockets API نفسه مش متطابق كمان: **Winsock** على Windows محتاج `WSAStartup()` الأول، وبيستخدم `closesocket()` بدل `close()`، وليه أكواد أخطاء خاصة (`WSAGetLastError`). اللغات والمكتبات (Python وNode.js وlibuv وTokio بتاعة Rust وNIO بتاعة Java) بتخبّي ده كله ورا واجهة واحدة.
+
+**ليه مختلفين؟** اتصمموا لعصور وأهداف مختلفة. Unix بيعامل الـ socket كـ file descriptor ممكن يتراقب؛ وWindows اتبنى حوالين **completion غير متزامن** من الأول، وده بيناسب تصميم الـ kernel بتاعه. النتيجة: نفس web server محتاج back end مختلف على كل واحد، رغم إن الـ packets اللي بيعملها نفسها.
+
+## أدوات وتفاصيل مفيدة
+
+- **`ss -tlnp`** (Linux)، و**`netstat -an`** (في كل مكان)، و**`lsof -i`** (Linux/macOS) بيوروك أنهي برنامج بيسمع على أنهي port.
+- **`nc` (netcat)**: اتصل بأي port بإيدك واكتب. `nc example.com 80` وبعدين `GET / HTTP/1.0` وبعدها سطر فاضي بيجيب صفحة حقيقية.
+- **"Address already in use":** الـ port مأخوذ، أو الـ socket القديم لسه في TIME-WAIT. `SO_REUSEADDR` بيسمح بـ restart سريع.
+- **الـ bind على `0.0.0.0`** معناه "كل الـ interfaces"، و`127.0.0.1` بيقبل الاتصالات المحلية بس. database مربوطة بـ `0.0.0.0` من غير باسورد غلطة أمان كلاسيكية.
+
+## ندخل أعمق: الـ buffers والـ back-pressure
+
+الـ socket عنده **send buffer** و**receive buffer** في الـ kernel. لو المستقبل بيقرا ببطء، الـ buffer بتاعه بيمتلي، والـ TCP بيقول للمرسل (window صفر)، وـ`send` بتاعة المرسل **بتعمل block أو ترجع "would block"**. الـ **back-pressure** ده بيسافر من القارئ البطيء للكاتب السريع، من غير أي كود منك. سيرفر بيقرا بطيء بيوقّف عملاءه. وسيرفر **بيتجاهل** الـ back-pressure وبيعمل queue لبيانات لا نهائية في الذاكرة بيخلص ذاكرته تحت الحمل.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفترض إن `recv` واحدة بترجّع رسالة واحدة.** الـ TCP stream. اعمل loop لحد ما يبقى عندك رسالة كاملة.
+- **تفترض إن `send` بتبعت كل حاجة.** ممكن تبعت جزء. استخدم `sendall` أو loop.
+- **متقفلش الـ sockets،** فبتسرّب file descriptors لحد ما العملية مبتقدرش تقبل أي حاجة.
+- **تعمل bind لخدمة private على `0.0.0.0`.** اعمل bind على `127.0.0.1` إلا لو لازم تبقى public.
+- **تعمل block للـ event loop** بنداء بطيء، فتجمّد كل العملاء.
+
+</Note>
+
+<Note kind="life" title="الـ Sockets حواليك">
+
+- شباك محل بطابور: الشباك (listening socket)، وكل عميل بيتخدم عند كاشير (accepted socket).
+- سنترال تليفونات: الرقم الرئيسي بيرد، وبعدين بيحوّل كل متصل لخط خاص.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ `bind` بتعمل إيه على سيرفر؟", o: ["بتبعت بيانات", "بتحجز عنوان وport للـ socket", "بتقفله", "بتحل اسم"], a: 1, why: "\"أنا الخدمة على الـ port ده\"." },
+  { q: "الـ `accept` بترجّع إيه؟", o: ["ولا حاجة", "socket جديد للعميل ده", "port", "عنوان IP"], a: 1, why: "الـ listening socket بيفضل مفتوح." },
+  { q: "ليه نستخدم event loop؟", o: ["عشان نستخدم disk أكتر", "عشان نتعامل مع اتصالات كتير أغلبها ساكت بـ threads قليلة", "عشان نتجنب TCP", "عشان نشفّر"], a: 1, why: "thread واحد بيراقب sockets كتير." },
+  { q: "أنهي API هو آلية Windows للحجم الكبير؟", o: ["epoll", "kqueue", "IOCP", "select"], a: 2, why: "Completion ports." }]} />
+
+<Exercise title="echo صغير">
+
+ابعت رسالة "ping" من عميل لـ queue السيرفر، وخلّي السيرفر يرد بـ "pong: " وبعدها الرسالة، واطبع اللي العميل بياخده.
+<Fragment slot="solution">
+
+```text
+inbox = {}
+inbox["server"] = []
+inbox["client"] = []
+function send(to, data):
+  inbox[to].add(data)
+function receive(who):
+  return inbox[who].pop(0)
+send("server", "ping")
+msg = receive("server")
+send("client", "pong: " + msg)
+print(receive("client"))
+```
+
+بيطبع `pong: ping`.
+
+</Fragment>
+</Exercise>

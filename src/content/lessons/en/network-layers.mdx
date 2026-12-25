@@ -1,0 +1,144 @@
+---
+summary: "A network is many different machines, wires and radio links that must cooperate without ever meeting. The trick that makes it possible is layers: each layer does one job and trusts the one below. Learn what a network is, the idea of a protocol, the four-layer internet model, and how a message is wrapped on the way down and unwrapped on the way up."
+mission: "I put on the post cap. A letter has to cross the world, through strangers, over roads nobody planned together, and arrive complete. Nobody at the start knows the roads at the end, and nobody in the middle reads the letter. How does anything so big work at all? The answer is a stack of small, separate jobs."
+minutes: 28
+needs: ["virtualization"]
+takeaways:
+  - "A **network** connects devices so they can exchange data. The **internet** is a network of networks."
+  - "A **protocol** is an agreed set of rules for talking: formats, order, what to do on errors."
+  - "The internet uses **layers**: Application (HTTP, DNS), Transport (TCP, UDP), Internet (IP), Link (Ethernet, Wi-Fi). Each layer only talks to the one above and below."
+  - "Sending **wraps** the message in a header per layer (**encapsulation**). Receiving **unwraps** it."
+refs:
+  - { title: "How the Internet works (Cloudflare Learning)", url: "https://www.cloudflare.com/learning/network-layer/how-does-the-internet-work/", note: "A friendly first overview with diagrams." }
+  - { title: "Computer Networking: A Top-Down Approach (Kurose, Ross)", url: "https://gaia.cs.umass.edu/kurose_ross/", note: "The standard university textbook, with free lecture videos." }
+  - { title: "Beej's Guide to Network Concepts", url: "https://beej.us/guide/bgnet0/", note: "A free, plain-spoken guide that builds the ideas up." }
+---
+
+## What a network is
+
+Two computers joined by a cable are a network. Your home is one: phone, laptop, TV and a router. Your school is another. The **internet** is the system that joins **millions** of networks, run by different companies and countries, using the same few agreed protocols. Nobody owns it, and nobody switches it on.
+
+The pieces, with their post-office parallels:
+
+| Piece | Job | Post-office parallel |
+| --- | --- | --- |
+| **Host** | A device that sends or receives (phone, server) | A house with a letterbox |
+| **Link** | A cable or radio connection between two devices | A road |
+| **Switch** | Joins devices **inside** one network | The local sorting desk |
+| **Router** | Joins **different** networks and chooses the next road | A regional sorting centre |
+| **Protocol** | The agreed rules | The postal code and envelope standards |
+
+## Why protocols?
+
+Imagine two strangers who speak no shared language and use different plugs. They can only talk if both follow the **same rules** for: how to address, how big a message may be, how to say "I got it", and what to do when something is lost. Those rules, written down so that anyone can build to them, are protocols. They are published as open standards (the **RFCs**, from the IETF), which is exactly why a phone from one company can talk to a server from another.
+
+## Layers: divide the job
+
+Sending a web page involves many problems: finding the right house, crossing a radio link, not losing pieces, speaking "web". One giant rulebook would be unmanageable. So the job is cut into layers, and each solves **one** problem using only the services of the layer below.
+
+| Layer | Problem it solves | Examples | Post-office parallel |
+| --- | --- | --- | --- |
+| **Application** | What are we saying? | HTTP, DNS, SMTP | The letter itself |
+| **Transport** | Deliver to the right program, reliably or quickly | TCP, UDP | Registered mail, or a postcard |
+| **Internet** | Get it across many networks to the right machine | IP | The address and the route |
+| **Link** | Move it across **one** hop | Ethernet, Wi-Fi | One truck on one road |
+
+(A teaching model with seven layers, **OSI**, is also famous. It splits Application into three and Link into two. People still say "layer 2" for the link and "layer 3" for IP. The four-layer **TCP/IP** model is what is actually built.)
+
+The great benefit: layers are **replaceable**. The web does not care if the link is Wi-Fi, cable or 4G. A new Wi-Fi version needs no change to HTTP.
+
+## Wrapping and unwrapping
+
+```text
+message = "hello"
+segment = {port: 443, data: message}
+packet = {to: "10.0.0.7", data: segment}
+frame = {mac: "AA:01", data: packet}
+print(frame)
+print("unwrapped:", frame["data"]["data"]["data"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Boxes in boxes", "src": "message = \"hello\"\nsegment = {port: 443, data: message}\npacket = {to: \"10.0.0.7\", data: segment}\nframe = {mac: \"AA:01\", data: packet}\nprint(frame)\nprint(\"unwrapped:\", frame[\"data\"][\"data\"][\"data\"])"}]}} caption="The message sat at the centre. Transport wrapped it with a port, Internet with a destination address, and Link with the next hop's hardware address. Each layer reads **only its own header** and passes the rest along. This wrapping is **encapsulation**, and the receiver unwraps in the opposite order." />
+
+<Sim name="net" opts={{"mode": "encap", "message": "GET /page", "layers": [{"n": {"en": "Application", "ar": "Application"}, "hd": {"en": "HTTP request", "ar": "طلب HTTP"}}, {"n": {"en": "Transport", "ar": "Transport"}, "hd": {"en": "TCP, to port 443", "ar": "TCP، للـ port 443"}}, {"n": {"en": "Internet", "ar": "Internet"}, "hd": {"en": "IP, to 93.184.216.34", "ar": "IP، لـ 93.184.216.34"}}, {"n": {"en": "Link", "ar": "Link"}, "hd": {"en": "Ethernet, to the router", "ar": "Ethernet، للـ router"}}]}} caption="Press “Add the next header” to wrap the message going down the stack, and “Remove one header” to unwrap it going up." />
+
+```text
+function wrap(layer, data):
+  return {layer: layer, data: data}
+payload = "page"
+for link in ["wifi", "ethernet", "4g"]:
+  frame = wrap(link, wrap("ip", wrap("tcp", payload)))
+  print(frame["layer"], "carries", frame["data"]["data"]["data"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Swap a layer, keep the rest", "src": "function wrap(layer, data):\n  return {layer: layer, data: data}\npayload = \"page\"\nfor link in [\"wifi\", \"ethernet\", \"4g\"]:\n  frame = wrap(link, wrap(\"ip\", wrap(\"tcp\", payload)))\n  print(frame[\"layer\"], \"carries\", frame[\"data\"][\"data\"][\"data\"])"}]}} caption="Three different links carried the same message, and the layers above never changed. This is why the internet could grow from a few university cables to Wi-Fi and satellites without rewriting the web." />
+
+## A message's trip
+
+1. Your browser (**Application**) makes an HTTP request.
+2. **Transport** (TCP) splits it into pieces and numbers them.
+3. **Internet** (IP) puts a source and destination address on each piece (now called a **packet**).
+4. **Link** (Wi-Fi) sends it to your router, as a **frame**.
+5. The router strips the link wrapping, **reads the IP address**, picks the next road, and wraps it for that link.
+6. This repeats, hop by hop, across many routers. The wrapping at the link level is replaced at **every hop**, while the IP addresses stay the same.
+7. The destination unwraps all the layers and gives the HTTP request to the web server.
+
+Terms: the data unit is a **segment** (transport), a **packet** (internet) and a **frame** (link). People often say "packet" for all.
+
+## In real systems
+
+The layers are not just a diagram. Each is a real piece of code.
+
+| | Where the stack lives |
+| --- | --- |
+| **Linux** | The TCP/IP stack is **inside the kernel**. Programs reach it with the sockets API. Very configurable (`sysctl`, `iptables`/`nftables`, `eBPF`) |
+| **macOS** | Uses the **BSD** network stack in the XNU kernel, the ancestor of many stacks |
+| **Windows** | Its own stack (Winsock, **NDIS** for drivers). Windows Firewall hooks in at the filter layer |
+| **Routers and switches** | Special hardware (ASICs) does the layer 2 and 3 work at wire speed, with a small operating system on top (Cisco IOS, Junos, or Linux) |
+
+**Why do they differ?** They have to **agree on the wire** (the protocols are standard), but each operating system's stack is its own implementation with its own tuning, defaults and bugs. This is why a Linux server and a Windows laptop talk perfectly, even though they share no code.
+
+## Going deeper: the end-to-end principle
+
+A famous design rule: keep the network **dumb and simple**, and put the smart things (reliability, encryption) at the **ends**. IP just tries to deliver packets and may lose them. Reliability is added by TCP, only in the two end computers, and not in every router. That is why the internet could scale: the middle does little. Today's middle boxes (firewalls, NAT, caches) bend this rule, with consequences you will meet in later lessons.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking "the internet" is one wire or one company.** It is a network of networks.
+- **Mixing layers up**: HTTP does not know about Wi-Fi, and IP does not know about web pages.
+- **Thinking the IP address changes at each hop.** The link address does, and the IP address stays.
+- **Thinking routers read the letter.** They read only the headers they need.
+
+</Note>
+
+<Note kind="life" title="Layers around you">
+
+- A phone call: the language you speak (application), the phone network (internet) and the cable (link) are separate.
+- Shipping: the goods, the box, the pallet, the truck. Each handler only sees its own level.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is a protocol?", o: ["A cable", "An agreed set of rules for communication", "A router", "An address"], a: 1, why: "Both sides follow the same format and order." },
+  { q: "Which layer chooses the route across many networks?", o: ["Application", "Transport", "Internet (IP)", "Link"], a: 2, why: "IP addresses and routers." },
+  { q: "What is encapsulation?", o: ["Encrypting a message", "Wrapping data with a header at each layer on the way down", "Compressing", "Copying"], a: 1, why: "Each layer adds its own header." },
+  { q: "Why are layers useful?", o: ["They make it faster", "Each can be replaced without changing the others", "They hide the cable", "They need fewer protocols"], a: 1, why: "Wi-Fi can change and HTTP does not care." }]} />
+
+<Exercise title="wrap and unwrap">
+
+Build a message wrapped by transport (port 80), internet (to "10.1.1.1") and link (mac "BB:02"), then print the original message by unwrapping the three layers.
+<Fragment slot="solution">
+
+```text
+message = "ping"
+segment = {port: 80, data: message}
+packet = {to: "10.1.1.1", data: segment}
+frame = {mac: "BB:02", data: packet}
+print(frame["data"]["data"]["data"])
+```
+
+The frame's `data` is the packet, the packet's `data` is the segment, and the segment's `data` is the message, so it prints `ping`.
+
+</Fragment>
+</Exercise>

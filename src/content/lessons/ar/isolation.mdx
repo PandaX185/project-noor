@@ -1,0 +1,144 @@
+---
+summary: "الـ database بتخدم ناس كتير في نفس الوقت، والـ transactions بتاعتهم بتتداخل في الزمن. الـ isolation بيحدد كل واحد يشوف قد إيه من التاني. هتتعلم التلات anomalies الكلاسيكية، والأربع مستويات القياسية، والـ locks قدام الـ snapshots (MVCC)، وليه defaults بتاعة PostgreSQL وMySQL وSQL Server مش نفسها."
+mission: "موظفين بيحدّثوا نفس السجل في نفس اللحظة. واحد ضاف 10، والتاني ضاف 10، والسجل بيعرض 110، مش 120. مفيش حاجة وقعت. ومحدش عمل حاجة غلط لوحده. المشكلة في التداخل. عايز أتعلم بالظبط إيه ممكن يغلط، وكل مستوى أمان بيكلّف قد إيه."
+minutes: 32
+needs: ["transactions"]
+takeaways:
+  - "الـ transactions المتداخلة ممكن تعمل **anomalies**: dirty reads وnon-repeatable reads وphantom reads وlost updates."
+  - "معيار SQL بيعرّف أربع **مستويات isolation**: Read Uncommitted وRead Committed وRepeatable Read وSerializable. الأعلى أأمن وأبطأ."
+  - "الـ databases بتنفّذ الـ isolation بـ **locks** (بتخلّي غيرك يستنى) أو **MVCC** (بتدّي كل قارئ snapshot متسق)."
+  - "المستوى الافتراضي بيختلف بين المنتجات. اعرف بتاعك."
+refs:
+  - { title: "Jepsen: Consistency models", url: "https://jepsen.io/consistency", note: "خريطة واضحة لمستويات الـ isolation والـ consistency." }
+  - { title: "PostgreSQL: Transaction isolation", url: "https://www.postgresql.org/docs/current/transaction-iso.html", note: "المستويات مع الـ anomalies اللي كل واحد بيسمح بيها." }
+---
+
+## الـ lost update
+
+```text
+balance = {v: 100}
+a_read = balance["v"]
+b_read = balance["v"]
+balance["v"] = a_read + 10
+balance["v"] = b_read + 10
+print("expected 120, got", balance["v"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "موظفين، سجل واحد", "src": "balance = {v: 100}\na_read = balance[\"v\"]\nb_read = balance[\"v\"]\nbalance[\"v\"] = a_read + 10\nbalance[\"v\"] = b_read + 10\nprint(\"expected 120, got\", balance[\"v\"])"}]}} caption="الاتنين قروا 100، والاتنين ضافوا 10 على اللي قروه، والكتابة التانية مسحت الأولى. النتيجة 110 بدل 120. ده **lost update**." />
+
+```text
+balance = {v: 100}
+a_read = balance["v"]
+balance["v"] = a_read + 10
+b_read = balance["v"]
+balance["v"] = b_read + 10
+print("one after the other:", balance["v"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "نفس الشغل، متسلسل", "src": "balance = {v: 100}\na_read = balance[\"v\"]\nbalance[\"v\"] = a_read + 10\nb_read = balance[\"v\"]\nbalance[\"v\"] = b_read + 10\nprint(\"one after the other:\", balance[\"v\"])"}]}} caption="واحد ورا التاني، الموظف التاني بيقرا 110 وبيكتب 120. الـ isolation اسمه **Serializable** بيوعد بالظبط ده: النتيجة كأن الـ transactions اشتغلت واحدة واحدة، بترتيب ما." />
+
+## الـ anomalies الكلاسيكية
+
+| الـ Anomaly | بيحصل إيه | مثال |
+| --- | --- | --- |
+| **Dirty read** | بتقرا بيانات transaction تانية لسه معملتش commit (وممكن ترجّع) | بتشوف رصيد بيختفي بعد كده |
+| **Non-repeatable read** | بتقرا صف مرتين في transaction واحدة وبيتغيّر بينهم | السعر 10، وبعدين 12 |
+| **Phantom read** | بتشغّل نفس الـ query مرتين وبتظهر **صفوف جديدة** | "عدد طلبات النهارده" بيروح من 5 لـ 6 |
+| **Lost update** | اتنين transactions بيكتبوا فوق بعض | الـ 110 اللي فوق |
+
+```text
+price = {v: 10}
+first = price["v"]
+price["v"] = 12
+second = price["v"]
+print("without a snapshot:", first, second, first == second)
+price = {v: 10}
+snapshot = price["v"]
+price["v"] = 12
+print("with a snapshot:", snapshot, snapshot, "(the writer sees", price["v"], ")")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "هدف بيتحرك", "src": "price = {v: 10}\nfirst = price[\"v\"]\nprice[\"v\"] = 12\nsecond = price[\"v\"]\nprint(\"without a snapshot:\", first, second, first == second)\nprice = {v: 10}\nsnapshot = price[\"v\"]\nprice[\"v\"] = 12\nprint(\"with a snapshot:\", snapshot, snapshot, \"(the writer sees\", price[\"v\"], \")\")"}]}} caption="من غير حماية، القارئ شاف 10 وبعدين 12 في transaction واحدة، فالقراءتين مختلفتين. ومع **snapshot** متاخد في البداية، القارئ بيفضل يشوف 10 لحد ما يخلص، والكاتب بيشوف 12. الاتنين مبسوطين، ومحدش استنى." />
+
+## الأربع مستويات القياسية
+
+| المستوى | Dirty read | Non-repeatable | Phantom | التكلفة |
+| --- | --- | --- | --- | --- |
+| **Read Uncommitted** | ممكن | ممكن | ممكن | الأرخص |
+| **Read Committed** | لأ | ممكن | ممكن | رخيص |
+| **Repeatable Read** | لأ | لأ | ممكن* | أكتر |
+| **Serializable** | لأ | لأ | لأ | الأكتر |
+
+\* المعيار بيسمح بـ phantoms هنا، لكن Repeatable Read في PostgreSQL (snapshot) وفي MySQL بيمنعوا معظمها.
+
+## Locks قدام snapshots
+
+طريقتين لـ isolation:
+
+- **Locking:** القرّاء بياخدوا shared locks والكتّاب exclusive، فالشغل المتعارض **بيستنى**. بسيط وصحيح، لكن القرّاء والكتّاب بيوقّفوا بعض.
+- **MVCC (multi-version concurrency control):** الـ database بتحتفظ بـ **كذا نسخة** من الصف. القارئ بيستخدم النسخة اللي كانت حالية لما بدأ، فـ **القرّاء مبيوقّفوش الكتّاب، والكتّاب مبيوقّفوش القرّاء**. التعارضات بتحصل بين كاتبين بس.
+
+## الـ defaults في منتجات حقيقية
+
+| | المستوى الافتراضي | إزاي |
+| --- | --- | --- |
+| **PostgreSQL** | Read Committed | MVCC. الـ Serializable بيستخدم "SSI"، اللي بيكتشف التعارض وبيلغي transaction |
+| **MySQL (InnoDB)** | **Repeatable Read** | MVCC مع "gap locks" ضد الـ phantoms |
+| **SQL Server** | Read Committed | **Locks** افتراضيًا. مفتاح (RCSI) بيستخدم نسخ الصفوف بدالها. Azure SQL بتفتحه |
+| **Oracle** | Read Committed | MVCC. الـ "Serializable" بتاعها فعليًا snapshot isolation |
+| **SQLite** | Serializable | كاتب واحد في الوقت، فالموضوع سهل |
+
+**ليه مختلفين؟** المعيار اتكتب أيام الـ locking، وبيسمّي المستويات بالـ anomalies اللي بتسمح بيها. وبعدين المنتجات بنت آلياتها الخاصة، وكل واحد اختار default **لجمهوره**: MySQL لتطبيقات الويب اللي عايزة repeatable reads، وPostgreSQL للتوازن، وSQL Server للتوافق مع سلوك الـ locking القديم. نفس اسم المستوى ممكن يتصرف مختلف شوية، فاقرا دليل الـ database بتاعتك.
+
+## التعامل مع التعارضات
+
+- **Retry:** فشل serialisation أو deadlock عادي تحت الحمل. التطبيق بيمسك الـ error وبيعيد الـ transaction.
+- **اقفل صراحةً:** `SELECT ... FOR UPDATE` بتقرا صف وبتقفله لحد ما تخلص، وده بيمنع الـ lost update.
+- **اعملها في جملة واحدة:** `UPDATE accounts SET balance = balance + 10 WHERE id = 1` بتقرا وتكتب atomically جوّه الـ engine، فمفيش موظف تاني يقدر يتسلل بينهم.
+- **Optimistic locking:** احتفظ بعمود `version`. `UPDATE ... WHERE id = 1 AND version = 7` مبتغيّرش حاجة لو حد تاني سبقك، وإنت بتعيد.
+
+## ندخل أعمق: write skew
+
+الـ snapshot isolation فيه ثغرة دقيقة واحدة. دكتورين مناوبين، كل واحد بيتأكد إن "على الأقل اتنين في الخدمة"، وكل واحد بيخرج من الخدمة. كل واحد شاف اتنين في الخدمة وحدّث **صف مختلف**، فمفيش كتابة اتعارضت، ومع ذلك دلوقتي **مفيش حد** مناوب. ده **write skew**. الـ Serializable الحقيقي (أو قفل صريح للصفوف اللي اتفحصت) هو اللي بيمنعه بس.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **اقرا، احسب في التطبيق، اكتب.** الـ lost update الكلاسيكي. احسب في SQL، أو اقفل.
+- **تفتكر إن "ACID" معناها كل حاجة متسلسلة.** المستوى الافتراضي غالبًا **مش** Serializable.
+- **متعيدش المحاولة أبدًا.** تحت حمل حقيقي التعارضات هتحصل، والتطبيق لازم يتعامل معاها.
+- **transactions طويلة بـ isolation عالي.** بتمسك snapshots وlocks لفترة طويلة.
+
+</Note>
+
+<Note kind="life" title="الـ isolation حواليك">
+
+- تعديل نفس المستند المشترك من موبايلين: آخر حفظ بيكسب، إلا لو الأداة بتدمج أو بتقفل.
+- حجز آخر كرسي في طيارة في نفس اللحظة اللي حد تاني بيحجزه.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه الـ lost update؟", o: ["صف اتمسح", "اتنين transactions بيكتبوا فوق تغيير بعض", "commit فشل", "query بطيئة"], a: 1, why: "الكتابة التانية بتمسح الأولى." },
+  { q: "الـ MVCC بيخلّي القرّاء يعملوا إيه؟", o: ["يستنوا الكتّاب", "يقروا نسخة قديمة متسقة من غير ما يوقّفوا الكتّاب", "يتخطوا الـ log", "يمسحوا صفوف"], a: 1, why: "فيه كذا نسخة من كل صف." },
+  { q: "أنهي مستوى بيمنع التلات read anomalies؟", o: ["Read Uncommitted", "Read Committed", "Repeatable Read (بالمعيار)", "Serializable"], a: 3, why: "كأنها واحدة واحدة." },
+  { q: "إيه الطريقة الآمنة لإضافة 10 على رصيد؟", o: ["اقرا، ضيف في التطبيق، اكتب", "`UPDATE ... SET balance = balance + 10`", "query منفصلتين", "اتمنى"], a: 1, why: "الـ engine بيعملها atomically." }]} />
+
+<Exercise title="تجنب الـ lost update">
+
+موظفين كل واحد بيضيف 10 على رصيد 100. اكتبها بحيث النتيجة 120 حتى لو اتداخلوا: خلّي كل "إضافة" تقرا وتكتب في نفس الخطوة.
+<Fragment slot="solution">
+
+```text
+balance = {v: 100}
+function add(n):
+  balance["v"] = balance["v"] + n
+add(10)
+add(10)
+print(balance["v"])
+```
+
+القراءة والكتابة في خطوة واحدة (زي `SET balance = balance + 10`) مبتسيبش فجوة لموظف تاني، فالإجابة 120.
+
+</Fragment>
+</Exercise>

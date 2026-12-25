@@ -1,0 +1,151 @@
+---
+summary: "الـ relational database بتخزّن كل حاجة في جداول، وبتربطها بقيم متطابقة بدل pointers متشابكة. هتتعلم الصفوف والأعمدة والأنواع، والـ primary key اللي بيسمّي كل صف، والـ foreign key اللي بيشاور على جدول تاني، والقواعد اللي بتمنع بيانات وحشة من الدخول."
+mission: "الموظفين اتفقوا على قاعدة واحدة: كل حقيقة عايشة في مكان واحد بالظبط، في شبكة مرتبة، وأي حاجة تانية بتشاور عليها برقم. كل طالب بياخد كارت مرقّم واحد. والدرجة مبتنسخش اسم الطالب، بس بتقول \"كارت 4\". عايز أشوف ده بيخلّي الماكينة تحافظ على السجلات مرتبة لوحدها إزاي."
+minutes: 28
+needs: ["why-databases"]
+takeaways:
+  - "الجدول فيه أعمدة (كل واحد باسم ونوع) وصفوف (سجل لكل واحد). الـ relation هو الاسم الرياضي للجدول."
+  - "الـ primary key عمود (أو كذا عمود) قيمته بتحدد كل صف بشكل فريد. مينفعش يبقى فاضي أو مكرر."
+  - "الـ foreign key عمود بيشيل الـ primary key لصف في جدول تاني. والـ database بترفض القيم اللي بتشاور على مفيش."
+  - "الـ NULL معناها \"مفيش قيمة معروفة\". مش صفر ومش نص فاضي، وليها سلوكها."
+refs:
+  - { title: "A Relational Model of Data for Large Shared Data Banks (Codd, 1970)", url: "https://www.seas.upenn.edu/~zives/03f/cis550/codd.pdf", note: "الورقة القصيرة اللي بدأت كل ده." }
+  - { title: "PostgreSQL: Data types", url: "https://www.postgresql.org/docs/current/datatype.html", note: "أنواع الأعمدة اللي database حقيقية بتقدمها." }
+---
+
+## جداول وصفوف وأعمدة
+
+الـ **table** شبكة. كل **عمود** ليه **اسم** و**نوع** (رقم صحيح أو نص أو تاريخ...)، وكل قيمة فيه لازم تناسب النوع. وكل **صف** سجل واحد: طالب أو طلب أو درجة. ترتيب الصفوف مالوش معنى، وكل صف بيقف لوحده.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["SELECT * FROM students", "SELECT * FROM grades"]}} caption="جدولين. بُص على أعمدتهم، ولاحظ إن `grades` بتخزّن `student_id` مش اسم الطالب." />
+
+فكرة الجدول التاني هي فكرة الدرس اللي فات: **قول كل حقيقة مرة واحدة**. مدينة Maya مكتوبة في صف واحد بس. لو اتغيّرت، بتغيّر مكان واحد.
+
+## الـ primary key
+
+إزاي نشاور على صف معين؟ الأسامي بتتكرر، والمدن كمان. كل جدول ليه **primary key**: عمود (غالبًا اسمه `id`) قيمه **فريدة** و**مش بتبقى فاضية**. والـ database هي اللي بتفرض ده: محاولة إضافة صف تاني بنفس المفتاح بتترفض.
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}]
+function insert(row):
+  for s in students:
+    if s["id"] == row["id"]:
+      throw "duplicate key " + text(row["id"])
+  students.add(row)
+insert({id: 3, name: "Lina"})
+try:
+  insert({id: 2, name: "Mona"})
+catch e:
+  print(e)
+print(length(students))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "التكرار بيترفض", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}]\nfunction insert(row):\n  for s in students:\n    if s[\"id\"] == row[\"id\"]:\n      throw \"duplicate key \" + text(row[\"id\"])\n  students.add(row)\ninsert({id: 3, name: \"Lina\"})\ntry:\n  insert({id: 2, name: \"Mona\"})\ncatch e:\n  print(e)\nprint(length(students))"}]}} caption="Lina بتتضاف لأن id 3 فاضي. وMona بـ id 2 بتترفض لأن Omar واخده. الجدول فاضل صح من غير أي مجهود زيادة من المبرمج." />
+
+المفاتيح الكويسة **من غير معنى قصدًا**. الاسم أو الإيميل ممكن يتغيّر، لكن رقم ملوش معنى لحد مش محتاج يتغيّر أبدًا. الـ databases تقدر تعمل الأرقام دي تلقائي (`AUTO_INCREMENT` أو `SERIAL` أو identity columns)، أو تستخدم عشوائية (**UUIDs**).
+
+## الـ foreign key
+
+الدرجة محتاجة تقول هي لأنهي طالب. بدل ما تنسخ الاسم، بتحتفظ بـ **id** الطالب. العمود ده **foreign key**: قيمه لازم تكون موجودة كـ primary key في الجدول التاني. ده **reference**، والقاعدة اللي بتحميه هي **referential integrity**.
+
+```text
+student_ids = [1, 2, 3]
+function add_grade(student_id, score):
+  if not (student_id in student_ids):
+    throw "no such student: " + text(student_id)
+  return score
+print(add_grade(2, 80))
+try:
+  add_grade(9, 50)
+catch e:
+  print(e)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "درجة لطالب مش موجود", "src": "student_ids = [1, 2, 3]\nfunction add_grade(student_id, score):\n  if not (student_id in student_ids):\n    throw \"no such student: \" + text(student_id)\n  return score\nprint(add_grade(2, 80))\ntry:\n  add_grade(9, 50)\ncatch e:\n  print(e)"}]}} caption="أول درجة بتتقبل. والتانية بتشاور على الطالب 9، اللي مش موجود، فبتترفض. مفيش صفوف يتيمة بتظهر." />
+
+بُص على البيانات فوق: `grades` فيها صف للطالب 9، اللي مش في `students`. database حقيقية فيها foreign key معلن كانت هتمنع الصف ده يتضاف أصلًا. هو موجود في الملعب بتاعنا عشان يوريك الـ **orphan** شكله إيه.
+
+## الأنواع والـ constraints
+
+الـ database بترفض البيانات الغلط بـ **constraints**:
+
+| القيد | المعنى |
+| --- | --- |
+| `PRIMARY KEY` | فريد ومش فاضي، بيحدد الصف |
+| `FOREIGN KEY` | لازم يشاور على صف موجود في مكان تاني |
+| `NOT NULL` | القيمة مطلوبة |
+| `UNIQUE` | مفيش صفين يتشاركوا القيمة دي (إيميل) |
+| `CHECK (age > 0)` | أي قاعدة تقدر تكتبها كشرط |
+| `DEFAULT` | القيمة المستخدمة لو متدّتش قيمة |
+
+والأنواع مهمة كمان: عمود أرقام صحيحة مينفعش يشيل "abc". الـ databases الحقيقية فيها أنواع كتير: integers وdecimals (استخدمها للفلوس، مش floating point) ونص وتواريخ وأوقات وbooleans وJSON.
+
+## NULL: القيمة الناقصة
+
+طالب مفيش له رقم تليفون: تخزّن إيه؟ مش 0، ومش نص فاضي، لأن دول قيم حقيقية. SQL بتستخدم **NULL**، ومعناها **مجهول أو غايب**. ولها سلوك خاص: `NULL = NULL` **مش صح**، لأن مجهولين مش معروف إنهم متساويين. وبتفحصها بـ `IS NULL`.
+
+```sql
+SELECT name FROM students WHERE phone IS NULL;
+```
+
+## نفس الأفكار في منتجات حقيقية
+
+| | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| الأنواع | **مرنة**: نوع العمود تلميح، والقيمة ممكن تبقى أي نوع | **صارمة**، بمجموعة غنية (arrays وJSON وranges) | صارمة | صارمة |
+| Foreign keys | مقفولة افتراضيًا في بعض النسخ، لازم تفتحها | بتتفرض | بتتفرض (InnoDB) | بتتفرض |
+| id تلقائي | `INTEGER PRIMARY KEY` | `GENERATED ... AS IDENTITY` | `AUTO_INCREMENT` | `IDENTITY` |
+
+**ليه؟** SQLite معمولة تتسامح وتبقى صغيرة، فبتخفف الأنواع. وdatabases السيرفر معمولة لبيانات **لازم** تبقى صح، فهي صارمة.
+
+## ندخل أعمق: ليه "relational"؟
+
+الكلمة جاية من الرياضيات. الـ **relation** مجموعة tuples، وعشان كده الصفوف من غير ترتيب ومن غير تكرار في النموذج النقي. وCodd ضاف **relational algebra**، عمليات زي select وproject وjoin بتجمّع relations لـ relations جديدة. وSQL لغة عملية مبنية عليها. عشان كده نتيجة كل استعلام هي نفسها جدول، ممكن تتسأل تاني.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تستخدم قيمة بتتغيّر كمفتاح.** الإيميل أو الاسم بيتغيّر، وبعدين كل الـ references بتتكسر.
+- **تخزّن ليستة في خلية واحدة** ("math,art,music"). مينفعش تستعلم عنها أو تحط عليها قيود. استخدم جدول تاني.
+- **تستخدم NULL كأنها صفر.** المجاميع والمقارنات بتعاملها بشكل مختلف.
+
+</Note>
+
+<Note kind="life" title="الـ relational model حواليك">
+
+- سجل مدرسة: كل طالب له رقم، وكشوف الدرجات بتقتبس الرقم بس.
+- رقم كارت المكتبة: وصل الاستعارة مبينسخش عنوانك، بيقول "عضو 4417" بس.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه هو الـ primary key؟", o: ["باسورد", "عمود قيمه فريدة ومش فاضية وبتحدد كل صف", "أول عمود", "نسخة من الجدول"], a: 1, why: "الـ database بترفض التكرار." },
+  { q: "الـ foreign key بيضمن إيه؟", o: ["استعلامات سريعة", "إن القيمة بتشاور على صف موجود في جدول تاني", "إن الجدول صغير", "إن القيمة NULL"], a: 1, why: "ده الـ referential integrity." },
+  { q: "الـ NULL معناها إيه؟", o: ["صفر", "نص فاضي", "مفيش قيمة معروفة", "false"], a: 2, why: "بتتصرف بشكل مختلف عن باقي القيم." },
+  { q: "ليه مش بنخزّن الفلوس كـ floating-point؟", o: ["بطيئة", "بتقرّب، فالقروش ممكن تغلط. استخدم decimals", "الـ databases بتمنعه", "بتستهلك مساحة كتير"], a: 1, why: "0.1 + 0.2 مش بالظبط 0.3 في floating point." }]} />
+
+<Exercise title="ضيف قاعدة">
+
+ضيف فحص في `insert` بيرفض صف اسمه فاضي (`""`)، برسالة "name required". جرّبه بـ `{id: 5, name: ""}`.
+<Fragment slot="solution">
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}]
+function insert(row):
+  if row["name"] == "":
+    throw "name required"
+  for s in students:
+    if s["id"] == row["id"]:
+      throw "duplicate key " + text(row["id"])
+  students.add(row)
+try:
+  insert({id: 5, name: ""})
+catch e:
+  print(e)
+print(length(students))
+```
+
+الـ database بتعمل ده بـ `NOT NULL` وـ`CHECK`. هنا كتبت الفحص بإيدك، وبيشتغل **قبل** ما الصف يتضاف، فصف وحش عمره ما بيدخل.
+
+</Fragment>
+</Exercise>

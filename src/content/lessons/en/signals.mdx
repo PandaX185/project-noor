@@ -1,0 +1,135 @@
+---
+summary: "Everything on a network travels as signals over a physical medium: electricity in copper, light in glass, radio in the air. Learn how bits become signals, what bandwidth, latency and throughput really mean (and why they are not the same), propagation delay and the speed-of-light limit, errors, and why a fast line can still feel slow."
+mission: "The letter must physically travel: a truck on a road, a plane in the sky. Two numbers describe any road: how many trucks fit side by side, and how long one truck takes. People mix them up all the time. I want to measure both on the real internet, and see why the second one is the one that often hurts."
+minutes: 28
+needs: ["network-layers"]
+takeaways:
+  - "Bits travel as **signals**: voltage levels in copper, pulses of light in fibre, radio waves in the air."
+  - "**Bandwidth** is how much can be sent per second (the width of the road). **Latency** is how long one bit takes to arrive (the length of the road)."
+  - "Transfer time ≈ **latency + size ÷ bandwidth**. Small things are latency-bound, big things are bandwidth-bound."
+  - "Light itself takes time: Cairo to California is about 60 ms **one way**, at the very best."
+refs:
+  - { title: "Latency numbers every programmer should know", url: "https://gist.github.com/jboner/2841832", note: "The famous list, from cache to a trans-ocean packet." }
+  - { title: "It's the latency, stupid (Cheshire)", url: "http://www.stuartcheshire.org/rants/Latency.html", note: "Why bandwidth is not the same as speed." }
+  - { title: "Speed test (fast.com)", url: "https://fast.com", note: "Measure your own line's bandwidth and latency." }
+---
+
+## From bits to signals
+
+A computer's data is bits. A cable cannot carry "a 1". It carries a physical thing that **stands for** 1 or 0:
+
+| Medium | The signal | Typical use | Strength | Weakness |
+| --- | --- | --- | --- | --- |
+| **Copper cable** | Voltage changes | Home Ethernet (Cat 5e, 6) | Cheap, easy | Short range (100 m), interference |
+| **Fibre optic** | Light pulses in glass | Backbone, sea cables, FTTH | Huge capacity, long range, immune to electrical noise | Costly to install, fragile |
+| **Radio** | Radio waves | Wi-Fi, 4G/5G, Bluetooth | No wire, mobile | Shared, noisy, weaker with distance |
+
+The sender **modulates** (changes) a signal in a pattern, and the receiver reads the pattern back as bits. More changes per second means more bits per second, up to the limits set by noise and the medium. (This is the same sampling idea you met in the machine story, in reverse.)
+
+## Bandwidth: the width of the road
+
+**Bandwidth** is the maximum number of bits per second the link can carry. Units: **bits** per second, not bytes: kbps, **Mbps**, Gbps. A "100 Mbps" line moves at best 12.5 megabytes per second (divide by 8). Ads use the big, bit-based number.
+
+**Throughput** is what you **actually** get, which is lower: sharing, overhead of headers, retransmissions and the slowest hop all take a share.
+
+## Latency: the length of the road
+
+**Latency** is the time for one piece of data to get from sender to receiver. Often measured as **RTT** (round-trip time): there and back. It has four parts:
+
+- **Propagation delay:** distance ÷ signal speed. Light in fibre goes about 200,000 km/s (two thirds of its speed in empty space). Cairo to California, about 11,000 km, costs at least **55 ms one way**. No improvement in technology can beat physics.
+- **Transmission delay:** size ÷ bandwidth, the time to push all the bits onto the wire.
+- **Processing delay:** each router looks at the header.
+- **Queuing delay:** waiting in a router's queue when it is busy. This one varies, and causes **jitter**.
+
+```text
+function transfer(size_mb, mbps, latency_ms):
+  return round(latency_ms + size_mb * 8 / mbps * 1000)
+print("tiny page, fast line, far server:", transfer(0.01, 1000, 150), "ms")
+print("tiny page, slow line, near server:", transfer(0.01, 10, 5), "ms")
+print("big video, fast line, far server:", transfer(500, 1000, 150), "ms")
+print("big video, slow line, near server:", transfer(500, 10, 5), "ms")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Which one matters?", "src": "function transfer(size_mb, mbps, latency_ms):\n  return round(latency_ms + size_mb * 8 / mbps * 1000)\nprint(\"tiny page, fast line, far server:\", transfer(0.01, 1000, 150), \"ms\")\nprint(\"tiny page, slow line, near server:\", transfer(0.01, 10, 5), \"ms\")\nprint(\"big video, fast line, far server:\", transfer(500, 1000, 150), \"ms\")\nprint(\"big video, slow line, near server:\", transfer(500, 10, 5), \"ms\")"}]}} caption="A tiny page took 150 ms on a gigabit line to a far server, and only 13 ms over a slow line to a near server: **latency** decided. The big video took about 4 seconds on the fast line and 400 seconds on the slow one: **bandwidth** decided. Small things are latency-bound, big things are bandwidth-bound." />
+
+```text
+rtt = 100
+requests = 10
+one_after_another = requests * rtt
+all_at_once = rtt
+print("10 requests one by one:", one_after_another, "ms; together:", all_at_once, "ms")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Round trips add up", "src": "rtt = 100\nrequests = 10\none_after_another = requests * rtt\nall_at_once = rtt\nprint(\"10 requests one by one:\", one_after_another, \"ms; together:\", all_at_once, \"ms\")"}]}} caption="Ten requests made one after another cost ten round trips, a whole second, even though each carried almost nothing. Doing them **at once** costs one. Much of web performance is about **avoiding round trips**: fewer requests, reuse connections, put servers near users." />
+
+## Loss, errors and jitter
+
+Signals get damaged: interference, weak radio, dust on a fibre. The receiver adds **checksums** to detect damage (lessons ahead) and asks for a resend. **Packet loss** of even 1% can hurt TCP badly. **Jitter** (varying latency) is what makes a video call stutter, even when the average is fine.
+
+## Real numbers to remember
+
+| Path | Typical latency |
+| --- | --- |
+| Inside one machine (loopback) | under 0.1 ms |
+| Same home Wi-Fi to the router | 2 to 10 ms |
+| To a server in the same country | 10 to 30 ms |
+| Europe to America | 70 to 100 ms |
+| Via a geostationary satellite (36,000 km up) | **500 ms and more** |
+| Low-orbit satellite (Starlink) | 25 to 60 ms |
+
+**Why is satellite so different?** The geostationary orbit is so far that the signal must go up and come down **twice** for a round trip, about 140,000 km, which light needs half a second to cover. Low-orbit satellites fly at 550 km, so the trip is short. Same physics, different distance.
+
+## Seeing it on your own computer
+
+You can measure on any system. The commands differ a little by operating system:
+
+| | Round trip | Route |
+| --- | --- | --- |
+| **Linux / macOS** | `ping example.com` | `traceroute example.com` |
+| **Windows** | `ping example.com` | `tracert example.com` |
+
+`ping` sends a small message and times the reply. `traceroute` shows each router on the way, with its delay.
+
+## Going deeper: bandwidth-delay product
+
+A long fat pipe (high bandwidth, high latency) holds a lot of data **in flight**: bandwidth × RTT. A 1 Gbps line with 100 ms RTT holds 12.5 MB of data on the way at once. A sender who waits for an acknowledgement after every small piece wastes almost all of it. The transport lesson shows how TCP keeps the pipe full with a **window**. It is also why a single small download over a far-away link can never use the whole line.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Confusing bits and bytes.** Mbps is megabits. Divide by 8 for megabytes.
+- **Buying more bandwidth to fix lag.** If latency is the trouble, it will not help.
+- **Believing a speed test is everything.** It measures bandwidth, and says little about jitter or loss.
+- **Forgetting distance.** Hosting far from your users costs milliseconds you can never optimise away.
+
+</Note>
+
+<Note kind="life" title="Signals around you">
+
+- A water pipe: the width decides how much flows (bandwidth), the length decides how long a drop takes (latency).
+- Shouting across a valley: you hear the echo late, however loud you are.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is bandwidth?", o: ["How far a signal goes", "The maximum bits per second a link can carry", "The delay of one packet", "A cable type"], a: 1, why: "The width of the road." },
+  { q: "Which dominates the time to load a tiny web page?", o: ["Bandwidth", "Latency", "Colour", "File size"], a: 1, why: "Round trips matter more than width." },
+  { q: "Why can no technology make Cairo to California instant?", o: ["Bad cables", "The speed of light sets a minimum delay", "Routers are slow", "Fibre is old"], a: 1, why: "Physics." },
+  { q: "How many megabytes per second can a 80 Mbps line carry at most?", o: ["80", "640", "10", "8"], a: 2, why: "Divide bits by 8." }]} />
+
+<Exercise title="which is faster?">
+
+Use the formula for a 200 MB file over a 100 Mbps line with 40 ms latency, and for the same file over a 20 Mbps line with 5 ms. Print both times in ms.
+<Fragment slot="solution">
+
+```text
+function transfer(size_mb, mbps, latency_ms):
+  return round(latency_ms + size_mb * 8 / mbps * 1000)
+print(transfer(200, 100, 40))
+print(transfer(200, 20, 5))
+```
+
+The first takes 16,040 ms and the second 80,005 ms. For a big file, bandwidth wins and latency hardly matters.
+
+</Fragment>
+</Exercise>

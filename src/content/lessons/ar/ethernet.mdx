@@ -1,0 +1,148 @@
+---
+summary: "جوّه مبنى واحد، الكمبيوترات بتلاقي بعض إزاي؟ Ethernet هو الإجابة اللي كسبت العالم السلكي. هتتعلم عناوين MAC، والـ Ethernet frame فيها إيه، والـ switch بيتعلم كل واحد فين إزاي ومبيبقاش hub بيزعّق، وVLANs، وفحص الأخطاء في آخر كل frame."
+mission: "جوّه مبنى البوسطة، الجوابات بتتنقل بين المكاتب باليد، من غير طوابع ولا دول: اسم على كل مكتب بس. مكتب الفرز لازم يتعلم مين قاعد فين، من غير ما حد يقوله. عايز أتفرّج عليه وهو بيتعلم من أول جوابات بتعدّي."
+minutes: 30
+needs: ["signals"]
+takeaways:
+  - "كل كارت شبكة ليه **MAC address**: 48 بت، بتتكتب زي `AA:BB:CC:11:22:33`، المفروض يكون فريد في العالم. بيسمّي **جهاز على شبكة محلية واحدة**."
+  - "الـ **Ethernet frame** شايلة: MAC الوجهة، وMAC المصدر، ونوع، والبيانات (لحد 1,500 بايت)، و**checksum** (FCS)."
+  - "الـ **hub** بيكرر كل حاجة للكل. والـ **switch** **بيتعلم** أنهي MAC على أنهي port وبيبعت الـ frames للمكان المطلوب بس."
+  - "الـ switch بيوصّل أجهزة **جوّه** شبكة (layer 2). والـ router بيوصّل شبكات **مختلفة** (layer 3)."
+refs:
+  - { title: "Ethernet: a history (IEEE 802.3)", url: "https://www.ieee802.org/3/", note: "المعيار اللي ورا تقريبًا كل شبكة سلكية." }
+  - { title: "Cloudflare: What is a network switch?", url: "https://www.cloudflare.com/learning/network-layer/what-is-a-network-switch/", note: "الـ switches وجداول MAC وـ VLANs." }
+---
+
+## التوصيل المحلي بعناوين MAC
+
+جوّه شبكة محلية واحدة (**LAN**)، الجهاز بيتلاقى بـ **MAC address**، اسم محروق في كارت الشبكة من الشركة المصنّعة. أول تلات بايتات بتحدد الشركة، والباقي رقم تسلسلي. عكس عنوان IP، هو مبيقولش **مكان** الجهاز فين، بيقول **مين** هو بس. انقل اللابتوب لشبكة تانية وMAC بتاعه يفضل.
+
+## الـ Ethernet frame
+
+كل رسالة على Ethernet هي **frame**:
+
+| الحقل | الحجم | لإيه |
+| --- | --- | --- |
+| MAC الوجهة | 6 بايت | الرسالة لمين (كله واحدات `FF:FF:FF:FF:FF:FF` معناه "الكل"، **broadcast**) |
+| MAC المصدر | 6 بايت | مين بعتها |
+| النوع | 2 بايت | أنهي protocol جوّه (IPv4 وIPv6 وARP) |
+| البيانات (payload) | من 46 لـ 1,500 بايت | الـ IP packet بتاعتك |
+| FCS (checksum) | 4 بايت | عشان تكتشف الضرر |
+
+**حد الـ 1,500 بايت** هو الـ **MTU** (maximum transmission unit). البيانات الأكبر بتتقسم لـ packets كتير بالطبقات اللي فوق.
+
+## الـ Hubs والسلك المشترك
+
+أول Ethernet كان **كابل مشترك واحد**: كل جهاز بيسمع كل حاجة، واتنين بيتكلموا مع بعض بيعملوا **collision**. القاعدة كانت **CSMA/CD**: اسمع الأول، وابعت لما يبقى هادي، ولو اكتشفت collision، وقّف واستنى وقت عشوائي وحاول تاني. والـ **hub** (علبة بتكرر كل بت لكل port) كان بيشتغل بنفس الطريقة. بسيط، لكن بطيء ومش آمن (كل واحد بيسمع كل واحد) ومبيكبرش.
+
+## الـ Switch: بيتعلم، وبيبعت للمكان المطلوب بس
+
+```text
+table = {}
+function receive(port, src, dst):
+  table[src] = port
+  if dst in table:
+    print("forward only to port", table[dst])
+  else:
+    print("unknown, flood to every port except", port)
+receive(1, "AA", "BB")
+receive(2, "BB", "AA")
+receive(1, "AA", "BB")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "جدول بيبني نفسه", "src": "table = {}\nfunction receive(port, src, dst):\n  table[src] = port\n  if dst in table:\n    print(\"forward only to port\", table[dst])\n  else:\n    print(\"unknown, flood to every port except\", port)\nreceive(1, \"AA\", \"BB\")\nreceive(2, \"BB\", \"AA\")\nreceive(1, \"AA\", \"BB\")"}]}} caption="أول frame وصلت من “AA” على port 1، فالـ switch كتب “AA على port 1” قبل ما يعرف “BB” فين، وعمل flood للـ frame في كل مكان. لما “BB” ردّ، الـ switch اتعلم الـ port بتاعه، ومن وقتها الـ frames لأي جهاز بتروح **port واحد** بس. محدش ظبّط حاجة." />
+
+الـ **MAC address table** بتتعلّم من عنوان **المصدر** في كل frame. والمدخلات بتنتهي بعد كام دقيقة لو الجهاز ساكت. قواعد الـ switch:
+
+1. اتعلم الـ MAC المصدر والـ port بتاعه.
+2. لو الوجهة معروفة، ابعتها **للـ port ده بس**.
+3. لو مجهولة، أو broadcast، ابعتها لـ **كل الـ ports التانية** (flood).
+4. متبعتهاش أبدًا لنفس الـ port اللي جت منه.
+
+وعشان كل زوج أجهزة بياخد طريق خاص بيه، الـ switches كمان شالت الـ collisions، ومع **full duplex** (إرسال واستقبال على أسلاك منفصلة) الـ collisions بقت من الماضي. Ethernet السلكي الحديث switched، بـ 1 Gbps في البيت و10 و25 و100 Gbps وأكتر في الـ data centres.
+
+## اكتشاف الضرر: الـ checksum
+
+```text
+function checksum(values):
+  total = 0
+  for v in values:
+    total = total + v
+  return total - 256 * (total // 256)
+data = [72, 105, 33]
+sent = checksum(data)
+data[1] = 106
+print("sent check", sent, "received check", checksum(data), "damaged:", sent != checksum(data))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "بايت اتغيّر", "src": "function checksum(values):\n  total = 0\n  for v in values:\n    total = total + v\n  return total - 256 * (total // 256)\ndata = [72, 105, 33]\nsent = checksum(data)\ndata[1] = 106\nprint(\"sent check\", sent, \"received check\", checksum(data), \"damaged:\", sent != checksum(data))"}]}} caption="الـ checksum اللي حسبها المرسل مبقاش مطابق لما قيمة واحدة اتغيّرت في الطريق، فالمستقبل عرف إن الـ frame تالفة و**رماها**. Ethernet بيكتشف الضرر **بس** (بيستخدم قريب أقوى من المجموع ده اسمه CRC). إعادة الإرسال متسابة للطبقات الأعلى زي TCP." />
+
+## الـ VLANs: شبكات كتير على switch واحد
+
+الـ **VLAN** بيقسّم switch فيزيائي واحد لعدة شبكات **منفصلة**. علامة في الـ frame (802.1Q) بتقول تبع أنهي واحدة. الموظفين والضيوف والكاميرات ممكن يتشاركوا نفس الـ hardware ومبيسمعوش بعض، ومحتاجين router عشان يعدّوا بينهم. شائعة جدًا في المكاتب والـ data centres.
+
+## الـ Loops والـ spanning tree
+
+لو switchين موصلين بكابلين، الـ broadcast ممكن يلف للأبد (**broadcast storm**) ويوقّع الشبكة، لأن الـ Ethernet frames مفيهاش "time to live". بروتوكول **Spanning Tree (STP)** بيقفل الـ links الزيادة لحد ما واحد يتحتاج. الـ data centres الحديثة بتتجنب المشكلة بتصاميم routed (شوف درس الـ routing).
+
+## معدات وأنظمة حقيقية
+
+| | ملاحظات |
+| --- | --- |
+| **switch البيت / المكتب** | Unmanaged (شغّل وخلاص) أو managed (VLANs ومراقبة). رخيص |
+| **switch الـ data-centre** | Cisco وArista وJuniper، أو switches "white-box" مفتوحة بتشغّل Linux (SONiC وCumulus) |
+| **Linux** | تقدر تبقى switch بنفسها، بـ **software bridge** (`ip link add br0 type bridge`). الـ VMs والـ containers بتتوصّل بيها |
+| **macOS / Windows** | فيهم bridging كمان (Internet sharing وHyper-V virtual switch)، لكنهم غالبًا **end hosts** |
+| **الكابلات** | Cat 5e (1 Gbps) وCat 6 (لحد 10 Gbps على مسافات قصيرة) وfibre للمسافات الطويلة |
+
+**ده مهم ليه؟** كل حاجة فوق Ethernet بتفترض "وصّل الـ frame دي لـ MAC ده على شبكتي المحلية". درس الـ router بيبني على كده: الـ router جهاز رجل في كل شبكة من اتنين محليين.
+
+## ندخل أعمق: ليه عناوين MAC ممكن تتخدع
+
+عناوين MAC **مش بتتحقق منها**. أي حد يقدر يظبّط كارت يستخدم أي MAC (**MAC spoofing**)، أو يغرّق switch بعناوين مصدر مزيفة لحد ما جدوله يفيض ويتصرف كـ hub (**MAC flooding**)، فتتسمع traffic الكل. الـ managed switches بتدافع بـ **port security** (حد MACs لكل port) و**802.1X** (اتحقق قبل ما الـ port يفتح).
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن MAC address بيشتغل عبر الإنترنت.** هو بيتستخدم على الـ link المحلي بس. الـ routers بتبدّله في كل قفزة.
+- **تخلط بين hub وswitch.** الـ hub بيكرر للكل، والـ switch بيتعلم وبيبعت بدقة.
+- **توصّل switches في loop** من غير spanning tree.
+- **تفتكر إن الـ switch بيخلّي الـ traffic خاص.** بيساعد، لكن مهاجم مصمّم على نفس الـ switch عنده حيل.
+
+</Note>
+
+<Note kind="life" title="الـ Ethernet حواليك">
+
+- ممر مدرسة وعلى الأبواب أسامي: الفرّاش بيتعلم أوضة كل مدرس وهو بيتفرج مين بيخرج.
+- سنترال تليفونات: بعد أول مكالمة، العامل بيفتكر كل شخص على أنهي خط.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ MAC address بيحدد إيه؟", o: ["موقع ويب", "كارت شبكة، على شبكة محلية", "دولة", "برنامج"], a: 1, why: "اسم hardware محروق." },
+  { q: "الـ switch بيعرف الجهاز على أنهي port إزاي؟", o: ["حد بيظبّطه", "بيتعلم من عنوان المصدر في الـ frames", "بيسأل الـ router", "بيعمل broadcast للأبد"], a: 1, why: "الجدول بيبني نفسه." },
+  { q: "الـ switch بيعمل إيه في frame لوجهة مجهولة؟", o: ["بيرميها", "بيعمل لها flood لكل port تاني", "بيرجّعها", "بيبعتها للـ router بس"], a: 1, why: "لحد ما يتعلم." },
+  { q: "بيحصل إيه لـ frame فشل الـ checksum بتاعها؟", o: ["بتتصلّح", "بتتـرمي؛ والطبقات الأعلى ممكن تعيد الإرسال", "بتتسلّم برضه", "بتتشفّر"], a: 1, why: "Ethernet بيكتشف، مش بيصلّح." }]} />
+
+<Exercise title="علّم الـ switch">
+
+اعمل جدول الـ switch، وابعت تلات frames: (port 3، من "CC" لـ "DD")، و(port 4، من "DD" لـ "CC")، و(port 3، من "CC" لـ "DD") تاني. اطبع الـ switch بيعمل إيه في كل واحدة.
+<Fragment slot="solution">
+
+```text
+table = {}
+function receive(port, src, dst):
+  table[src] = port
+  if dst in table:
+    print("forward only to port", table[dst])
+  else:
+    print("flood except", port)
+receive(3, "CC", "DD")
+receive(4, "DD", "CC")
+receive(3, "CC", "DD")
+```
+
+أول frame بتعمل flood، لأن "DD" مجهول. بعد ما "DD" يتكلم من port 4، الـ frames اللي بعدها بتتبعت لـ port 3 وport 4 بس.
+
+</Fragment>
+</Exercise>

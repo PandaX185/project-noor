@@ -1,0 +1,167 @@
+---
+summary: "الناس بتفتكر أسامي، والشبكات بتوجّه أرقام. الـ DNS هو دليل التليفونات الموزّع على مستوى العالم اللي بيحوّل example.com لـ 93.184.216.34. هتتعلم التسلسل الهرمي (root وTLD وauthoritative)، والـ resolver بيعمل إيه، وأنواع الـ records (A وAAAA وCNAME وMX وTXT وNS)، والـ caching والـ TTL، وليه الـ DNS أساسي وكمان هدف مفضّل للمهاجمين."
+mission: "محدش بيعنون جواب برقم. الناس بتقول \"المخبز اللي على الناصية\". البوسطة عندها دليل بيحوّل الأسامي لعناوين شوارع، والدليل مش في كتاب واحد: الكتاب الكبير بيقول أنهي رف فيه كتاب \"المخبز\"، وده بيقول أنهي صفحة فيها المخبز. عايز أتعلم الدليل ده متقسم إزاي، وليه بيجاوب في ملّي ثواني."
+minutes: 30
+needs: ["sockets"]
+takeaways:
+  - "الـ **DNS** (Domain Name System) بيربط **أسامي** بـ **عناوين** (وبيانات تانية)."
+  - "هو **تسلسل هرمي**: الـ **root** عارف الـ **TLDs** (`.com` وـ`.eg`)، وكل TLD عارف **الـ domains**، وكل domain **سيرفراته الـ authoritative** عارفة أسامي بتاعته."
+  - "جهازك بيسأل **recursive resolver** (من ISP بتاعك، أو 1.1.1.1 وـ8.8.8.8)، اللي بيمشي ويعمل **cache** للإجابات طول الـ **TTL**."
+  - "أنواع الـ records: **A** (IPv4) وAAAA (IPv6) وCNAME (alias) وMX (البريد) وTXT (نص، للتحقق) وNS (name servers)."
+refs:
+  - { title: "How DNS works (comic-style walkthrough)", url: "https://howdns.works", note: "قصة مصوّرة لطيفة عن lookup." }
+  - { title: "Cloudflare Learning: What is DNS?", url: "https://www.cloudflare.com/learning/dns/what-is-dns/", note: "records وresolvers وcaching، بالرسومات." }
+  - { title: "RFC 1035: Domain names, implementation", url: "https://www.rfc-editor.org/rfc/rfc1035", note: "مواصفة DNS الأصلية." }
+---
+
+## ليه تسلسل هرمي؟
+
+في الإنترنت المبكر، ملف واحد اسمه `HOSTS.TXT` كان فيه كل الأسامي، منسوخ على كل جهاز. وقف شغل بمجرد ما الشبكة كبرت. الـ DNS (1983) استبدله بـ database **موزّعة**: ولا سيرفر عارف كل حاجة، وولا منظمة بتعدّل الكل.
+
+الاسم بيتقرا **من اليمين للشمال**: `www.example.com.` (فيه نقطة مش باينة في الآخر للـ **root**). `com` هو الـ top-level domain، و`example` هو domain متسجّل تحته، و`www` اسم عمله صاحب `example.com`.
+
+| المستوى | مثال | بيديره |
+| --- | --- | --- |
+| **Root** | `.` | 13 مجموعة سيرفرات مسمّاة (من A لـ M)، نسخ في مئات الأماكن، بتديرها منظمات كتير |
+| **TLD** | `.com` وـ`.org` وـ`.eg` وـ`.dev` | الـ Registries (Verisign لـ `.com`، وغيرها لأكواد الدول) |
+| **Domain** | `example.com` | المالك، أو مزوّد (Cloudflare وRoute 53...) |
+| **Host name** | `www.example.com` | zone file بتاع المالك |
+
+## lookup، خطوة خطوة
+
+المتصفح بيسأل نظام التشغيل. لو الـ OS مش عارف، بيسأل **الـ recursive resolver**، اللي بيعمل الشغل الصعب:
+
+```text
+tld = {}
+tld["example.com"] = "ns1.example.com"
+zones = {}
+zones["www.example.com"] = "93.184.216.34"
+function resolve(name):
+  parts = name.split(".")
+  last = parts[length(parts) - 1]
+  domain = parts[length(parts) - 2] + "." + last
+  print("1. ask a root server: who handles .", last, "?")
+  print("2. ask the .", last, "server: who handles", domain, "?")
+  print("3. ask", tld[domain], ": what is the address of", name, "?")
+  return zones[name]
+print("answer:", resolve("www.example.com"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تلات أسئلة", "src": "tld = {}\ntld[\"example.com\"] = \"ns1.example.com\"\nzones = {}\nzones[\"www.example.com\"] = \"93.184.216.34\"\nfunction resolve(name):\n  parts = name.split(\".\")\n  last = parts[length(parts) - 1]\n  domain = parts[length(parts) - 2] + \".\" + last\n  print(\"1. ask a root server: who handles .\", last, \"?\")\n  print(\"2. ask the .\", last, \"server: who handles\", domain, \"?\")\n  print(\"3. ask\", tld[domain], \": what is the address of\", name, \"?\")\n  return zones[name]\nprint(\"answer:\", resolve(\"www.example.com\"))"}]}} caption="الـ resolver سأل سيرفر **root** (اللي قال “`.com` بيتعامل معاها هناك”)، وبعدين سيرفر **`.com`** (اللي قال “name servers بتاعة example.com هناك”)، وبعدين السيرفر الـ **authoritative** (اللي دّى العنوان أخيرًا). عمره ما احتاج يعرف كل حاجة: كل مستوى عارف مين **المسؤول** عن المستوى اللي تحته بس." />
+
+عمليًا، الـ resolver عارف سيرفرات الـ root أصلًا وشاف `.com` آلاف المرات، فمعظم الـ lookups بتتخطى للخطوة الأخيرة أو بتتجاوب من الـ cache.
+
+## الـ Caching والـ TTL
+
+```text
+cache = {}
+clock = {now: 0}
+function lookup(name, ttl):
+  if name in cache:
+    if cache[name]["expires"] > clock["now"]:
+      print("t =", clock["now"], name, "answered from the cache")
+      return nothing
+  print("t =", clock["now"], name, "asked the network")
+  cache[name] = {expires: clock["now"] + ttl}
+lookup("example.com", 60)
+clock["now"] = 30
+lookup("example.com", 60)
+clock["now"] = 100
+lookup("example.com", 60)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "افتكر لفترة", "src": "cache = {}\nclock = {now: 0}\nfunction lookup(name, ttl):\n  if name in cache:\n    if cache[name][\"expires\"] > clock[\"now\"]:\n      print(\"t =\", clock[\"now\"], name, \"answered from the cache\")\n      return nothing\n  print(\"t =\", clock[\"now\"], name, \"asked the network\")\n  cache[name] = {expires: clock[\"now\"] + ttl}\nlookup(\"example.com\", 60)\nclock[\"now\"] = 30\nlookup(\"example.com\", 60)\nclock[\"now\"] = 100\nlookup(\"example.com\", 60)"}]}} caption="أول lookup راح للشبكة. بعد تلاتين ثانية الإجابة كانت لسه طازة، فجت من الـ cache. وبعد 100 ثانية الـ **TTL** بتاع الـ 60 ثانية كان خلص، فالـ resolver سأل تاني. الـ TTL (time to live) بيحدده صاحب الـ domain. الـ TTLs القصيرة (60 ثانية) بتسمح بتغييرات سريعة، والطويلة (يوم) بتقلل الحمل والتأخير." />
+
+الـ Caches موجودة في **كل** مستوى: المتصفح ونظام التشغيل والـ router وresolver الـ ISP. عشان كده "غيّرت الـ DNS ولسه بيعرض الموقع القديم" شائعة جدًا: الإجابة القديمة متفتكرة في مكان، لحد ما الـ TTL يخلص. وده كمان اسمه **propagation**، رغم إن مفيش حاجة بتسافر فعلًا.
+
+## أنواع الـ records
+
+| النوع | المعنى | مثال |
+| --- | --- | --- |
+| **A** | اسم لعنوان IPv4 | `example.com → 93.184.216.34` |
+| **AAAA** | اسم لعنوان IPv6 | `example.com → 2606:2800:...` |
+| **CNAME** | الاسم ده alias لاسم تاني | `www → example.com` |
+| **MX** | فين يتسلّم بريد الـ domain (بأولوية) | `10 mail.example.com` |
+| **TXT** | نص حر: إثباتات ملكية، و**SPF/DKIM/DMARC** (ضد السبام) | `v=spf1 include:...` |
+| **NS** | أنهي سيرفرات authoritative للـ zone | `ns1.example.com` |
+| **SOA** | تفاصيل الـ zone (serial وrefresh) | |
+
+جرّب: `dig example.com` (Linux وmacOS) أو `nslookup example.com` (في كل مكان، حتى Windows) بيوريك الإجابة والـ TTL.
+
+## الـ DNS كعجلة قيادة الإنترنت
+
+لأن كل اتصال بيبدأ بـ lookup، الـ DNS مكان قوي جدًا **لتوجيه الـ traffic**:
+
+- **Load balancing:** اسم واحد بيرجّع عناوين كتير.
+- **Geo-routing:** الإجابة بتعتمد إنت فين، فبتوصل لأقرب سيرفر. الـ CDNs بتعتمد على ده (درس جاي).
+- **Failover:** health checks بتشيل السيرفرات الميتة من الإجابة.
+- **الحجب:** resolver بيرفض يجاوب على domains سيئة معروفة (فلاتر العيلة وPi-hole وأمان الشركات).
+
+## أنظمة حقيقية
+
+| | الـ DNS على الجهاز |
+| --- | --- |
+| **Linux** | `/etc/resolv.conf` أو **systemd-resolved** (`resolvectl`). البرنامج بينادي `getaddrinfo()` |
+| **macOS** | **mDNSResponder** بيتعامل مع unicast وأسامي `.local` المحلية (Bonjour) |
+| **Windows** | خدمة **DNS Client**، مع cache (`ipconfig /displaydns` وـ`ipconfig /flushdns`) |
+| **برامج الـ resolver** | **BIND** وUnbound وKnot وWindows DNS Server. الـ resolvers العامة: 1.1.1.1 (Cloudflare) وـ8.8.8.8 (Google) وـ9.9.9.9 (Quad9) |
+
+**ليه مختلفين؟** كلهم بيتكلموا نفس الـ protocol (غالبًا UDP port 53، وTCP للإجابات الكبيرة). أنظمة التشغيل بتختلف في **إزاي الـ cache المحلي والإعدادات بتتحفظ**، وفي الإضافات: macOS بتضيف اكتشاف أسامي محلية افتراضيًا، وتوزيعات Linux بتختلف في أنهي خدمة بتدير `resolv.conf`. وده مصدر شائع لـ "بيشتغل على اللابتوب بتاعي، مش على السيرفر".
+
+## الخصوصية والأمان
+
+الـ DNS الكلاسيكي **مش مشفّر** و**مش متحقق منه**: أي حد في الطريق يقدر يقرا الـ lookups بتاعتك أو يزوّر الإجابات (**DNS spoofing** أو **cache poisoning**).
+
+- **DoT / DoH** (DNS over TLS / HTTPS) بيشفّروا الـ lookup بينك وبين الـ resolver. المتصفحات وAndroid/iOS بيدعموهم.
+- **DNSSEC** بيضيف **توقيعات** للـ records، فالـ resolver يقدر يتحقق إن الإجابة أصلية (بيثبت الأصالة، مش السرية).
+- **الاختطاف (Hijacking)** (تسجيل دخول registrar اتغيّر، حساب مسروق) بيخلّي المهاجمين يحوّلوا domain كامل. أمّن حساب الـ registrar بتحقق بخطوتين.
+
+## ندخل أعمق: ليه الـ DNS موثوق كده
+
+الـ DNS بيشتغل بـ **redundancy** و**caching** ضخمين: الـ root عنده مئات النسخ منتشرة بـ **anycast** (نفس العنوان معلن من أماكن كتير، فـ packets بتاعتك بتروح لأقرب واحد). حتى لو كل سيرفرات الـ root اختفت، معظم الإنترنت هيفضل شغال ساعات من الـ caches. ولما بيفشل (**Dyn، 2016**، هجوم ضخم على مزوّد DNS وقّع مواقع كبيرة كتير)، غالبًا بيوري إن المواقع كانت **معتمدة على مزوّد DNS واحد**. المواقع الكبيرة بتستخدم كذا واحد.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسى الـ TTL** وإنت بتخطط لتغيير: قلله يوم قبل، وبعدين غيّر.
+- **تحط CNAME على الـ root** بتاع domain (`example.com` نفسه). بيتعارض مع الـ records التانية هناك.
+- **تلوم "النت واقع"** وهو الـ DNS بس اللي بيفشل: جرّب عنوان الـ IP مباشرة.
+- **تستخدم مزوّد DNS واحد** لحاجة حرجة.
+
+</Note>
+
+<Note kind="life" title="الـ DNS حواليك">
+
+- تطبيق جهات الاتصال: بتدوس "ماما" والموبايل بيطلب الرقم.
+- طريق عليه لافتات: بتمشي ورا "إسكندرية"، وكل تقاطع عارف اللافتة اللي بعده.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ DNS بيعمل إيه؟", o: ["بيشفّر traffic", "بيربط أسامي بعناوين وبيانات تانية", "بيوجّه packets", "بيخصص IPs"], a: 1, why: "دليل موزّع." },
+  { q: "إيه اللي بيحدد قد إيه الإجابة ممكن تتخزّن؟", o: ["المتصفح", "الـ TTL بتاع الـ record", "الـ router", "الـ ISP"], a: 1, why: "بيحدده صاحب الـ domain." },
+  { q: "أنهي record بيشاور بـ `www` على اسم تاني؟", o: ["A", "MX", "CNAME", "NS"], a: 2, why: "alias." },
+  { q: "أنهي واحد بيقول بريد الـ domain بيروح فين؟", o: ["A", "MX", "TXT", "NS"], a: 1, why: "Mail exchange." }]} />
+
+<Exercise title="lookup أطول">
+
+حل `shop.example.org` بنفس الدالة، بعد ما تضيف بيانات `org` للجداول. اطبع الإجابة.
+<Fragment slot="solution">
+
+```text
+tld = {}
+tld["example.org"] = "ns1.example.org"
+zones = {}
+zones["shop.example.org"] = "198.51.100.7"
+function resolve(name):
+  parts = name.split(".")
+  last = parts[length(parts) - 1]
+  domain = parts[length(parts) - 2] + "." + last
+  return zones[name]
+print(resolve("shop.example.org"))
+```
+
+بيطبع `198.51.100.7`: الـ domain هو `example.org`، والـ name server بتاعه شايل عنوان `shop`.
+
+</Fragment>
+</Exercise>

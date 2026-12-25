@@ -1,0 +1,128 @@
+---
+summary: "SQL هي اللغة اللي بتسأل بيها database relational. الاستعلام بيقول أنهي أعمدة عايزها، من أنهي جدول، بأنهي شروط، وبأنهي ترتيب. هتتعلم SELECT وFROM وWHERE وORDER BY وLIMIT، والترتيب اللي الـ database بتقرا بيه فعلًا، وبعدين تجرّبهم على جداول شغّالة."
+mission: "مكتب السجلات دلوقتي فيه شباك أي حد يقدر يدّيله ورقة فيها سؤال. الورقة شكلها ثابت: \"هاتلي الحقول دي، من السجل ده، لما ده يتحقق، مترتبة كده\". عايز أتعلم أملا الورقة، لأن الموظفين بيجاوبوا على المكتوب بالظبط."
+minutes: 32
+needs: ["relational-model"]
+takeaways:
+  - "SELECT بتختار الأعمدة، وFROM بتسمّي الجدول، وWHERE بتحتفظ بالصفوف المطابقة لشرط، وORDER BY بترتّب، وLIMIT بتقطع."
+  - "الشروط بتستخدم = وعلامات != و< و> و<= و>= وAND وOR وNOT وLIKE (أنماط بـ %) وIN وIS NULL."
+  - "SQL بتتقرا بترتيب مختلف عن ما بتتكتب: FROM وبعدين WHERE وبعدين SELECT وبعدين ORDER BY وبعدين LIMIT."
+  - "SQL هي declarative: بتوصف النتيجة. والـ database بتختار الخطة."
+refs:
+  - { title: "SQLBolt", url: "https://sqlbolt.com/", note: "دروس SQL قصيرة وتفاعلية في المتصفح." }
+  - { title: "PostgreSQL: Queries", url: "https://www.postgresql.org/docs/current/queries.html", note: "المرجع الكامل لـ SELECT وأصحابها." }
+---
+
+## أول سؤال
+
+```sql
+SELECT name, age
+FROM students
+WHERE city = 'Cairo'
+ORDER BY age DESC
+LIMIT 2;
+```
+
+اقراها زي الإنجليزي: *اختار الاسم والعمر، من جدول الطلبة، لما المدينة Cairo، مترتبة بالعمر من الأكبر، أول اتنين بس.* والنتيجة **جدول** بالأعمدة اللي طلبتها.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["SELECT * FROM students", "SELECT name, age FROM students WHERE city = 'Cairo' ORDER BY age DESC", "SELECT name FROM students WHERE age >= 21 AND city = 'Giza'", "SELECT name FROM students WHERE name LIKE '%a'", "SELECT name, age FROM students ORDER BY age DESC LIMIT 2", "SELECT name, age + 1 AS next_year FROM students"]}} caption="شغّل الأمثلة. وبعدين غيّر رقم أو مدينة وتوقّع النتيجة قبل ما تدوس Run." />
+
+## الجمل (Clauses)
+
+| الجملة | شغلتها | مثال |
+| --- | --- | --- |
+| `SELECT` | أنهي أعمدة (أو تعبيرات) تعرضها. `*` معناها كلها | `SELECT name, age + 1` |
+| `FROM` | أنهي جدول | `FROM students` |
+| `WHERE` | احتفظ بالصفوف اللي الشرط صح فيها بس | `WHERE age > 20` |
+| `ORDER BY` | رتّب. `DESC` للتنازلي | `ORDER BY age DESC` |
+| `LIMIT` | احتفظ بأول n صف | `LIMIT 3` |
+
+**الشروط** ممكن تتجمع بـ `AND` وـ`OR` (وتتجمّع بأقواس، لأن `AND` أقوى ربطًا). والـ `LIKE` بتطابق أنماط: `%` أي سلسلة حروف و`_` حرف واحد. `name LIKE 'S%'` معناها "بتبدأ بـ S". والـ `IN` بتفحص قايمة: `city IN ('Cairo', 'Giza')`. والقيم الناقصة بتتفحص بـ `IS NULL`. والنص بيتكتب بين **single quotes**.
+
+## الترتيب اللي الـ database بتفكر بيه
+
+إنت **بتكتب** `SELECT` الأول، لكن الـ database **بتقرا** بالترتيب ده:
+
+1. **FROM**: لاقي الجدول.
+2. **WHERE**: ارمي الصفوف اللي مش مطابقة.
+3. **SELECT**: احسب الأعمدة اللي طلبتها.
+4. **ORDER BY**: رتّب اللي فضل.
+5. **LIMIT**: اقطع.
+
+ده بيفسّر لغز كلاسيكي: مينفعش تستخدم alias عمود من `SELECT` جوّه `WHERE`، لأن `WHERE` اشتغلت الأول والـ alias لسه مكانش موجود.
+
+```text
+students = [{name: "Maya", city: "Cairo", age: 20}, {name: "Omar", city: "Giza", age: 22}, {name: "Lina", city: "Cairo", age: 19}, {name: "Adam", city: "Aswan", age: 25}]
+cairo = filter(students, s -> s["city"] == "Cairo")
+ages = map(cairo, s -> s["age"])
+ages.sort()
+print(ages)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "نفس السؤال كـ pipeline", "src": "students = [{name: \"Maya\", city: \"Cairo\", age: 20}, {name: \"Omar\", city: \"Giza\", age: 22}, {name: \"Lina\", city: \"Cairo\", age: 19}, {name: \"Adam\", city: \"Aswan\", age: 25}]\ncairo = filter(students, s -> s[\"city\"] == \"Cairo\")\nages = map(cairo, s -> s[\"age\"])\nages.sort()\nprint(ages)"}]}} caption="احتفظ بالصفوف المطابقة (WHERE)، وخد الأعمدة (SELECT)، ورتّب. وSQL بتقول نفس الكلام في جملة واحدة." />
+
+## اللي مكتبتوش
+
+لاحظ إيه الناقص: **إزاي** تلاقي الصفوف. مفيش loop ومفيش "ابدأ من أول سجل". ده **declarative**. الـ **planner** بتاع الـ database بيبص على الجدول والـ indexes وإحصائياته، وبيختار الخطة (درس جاي بيوريك تقراها). عشان كده نفس الاستعلام ممكن يبقى سريع على database وبطيء على تانية، وعشان كده غالبًا تقدر تسرّعه من غير ما تغيّره، بإنك تضيف index.
+
+## SQL حقيقية، لهجات حقيقية
+
+SQL معيار (ISO)، لكن كل منتج ليه **dialect** بتاعه:
+
+| المهمة | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| أول 3 صفوف | `LIMIT 3` | `LIMIT 3` | `LIMIT 3` | `SELECT TOP 3 ...` |
+| وصل نصوص | `a \|\| b` | `a \|\| b` | `CONCAT(a, b)` | `a + b` أو `CONCAT` |
+| مطابقة من غير حساسية للحروف | `LIKE` (للـ ASCII) | `ILIKE` | `LIKE` (غالبًا) | بيعتمد على الـ collation |
+| اقتباس الأسامي | `"name"` | `"name"` | `` `name` `` | `[name]` |
+
+**ليه؟** SQL اتوحّدت متأخر، بعد ما المنتجات كانت موجودة، والشركات كانت عايزة ميزات أسرع من اللجان. الـ SELECT-FROM-WHERE الأساسي واحد في كل حتة. والزوايا بتختلف، فراجع الدليل بتاع نظامك.
+
+## ندخل أعمق: منطق تلات قيم وDISTINCT
+
+- **منطق تلات قيم:** مع NULL، الشرط ممكن يبقى **صح أو غلط أو مجهول**. والـ `WHERE` بتحتفظ بالصح بس. فـ `age != 20` **مش** بترجّع صفوف الـ age فيها NULL.
+- **DISTINCT** بتشيل الصفوف المكررة من النتيجة: `SELECT DISTINCT city FROM students`.
+- **الحروف والاقتباس:** الكلمات المفتاحية مش حساسة للحروف، وقيم النص حساسة. `'cairo'` و`'Cairo'` ممكن يختلفوا.
+- **SQL injection:** لصق مدخلات المستخدم في نص الاستعلام بيخلّي المهاجم يعيد كتابة سؤالك. استخدم دايمًا **parameters** (`WHERE name = ?`)، وسيب الـ driver يقتبس القيم.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تستخدم double quotes للنص.** في SQL القياسية بتقتبس الأسامي. والنص بين single quotes.
+- **`= NULL`.** دايمًا مجهولة. استخدم `IS NULL`.
+- **تنسى ORDER BY.** من غيرها ترتيب الصفوف مش موعود، حتى لو شكله ثابت النهارده.
+- **`SELECT *` في برامج حقيقية.** بتجيب اللي مش محتاجه وبتتكسر لما أعمدة تتضاف.
+
+</Note>
+
+<Note kind="life" title="الاستعلامات حواليك">
+
+- استمارة على كاونتر صيدلية: اسم الدوا والكمية والرف. الصيدلي بيقرا المكتوب بالظبط.
+- مربع بحث بفلاتر على موقع تسوق، بيتحوّل لـ WHERE من ورا الستار.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "أنهي جملة بتحتفظ بالصفوف المطابقة بس؟", o: ["SELECT", "ORDER BY", "WHERE", "LIMIT"], a: 2, why: "الـ WHERE بتفلتر الصفوف قبل ما أي حاجة تتختار." },
+  { q: "الـ database بتقرا الاستعلام بأنهي ترتيب؟", o: ["SELECT وFROM وWHERE", "WHERE وSELECT وFROM", "FROM وWHERE وSELECT وORDER BY وLIMIT", "LIMIT وFROM وSELECT"], a: 2, why: "عشان كده الـ aliases مش باينة في WHERE." },
+  { q: "`name LIKE 'S%'` معناها إيه؟", o: ["الاسم هو S بالظبط", "الاسم بيبدأ بـ S", "الاسم بينتهي بـ S", "الاسم حرف واحد"], a: 1, why: "الـ `%` بتمثل أي سلسلة حروف." },
+  { q: "`WHERE x = NULL` بترجّع إيه؟", o: ["صفوف x فيها فاضية", "كل الصفوف", "مفيش صفوف، لأن المقارنة عمرها ما بتبقى صح. استخدم IS NULL", "error"], a: 2, why: "المقارنة بمجهول بتدّي مجهول." }]} />
+
+<Exercise title="دورك">
+
+في الصندوق فوق، اكتب استعلام بيعرض **الاسم والمدينة** للطلبة **اللي أصغر من 21**، مترتبين بالاسم. وبعدين غيّره عشان يعرض واحد بس.
+<Fragment slot="solution">
+
+```text
+students = [{name: "Maya", city: "Cairo", age: 20}, {name: "Omar", city: "Giza", age: 22}, {name: "Lina", city: "Cairo", age: 19}, {name: "Adam", city: "Aswan", age: 25}, {name: "Mona", city: "Giza", age: 21}]
+young = filter(students, s -> s["age"] < 21)
+names = map(young, s -> s["name"] + " " + s["city"])
+names.sort()
+print(names)
+print(length(names))
+```
+
+الـ SQL هي `SELECT name, city FROM students WHERE age < 21 ORDER BY name LIMIT 1` للواحد بس. Maya (20) وLina (19) بيتأهلوا، ولما ترتّبهم بالاسم Lina الأول.
+
+</Fragment>
+</Exercise>

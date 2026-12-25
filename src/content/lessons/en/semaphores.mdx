@@ -1,0 +1,164 @@
+---
+summary: "A lock lets one thread in. A semaphore lets a chosen number in, and it can also be used to tell another thread that something is ready. Learn the counter that sleeps and wakes threads, and the classic producer and consumer problem it solves."
+mission: "The runway has room for two planes at a time. A third must hold in the air until one lands. I do not want pilots circling and burning fuel while they check again and again. I want them to sleep until I call them. That is the idea of a semaphore."
+minutes: 30
+needs: ["races"]
+takeaways:
+  - "A semaphore is a counter plus a queue of sleeping threads. Wait takes one permit or sleeps. Signal gives one back or wakes a sleeper."
+  - "A semaphore starting at 1 behaves like a lock. Starting at N, it allows N threads in at once."
+  - "Semaphores also signal events: one thread waits until another says \"ready\"."
+  - "Producer and consumer share a bounded buffer. The producer sleeps when it is full, and the consumer sleeps when it is empty."
+refs:
+  - { title: "OSTEP: Semaphores", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-sema.pdf", note: "The classic chapter, with producer and consumer worked out." }
+  - { title: "Linux man page: futex(2)", url: "https://man7.org/linux/man-pages/man2/futex.2.html", note: "The kernel call under almost every lock and semaphore on Linux." }
+---
+
+## From a lock to a counter
+
+A lock has two states: free or taken. What if you have **three** printers, and want at most three threads using them? Or one thread must wait until **another** has finished something? A **semaphore** generalises the lock. It was invented by Edsger Dijkstra in 1965 and is still everywhere.
+
+A semaphore holds a **count** of free permits and a queue of sleepers. It has two operations:
+
+- **wait** (also P, or acquire): if the count is above zero, subtract one and carry on. Otherwise **sleep** in the queue.
+- **signal** (also V, or release): if somebody is sleeping, wake one. Otherwise add one to the count.
+
+Both operations are **atomic**, as the previous lesson required.
+
+```text
+sem = {count: 2, waiting: []}
+function wait_sem(who):
+  if sem["count"] > 0:
+    sem["count"] = sem["count"] - 1
+    print(who, "enters")
+  else:
+    sem["waiting"].add(who)
+    print(who, "sleeps")
+function signal_sem():
+  if length(sem["waiting"]) > 0:
+    who = sem["waiting"].pop(0)
+    print(who, "wakes and enters")
+  else:
+    sem["count"] = sem["count"] + 1
+wait_sem("A")
+wait_sem("B")
+wait_sem("C")
+signal_sem()
+signal_sem()
+print(sem["count"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Room for two", "src": "sem = {count: 2, waiting: []}\nfunction wait_sem(who):\n  if sem[\"count\"] > 0:\n    sem[\"count\"] = sem[\"count\"] - 1\n    print(who, \"enters\")\n  else:\n    sem[\"waiting\"].add(who)\n    print(who, \"sleeps\")\nfunction signal_sem():\n  if length(sem[\"waiting\"]) > 0:\n    who = sem[\"waiting\"].pop(0)\n    print(who, \"wakes and enters\")\n  else:\n    sem[\"count\"] = sem[\"count\"] + 1\nwait_sem(\"A\")\nwait_sem(\"B\")\nwait_sem(\"C\")\nsignal_sem()\nsignal_sem()\nprint(sem[\"count\"])"}]}} caption="A and B enter, and C sleeps. Each signal wakes the oldest sleeper, which is C. The second signal finds nobody, so the count goes back up to 1." />
+
+## Sleeping is better than spinning
+
+A thread that keeps asking "is it free yet?" wastes the processor, which is called **busy waiting**. A semaphore puts the thread to sleep in the kernel, so it uses **no processor time**, and the kernel wakes it exactly when it can go on. That is why a semaphore needs the kernel's help, and why every system has a form of it.
+
+## Producer and consumer
+
+One thread **produces** things (downloaded packets), another **consumes** them (a video player). They share a buffer of limited size. Two rules are needed:
+
+1. The producer must **wait if the buffer is full**.
+2. The consumer must **wait if the buffer is empty**.
+
+With semaphores this is natural: one counts the **empty slots**, one counts the **full slots**, and a lock guards the buffer itself.
+
+```text
+buffer = []
+size = 3
+function produce(x):
+  if length(buffer) == size:
+    print("full, producer waits for", x)
+    return false
+  buffer.add(x)
+  return true
+function consume():
+  if length(buffer) == 0:
+    print("empty, consumer waits")
+    return nothing
+  return buffer.pop(0)
+for x in range(1, 6):
+  produce(x)
+print(consume())
+print(consume())
+produce(9)
+print(buffer)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A buffer of three", "src": "buffer = []\nsize = 3\nfunction produce(x):\n  if length(buffer) == size:\n    print(\"full, producer waits for\", x)\n    return false\n  buffer.add(x)\n  return true\nfunction consume():\n  if length(buffer) == 0:\n    print(\"empty, consumer waits\")\n    return nothing\n  return buffer.pop(0)\nfor x in range(1, 6):\n  produce(x)\nprint(consume())\nprint(consume())\nproduce(9)\nprint(buffer)"}]}} caption="Items 4 and 5 cannot be added until the consumer has taken something. When there is room again, the producer carries on." />
+
+This pattern is everywhere: pipes between programs, a web server's queue of requests, keyboard input waiting for an application.
+
+## Other uses
+
+- **Binary semaphore** (starts at 1): it acts as a lock. A true **mutex** differs a little: only the thread that locked it may unlock it.
+- **Signalling** (starts at 0): one thread waits, and another signals "the data is ready".
+- **Counting** (starts at N): limit the number of simultaneous users of a resource, such as database connections.
+- **Condition variables** and **monitors** are friendlier forms that combine a lock with "wait until this is true".
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| For programs | POSIX `sem_t`, and `pthread_cond_t` | `dispatch_semaphore_t` (Grand Central Dispatch), since the old POSIX unnamed semaphores are not supported | `CreateSemaphore`, `WaitForSingleObject` |
+| Inside the kernel | **futex**: a fast word in user memory, and the kernel only sleeps or wakes threads when needed | **Mach semaphores** and ports | **Dispatcher objects**: semaphores, events and mutexes that all share one "wait" call |
+| Waiting on many things | `poll`, `epoll`, `eventfd` | `kqueue` | `WaitForMultipleObjects` |
+
+**Why?** Windows made every waitable thing (a semaphore, an event, a process, a timer) a **dispatcher object**, so one call waits for any of them. Linux went minimal with the futex: the kernel gives only "sleep until this word changes" and "wake the sleepers", and the library builds everything else. Apple built on Mach messages and, later, on queues that hide the primitives.
+
+## Going deeper: the semaphore is a very old tool
+
+- A famous mistake is calling **wait** and **signal** in the wrong order, or forgetting one. A missed signal means a thread sleeps forever.
+- **Reader-writer locks** let many readers in together but one writer alone, which suits data that is read much more than written.
+- Modern languages prefer higher-level tools such as **channels** (Go), **queues** and **async** code, which hide semaphores but use them underneath.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting to signal.** A thread that waits and never gets a signal sleeps forever.
+- **Waiting while holding a lock the signaller needs.** Nobody can ever signal, and everyone sleeps.
+- **Spinning on a flag instead of sleeping.** It wastes a processor, and without atomic access it is also a race.
+
+</Note>
+
+<Note kind="life" title="Semaphores around you">
+
+- A car park with 50 spaces and a counter at the gate: the barrier waits when the counter reaches zero.
+- A restaurant that gives you a buzzer: you sleep until it rings.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "A semaphore starts at 3. Four threads call wait. What happens to the fourth?", o: ["It crashes", "It takes permit number 0", "It sleeps until someone signals", "It skips the wait"], a: 2, why: "Three permits are taken, so the fourth must sleep in the queue." },
+  { q: "Why does a waiting thread sleep rather than keep checking?", o: ["Checking is not allowed", "Sleeping uses no processor time", "The kernel dislikes loops", "It is faster to spin"], a: 1, why: "Busy waiting burns the processor while doing nothing useful." },
+  { q: "A producer is faster than the consumer and the buffer is full. What should the producer do?", o: ["Throw data away", "Add anyway", "Wait until the consumer takes something", "Crash"], a: 2, why: "That wait is what keeps the buffer bounded." },
+  { q: "How does Linux build most locks and semaphores?", o: ["A special CPU", "With futex: a word in user memory, and the kernel only for sleeping and waking", "By disabling the keyboard", "Using the registry"], a: 1, why: "The fast case never enters the kernel." }]} />
+
+<Exercise title="three permits">
+
+Change the first example so the semaphore has 3 permits and four threads (A, B, C, D) call wait. Print who sleeps, then send one signal.
+<Fragment slot="solution">
+
+```text
+sem = {count: 3, waiting: []}
+function wait_sem(who):
+  if sem["count"] > 0:
+    sem["count"] = sem["count"] - 1
+    print(who, "enters")
+  else:
+    sem["waiting"].add(who)
+    print(who, "sleeps")
+function signal_sem():
+  if length(sem["waiting"]) > 0:
+    who = sem["waiting"].pop(0)
+    print(who, "wakes and enters")
+  else:
+    sem["count"] = sem["count"] + 1
+for who in ["A", "B", "C", "D"]:
+  wait_sem(who)
+signal_sem()
+```
+
+A, B and C enter and D sleeps. The signal wakes D instead of raising the count, because somebody was waiting.
+
+</Fragment>
+</Exercise>

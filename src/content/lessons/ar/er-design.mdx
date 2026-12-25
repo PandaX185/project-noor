@@ -1,0 +1,147 @@
+---
+summary: "قبل ما تعمل جدول لازم تقرر الجداول المفروض تبقى إيه. تصميم entity-relationship هو عادة إنك تعدّد الحاجات اللي بتحتفظ بحقائق عنها، والحقائق، وإزاي الحاجات دي مرتبطة، وتحوّل الصورة دي لجداول ومفاتيح وروابط. هتتعلم one-to-many وmany-to-many وجدول الـ junction."
+mission: "مكتب سجلات جديد بيتبني من الصفر. لسه محدش رسم جدول. الموظفين قاعدين بورق وبيجاوبوا على تلات أسئلة: إيه أنواع الحاجات اللي بنحتفظ بيها، وإيه اللي عارفينه عن كل واحد، وإزاي مرتبطين. لو ظبطت ده، الجداول بتتكتب لوحدها تقريبًا. ولو غلطت، كل درس بعد كده هيوجع."
+minutes: 30
+needs: ["relational-model", "joins"]
+takeaways:
+  - "الـ entity نوع حاجة (طالب أو مادة). والـ attributes حقائقه. والـ relationship بيربط entities."
+  - "العلاقات ليها تلات أشكال: one-to-one وone-to-many (الـ foreign key بيروح على ناحية \"many\") وmany-to-many (محتاجة جدول تالت، junction)."
+  - "كل entity بتبقى جدول بـ primary key. وكل one-to-many بيبقى foreign key. وكل many-to-many بيبقى junction table."
+  - "التصميم بيبدأ من الأسئلة اللي النظام لازم يجاوب عليها، ومن الأسماء في الوصف."
+refs:
+  - { title: "Lucidchart: Entity relationship diagram tutorial", url: "https://www.lucidchart.com/pages/er-diagrams", note: "إزاي ترسم المربعات والخطوط." }
+  - { title: "Database Design for Mere Mortals (Hernandez)", url: "https://www.informit.com/store/database-design-for-mere-mortals-9780136788041", note: "كتاب لطيف عن تصميم الجداول من المتطلبات." }
+---
+
+## من وصف لجداول
+
+افترض إن المدرسة قالت: *"الطلبة بيسجّلوا في مواد. كل مادة بيدرّسها مدرس واحد. الطالب ممكن ياخد مواد كتير، والمادة فيها طلبة كتير."* حط خط تحت **الأسماء**: طالب ومادة ومدرس. دي الـ **entities**. ولكل واحد اعمل ليستة **الحقائق** (attributes): الطالب له اسم ومدينة؛ والمادة لها عنوان وعدد ساعات. وبُص على الأفعال: *بيسجّل في* و*بيدرّس*: دي **relationships**.
+
+رسمة شائعة هي الـ **ER diagram**: مربع لكل entity، وخط لكل relationship، بعلامات على الأطراف لـ "واحد" و"كتير".
+
+## تلات أشكال للعلاقة
+
+| الشكل | مثال | في الجداول |
+| --- | --- | --- |
+| **One-to-one** | شخص وجواز سفره | foreign key مع قيد UNIQUE (أو دمجهم في جدول واحد) |
+| **One-to-many** | مدرس واحد، مواد كتير | foreign key على ناحية **many** (`courses.teacher_id`) |
+| **Many-to-many** | طلبة ومواد | جدول **junction** بـ foreign keys اتنين |
+
+### One-to-many: المفتاح على ناحية الـ many
+
+كل مادة ليها مدرس واحد بالظبط، فصف المادة شايل `teacher_id`. مينفعش تحط أرقام المواد في صف المدرس: الخلية بتشيل قيمة واحدة، والليستة هتكسر كل قواعد الدروس اللي فاتت.
+
+### Many-to-many: جدول الـ junction
+
+الطالب بياخد مواد كتير، والمادة فيها طلبة كتير. مفيش عمود يقدر يشيل ده. الحل **جدول تالت**، صف لكل **زوج**:
+
+```sql
+CREATE TABLE enrolments (
+  student_id INTEGER REFERENCES students(id),
+  course_id  INTEGER REFERENCES courses(id),
+  PRIMARY KEY (student_id, course_id)
+);
+```
+
+وجدول الـ junction هو كمان المكان الصح لحقائق عن **الزوج نفسه**: تاريخ التسجيل والدرجة. والـ primary key هو **العمودين مع بعض**، فالطالب مبيقدرش يسجّل في نفس المادة مرتين.
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}]
+courses = [{id: 10, title: "math"}, {id: 20, title: "art"}]
+enrolments = [{student: 1, course: 10}, {student: 1, course: 20}, {student: 2, course: 10}]
+for e in enrolments:
+  who = ""
+  what = ""
+  for s in students:
+    if s["id"] == e["student"]:
+      who = s["name"]
+  for c in courses:
+    if c["id"] == e["course"]:
+      what = c["title"]
+  print(who, "takes", what)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "قراية الأزواج", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}]\ncourses = [{id: 10, title: \"math\"}, {id: 20, title: \"art\"}]\nenrolments = [{student: 1, course: 10}, {student: 1, course: 20}, {student: 2, course: 10}]\nfor e in enrolments:\n  who = \"\"\n  what = \"\"\n  for s in students:\n    if s[\"id\"] == e[\"student\"]:\n      who = s[\"name\"]\n  for c in courses:\n    if c[\"id\"] == e[\"course\"]:\n      what = c[\"title\"]\n  print(who, \"takes\", what)"}]}} caption="كل صف في `enrolments` زوج أرقام. وبالبحث عن الاسمين بنرجّع مين بياخد إيه. الجدولين على الطرفين متلمسوش، والتسجيل الجديد مجرد صف جديد." />
+
+## طريقة بتنجح
+
+1. **اجمع الأسئلة.** "أنهي طلبة بياخدوا math؟" و"عبء كل مدرس إيه؟"
+2. **اعمل ليستة بالأسماء والحقائق.** كل اسم مرشح يبقى جدول.
+3. **اختار الـ primary keys.** رقم من غير معنى، غالبًا.
+4. **ارسم العلاقات وأشكالها.** اسأل في الاتجاهين: الـ X الواحد ممكن يبقى له كذا Y؟ والـ Y الواحد ممكن يبقى له كذا X؟
+5. **حط الـ foreign keys.** على ناحية الـ many، أو في junction table.
+6. **راجع على الأسئلة.** كل واحد ينفع تجاوبه بعمل join للجداول دي؟
+7. **Normalise** (الدرس الجاي)، فكل حقيقة تعيش مرة.
+
+## التسمية والأسلوب
+
+- **مفرد ولا جمع:** اختار واحد (`student` أو `students`) والتزم بيه.
+- **الأسامي** بحروف صغيرة وunderscores (`student_id`) آمنة على كل database.
+- **متخبّيش حقيقتين في عمود واحد** ("Cairo, Egypt"). قسّمهم.
+- **الـ Timestamps** (`created_at`) رخيصة وغالبًا غالية بعدين.
+
+## الأدوات والعالم الحقيقي
+
+| | ملاحظات |
+| --- | --- |
+| **أدوات الرسم** | dbdiagram.io وdraw.io وMySQL Workbench وpgModeler وSQL Server Management Studio |
+| **الكود الأول** | frameworks كتير (Django وRails وEntity Framework) بتولّد الجداول من classes، والـ migrations من التغييرات |
+| **العكس** | معظم الـ databases تقدر ترسم الـ diagram لـ schema موجودة |
+
+**ليه نرسم؟** تكلفة غلطة التصميم بتكبر. عمود غلط سهل تصلحه في اليوم الأول، ومؤلم مع عشرة مليون صف وخمسين برنامج بيستخدموه.
+
+## ندخل أعمق: أنماط
+
+- **التسلسلات الهرمية** (موظف ومدير) بتستخدم foreign key على **نفس الجدول**.
+- **الوراثة** (الشخص طالب أو مدرس) ليها تلات تصميمات شائعة: جدول واحد بعمود نوع، أو جدول لكل نوع، أو جدول مشترك زائد واحد لكل نوع.
+- **الوقت:** عشان تحتفظ بالتاريخ ("Maya كانت ساكنة فين سنة 2020؟") خزّن صفوف بتاريخ بداية ونهاية، بدل ما تكتب فوق.
+- **الحقائق الرخوة:** التاجز والتفضيلات والـ attributes الغريبة ممكن تروح في عمود JSON لما الجدول يبقى جامد زيادة.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **ليستات بفواصل في خلية.** اعمل جدول بدالها.
+- **جدول ضخم واحد** فيه كل حاجة. بيكرر الحقائق وبيخلّف anomalies.
+- **تستخدم الأسامي كمفاتيح.** بتتغيّر وبتتكرر.
+- **تصمم من شكل الشاشة.** صمم من الحقائق، والشاشات تتغيّر بحرية.
+
+</Note>
+
+<Note kind="life" title="التصميم حواليك">
+
+- جدول مدرسة: مدرسين وأوض وفصول وأوقات، كل واحد ليه ليستة، متجمّعين بمين فين، إمتى.
+- خطة فرح: معازيم وترابيزات وكراسي، ومين قاعد جنب مين.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ foreign key بيروح فين في one-to-many؟", o: ["على ناحية \"one\"", "على ناحية \"many\"", "في جدول تالت", "في أي مكان"], a: 1, why: "كل صف مادة بيقول مدرسها مين." },
+  { q: "إزاي بتمثّل many-to-many؟", o: ["ليستة في خلية", "عمودين", "junction table بـ foreign keys اتنين", "جدول أكبر"], a: 2, why: "صف لكل زوج." },
+  { q: "إيه الـ primary key لجدول enrolments؟", o: ["اسم", "الـ idين مع بعض", "التاريخ", "مش محتاج"], a: 1, why: "بيمنع التسجيل مرتين." },
+  { q: "\"الدرجة اللي طالب جابها في مادة\" تتخزّن فين؟", o: ["في `students`", "في `courses`", "في الـ junction table", "في database جديدة"], a: 2, why: "هي حقيقة عن الزوج." }]} />
+
+<Exercise title="دور المصمم">
+
+مكتبة: كتب وأعضاء وإعارات (العضو بيستعير كتب كتير، والكتاب بيتستعار من أعضاء كتير على مدى الوقت). عدّد الجداول ومفاتيحها والـ foreign keys. فين بتخزّن تاريخ الإرجاع المطلوب؟
+<Fragment slot="solution">
+
+```text
+books = [{id: 1, title: "Dune"}, {id: 2, title: "Emma"}]
+members = [{id: 7, name: "Maya"}, {id: 8, name: "Omar"}]
+loans = [{book: 1, member: 7, due: "05-01"}, {book: 2, member: 7, due: "05-08"}, {book: 1, member: 8, due: "05-15"}]
+for l in loans:
+  title = ""
+  name = ""
+  for b in books:
+    if b["id"] == l["book"]:
+      title = b["title"]
+  for m in members:
+    if m["id"] == l["member"]:
+      name = m["name"]
+  print(name, "has", title, "until", l["due"])
+```
+
+الجداول: `books(id)` وـ`members(id)` وجدول الـ junction `loans(book_id, member_id, loan_date, due, returned)`. تاريخ الإرجاع حقيقة عن **الزوج** في **لحظة** معينة، فبيعيش في الـ junction table. ولأن نفس العضو ممكن يستعير نفس الكتاب تاني بعدين، المفتاح هيشمل تاريخ الإعارة، أو id إعارة خاص بيها.
+
+</Fragment>
+</Exercise>

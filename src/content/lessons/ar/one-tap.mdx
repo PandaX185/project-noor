@@ -1,0 +1,165 @@
+---
+summary: "بتدوس على لينك وصفحة بتظهر في حوالي ثانية. الخاتمة دي بتتابع الدوسة الواحدة دي عبر كل اللي اتعلمته: الـ machine والبرنامج والـ data structures ونظام التشغيل والـ database والشبكة، كلهم في أقل من 300 ملّي ثانية انتظار. مفيش حاجة جديدة تحفظها. هي القصة اللي فيها الست قصص بيتقابلوا."
+mission: "ده هو: جواب واحد، من إيدك للعالم وراجع، وكل مكان زرناه بيساعد في حمله. هتابعه من غير ما أتخطى خطوة. لما يخلص، مش هتفتكر صفحة ويب سحر تاني، وهتعرف تبص فين لما واحدة تبقى بطيئة."
+minutes: 30
+needs: ["attacks"]
+takeaways:
+  - "دوسة واحدة بتشغّل سلسلة: **parse للينك وDNS وTCP وTLS وHTTP وload balancer وCDN وكود السيرفر وdatabase وresponse وrender**."
+  - "معظم الانتظار **round trips** (سرعة الضوء) و**cold starts** (اتصالات جديدة)، وعشان كده الـ caches وإعادة استخدام الاتصال بيساعدوا أكتر."
+  - "نفس الأفكار بتظهر في كل حجم: **layers وcaching وindexes وreplication وqueues**."
+  - "دلوقتي عندك الخريطة. كمّل أعمق حيث فضولك بيشدّك."
+refs:
+  - { title: "What happens when you type a URL (the classic question)", url: "https://github.com/alex/what-happens-when", note: "الإجابة الشهيرة المفصّلة، خطوة خطوة." }
+  - { title: "High Performance Browser Networking (Grigorik)", url: "https://hpbn.co", note: "كتاب مجاني أونلاين عن كل حاجة في القصة دي، بعمق." }
+  - { title: "roadmap.sh: Computer Science", url: "https://roadmap.sh/computer-science", note: "خريطة لأنهي حاجة تتعلمها بعد كده." }
+---
+
+## الدوسة
+
+إنت على موبايلك، متصل بـ Wi-Fi البيت، وبتدوس على `https://shop.example.com/offers`. تابعها.
+
+### 1. الـ machine والبرنامج (قصتين 1 و2)
+
+الدوسة **hardware interrupt**: متحكّم اللمس بيبلّغ الـ CPU، اللي بيشغّل driver بيسلّم الحدث للمتصفح. المتصفح **برنامج**، كود مترجم شغّال كـ **process** (قصة نظام التشغيل)، بـ **threads** كتير: واحد للواجهة، وغيره للشبكة والـ rendering والـ JavaScript. هو **بيحلّل الـ URL** لـ protocol (`https`) واسم (`shop.example.com`) وpath (`/offers`). والمتصفح بيحتفظ ببيانات في **hash tables وأشجار** (قصة الـ data structures): الـ cache والـ history والمستند نفسه، شجرة اسمها **DOM**.
+
+### 2. الاسم: DNS
+
+المتصفح بيسأل نظام التشغيل، اللي بيسأل الـ **resolver**. الإجابة غالبًا في cache أصلًا. لو لأ، root وـ`.com` وauthoritative: تلات أسئلة، عشرات الملّي ثواني، وعنوان IP بيرجع.
+
+### 3. الطريق: Wi-Fi وIP والـ routers
+
+الـ request بتسيب موبايلك كراديو، عبر **CSMA/CA** وACK، للـ router بتاعك. بتتحوّل لـ IP packets، والـ **NAT** بيبدّل عنوانك الـ private بالعنوان الـ public للبيت. الـ router بيلاقي الـ next hop بـ **longest-prefix match**، وكل router في الطريق بيبص على الـ IP header بس، وبينزّل الـ TTL، وبيعيد كتابة الـ link frame. الـ packet ممكن تعدّي **عشرة autonomous systems أو أكتر**، بسياسات **BGP**.
+
+```text
+steps = [["the app reads the link", 1], ["DNS: name to address", 30], ["TCP handshake", 25], ["TLS handshake", 25], ["HTTP request reaches the edge", 25], ["the edge asks the origin (a cache miss)", 80], ["the database answers", 10], ["the page comes back", 25], ["the browser draws it", 40]]
+total = 0
+for s in steps:
+  total = total + s[1]
+  print(total, "ms:", s[0])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الجدول الزمني كله", "src": "steps = [[\"the app reads the link\", 1], [\"DNS: name to address\", 30], [\"TCP handshake\", 25], [\"TLS handshake\", 25], [\"HTTP request reaches the edge\", 25], [\"the edge asks the origin (a cache miss)\", 80], [\"the database answers\", 10], [\"the page comes back\", 25], [\"the browser draws it\", 40]]\ntotal = 0\nfor s in steps:\n  total = total + s[1]\n  print(total, \"ms:\", s[0])"}]}} caption="في المثال ده، **حوالي 260 ms** عدّت من الدوسة لصفحة مرسومة. حوالي 40% منهم كان **انتظار round trips**: DNS وTCP وTLS وHTTP. ولا واحدة فيهم كانت حسابات تقيلة. العنصر البطيء الوحيد، الـ origin بيسأل الـ database بعد **cache miss**، كان ممكن يتجنب: **hit** في الـ CDN كان هيجاوب من الـ edge القريب." />
+
+### 4. الاتصال: TCP وTLS
+
+الأول **three-way handshake**: round trip واحدة. وبعدين **TLS 1.3**: واحدة كمان، حيث السيرفر بيثبت هويته بـ **certificate** متسلسلة لـ root جهازك واثق فيه، و**key exchange** بيطلّع مفاتيح محدش بيسمع يقدر يعرفها. دلوقتي بس ممكن يتقال أي حاجة خاصة.
+
+### 5. السؤال: HTTP
+
+عبر النفق المشفّر ده، المتصفح بيبعت `GET /offers` بـ headers (`Host` وcookies وـ`Accept`). البايتات بيترقّموا بـ TCP، واللف **بينزل في الـ stack**، والطبقات المعروضة تحت كل واحدة بتضيف header.
+
+<Sim name="net" opts={{"mode": "encap", "message": "GET /offers", "layers": [{"n": {"en": "Application", "ar": "Application"}, "hd": {"en": "HTTP request", "ar": "طلب HTTP"}}, {"n": {"en": "Security", "ar": "Security"}, "hd": {"en": "TLS record, encrypted", "ar": "TLS record، مشفّرة"}}, {"n": {"en": "Transport", "ar": "Transport"}, "hd": {"en": "TCP, port 443, sequence numbers", "ar": "TCP، port 443، أرقام sequence"}}, {"n": {"en": "Internet", "ar": "Internet"}, "hd": {"en": "IP, to the server's address", "ar": "IP، لعنوان السيرفر"}}, {"n": {"en": "Link", "ar": "Link"}, "hd": {"en": "Wi-Fi frame, to the router", "ar": "Wi-Fi frame، للـ router"}}]}} caption="ضيف كل header بالدور، وبعدين شيلهم واحد واحد: السيرفر بيعمل العكس بالظبط لما الـ request توصل." />
+
+### 6. الباب الأمامي: CDN وload balancer
+
+الـ packets بتوصل **CDN edge** قريب منك (اتختار بـ DNS أو anycast). الصور والـ scripts بتتخدم من الـ cache بتاعه. للصفحة الشخصية، الـ edge بيبعت للـ **origin**، حيث **load balancer** بيختار سيرفر سليم، غالبًا الأقل انشغالًا، وبينهي TLS.
+
+### 7. السيرفر: كود وبيانات والـ database (قصص 2 و3 و5)
+
+عملية **web server** (event loop على `epoll`، زي درس الـ sockets) بتقرا الـ request، و**كود التطبيق** بيشتغل. بيسأل الـ **database** عن عروض النهارده: **SQL query**، والـ planner بيختار **index** (B-tree)، و**storage engine** بيقرا كام **page**، غالبًا من الـ buffer pool في الذاكرة. القراية ممكن تيجي من **replica**، والبيانات ممكن تكون متوزعة على **shards**. التطبيق بيعمل HTML (أو JSON)، وممكن يحفظ الإجابة في **cache** للزائر الجاي.
+
+### 8. طريق العودة
+
+الـ response بترجع عبر نفس الطبقات، ممكن بمسار مختلف (الـ routing مش متماثل)، مضغوطة، بـ headers `Cache-Control` فالزيارة الجاية أسرع. الـ Wi-Fi driver في موبايلك بيستلم frames، والـ TCP في الـ kernel بيحط البايتات **بالترتيب** وبيعمل ACK، والـ TLS بيفك التشفير، والمتصفح بياخد الـ HTML.
+
+### 9. الصفحة بتظهر
+
+المتصفح **بيحلّل** الـ HTML لـ DOM، وبيلاقي ملفات تانية (stylesheet وscripts وصور)، وبيبعت **requests أكتر**، كتير **مع بعض** على نفس الاتصال (HTTP/2 أو 3). وبيعمل **layout** للصفحة والـ **GPU** بيرسم pixels على الشاشة (قصة الـ machine تاني: framebuffer، رقم لكل pixel). ومحرك الـ **JavaScript** بيشغّل scripts بتاعتك، متترجمة just in time لكود machine.
+
+## نخليه أسرع: الأرقام بتقول إيه
+
+```text
+rtt = 40
+cold = 4 * rtt
+reused = 1 * rtt
+http3_new = 2 * rtt
+print("brand new visit (DNS, TCP, TLS, HTTP):", cold, "ms of waiting")
+print("same site again, connection reused:", reused, "ms")
+print("HTTP/3 to a new site (DNS, QUIC+TLS together, request):", http3_new + rtt, "ms")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الـ round trips هي العملة", "src": "rtt = 40\ncold = 4 * rtt\nreused = 1 * rtt\nhttp3_new = 2 * rtt\nprint(\"brand new visit (DNS, TCP, TLS, HTTP):\", cold, \"ms of waiting\")\nprint(\"same site again, connection reused:\", reused, \"ms\")\nprint(\"HTTP/3 to a new site (DNS, QUIC+TLS together, request):\", http3_new + rtt, \"ms\")"}]}} caption="أول زيارة دفعت أربع round trips من 40 ms. نفس الموقع تاني، باتصال معاد استخدامه وإجابة DNS متخزنة، دفع واحدة. واتصال HTTP/3 حديث لموقع جديد بيدمج handshakes الـ transport والأمان وبيوفّر واحدة. تقريبًا كل حيلة أداء على الويب هي طريقة **لتجنب أو تقصير أو تداخل round trips**: caching وCDNs وإعادة استخدام الاتصالات وpreloading وHTTP/3 وحط الكود والبيانات قريب من المستخدم." />
+
+## دلوقتي عرفت إيه
+
+| القصة | الفكرة الكبيرة | ظهرت فين في الدوسة |
+| --- | --- | --- |
+| **1. الـ machine** | كل حاجة بتّات وgates وclock | اللمس والـ CPU والـ GPU والذاكرة والراديو |
+| **2. البرمجة** | تعليمات وبيانات وabstraction | المتصفح والسيرفر والـ JavaScript |
+| **3. هياكل البيانات والخوارزميات** | الهيكل الصح بيخلّي المهمة رخيصة | Hash tables وأشجار وcaches وترتيب وB-trees |
+| **4. نظام التشغيل** | مشاركة جهاز واحد بأمان | Processes وthreads والـ kernel وsockets وملفات وصلاحيات |
+| **5. الـ Databases** | حافظ على البيانات آمنة وسريعة، لناس كتير مرة واحدة | query العروض وindexes وtransactions وreplicas |
+| **6. الشبكات** | التعاون بطبقات متفق عليها | DNS وWi-Fi وIP وTCP وTLS وHTTP وCDN |
+
+أربع أنماط فضلت ترجع، وهترجع في كل نظام هتقابله:
+
+1. **Layers:** كل واحدة بتخبّي تفاصيل اللي تحتها.
+2. **Caching:** افتكر الإجابة فمتسألش تاني (CPU caches وpage cache بتاع الـ OS وbuffer pool وcaches الـ DNS والـ CDN).
+3. **Indexing والهيكل:** نظّم فاللقاء يبقى رخيص.
+4. **Redundancy:** نسخ (replicas وRAID وسيرفرات كتير ومسارات كتير) فمفيش فشل واحد هو النهاية.
+
+وواحدة كمان: **الـ trade-offs في كل حتة.** السرعة قدام الأمان، والبساطة قدام المرونة، والـ consistency قدام الـ availability، والتكلفة قدام السعة. نادرًا فيه إجابة أحسن، فيه بس إجابة أحسن **للاستخدام ده**. عشان كده المهندسين بيسألوا دايمًا "إحنا بنبادل إيه؟".
+
+## تروح فين بعد كده
+
+عندك الخريطة. اختار الاتجاه اللي يهمّك، و**ابنِ حاجة**: البناء بيعلّم اللي القراية مبتعلموش.
+
+| لو استمتعت بـ... | جرّب بعد كده |
+| --- | --- |
+| البرمجة | اتعلم لغة واحدة بعمق (Python أو JavaScript أو Go أو Rust أو C)، واعمل مشروع صغير كل شهر |
+| الـ machine والـ OS | اقرا كتاب operating systems (Operating Systems: Three Easy Pieces مجاني)، وابني shell صغير، أو جرّب Linux From Scratch |
+| هياكل البيانات | حل مسائل كل يوم على موقع تمارين، واتعلم تحلل الـ complexity |
+| الـ Databases | شغّل PostgreSQL محليًا، وصمم schema لتطبيق يهمّك، واقرا الخطط |
+| الشبكات | استخدم Wireshark على traffic بتاعك، وظبّط web server صغير وdomain بـ HTTPS |
+| الأمان | ألعاب capture-the-flag وTryHackMe، دايمًا على أنظمة مسموحلك تختبرها |
+| كله | ابني تطبيق ويب كامل: front end وback end وdatabase، منشور على سيرفر حقيقي |
+
+## كلمة مني
+
+بدأت الرحلة دي كوش صغير، جوّه machine. عدّينا على kiosk ومخزن وبرج مراقبة ومكتب سجلات وبوسطة، ودلوقتي تقدر تتابع دوسة واحدة عبر كلهم. إنت بدأت مبتدئ تمامًا، ودلوقتي عندك **المفردات** و**النماذج الذهنية** و**العادات** اللي المهندسين الخبرة بيستخدموها: بُص على الطبقات، واسأل إيه المتخزن في cache، واسأل إيه الـ trade-off، وقِس قبل ما تخمّن.
+
+ولا حاجة منها سحر. هي ناس، من زمان ودلوقتي، اتفقوا على قواعد وكتبوها. تقدر تتعلم أي جزء منها، ويوم من الأيام تغيّره.
+
+شكرًا إنك مشيت معايا. أشوفك في المشروع الجاي.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تعتبر موضوع "اتعلمته" لأنك قريته.** ابني وكسّر وصلّح حاجة.
+- **تحفظ أوامر** بدل الأفكار اللي تحتها. الأدوات بتتغيّر كل كام سنة، والأفكار بتفضل عقود.
+- **تحسّن قبل ما تقيس.** لاقي الوقت راح فين فعلًا (الخطة والـ trace والـ profiler).
+- **تتخطى الأجزاء المملة** (testing وbackups وlogging). هي اللي بتحدد النظام هينجو ولا لأ.
+- **تستنى تحس إنك جاهز.** محدش بيحس. ابدأ صغير وكمّل.
+
+</Note>
+
+<Note kind="life" title="الرحلة حواليك">
+
+- إرسال طرد: عنوان وتغليف وفرز وعربيات وتسليم وإيصال. كل نظام هتقابله ليه نفس نوع المسار.
+- طلب في مطعم: المنيو (الواجهة) والجرسون (الـ protocol) والمطبخ (السيرفر) والمخزن (الـ database) والفاتورة (الـ response).
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه اللي بيسيطر على الانتظار في أول زيارة لموقع؟", o: ["سرعة الـ CPU", "الـ Round trips (DNS وTCP وTLS وHTTP)", "حجم الشاشة", "RAM"], a: 1, why: "المسافة والاتصالات الباردة." },
+  { q: "أنهي نمط بيظهر في الـ CPUs والـ databases والويب كلهم؟", o: ["Caching", "Layers", "Redundancy", "كلهم"], a: 3, why: "أربع أنماط بترجع في كل حتة." },
+  { q: "TLS وTCP بيعملوا إيه قبل ما الـ request تتبعت؟", o: ["ولا حاجة", "handshakeين، فالاتصال موثوق وخاص", "بيضغطوها", "بيختاروا سيرفر"], a: 1, why: "round trip لكل واحد، تقريبًا." },
+  { q: "الـ CDNs بتفيد ليه أكتر حاجة؟", o: ["أرخص", "بتجاوب من cache قريب من المستخدم، فبتتجنب round trips طويلة والـ origin", "بتشفّر", "بتستخدم UDP"], a: 1, why: "المسافة والحمل الاتنين بينزلوا." }]} />
+
+<Exercise title="دوستك إنت">
+
+اعمل ليستة بالخطوات بالأوقات دي بالـ ms: DNS 20، اتصال 30، request 30، شغل السيرفر 15، response 30. اطبع الوقت الإجمالي.
+<Fragment slot="solution">
+
+```text
+steps = [["DNS", 20], ["connection", 30], ["request", 30], ["server work", 15], ["response", 30]]
+total = 0
+for s in steps:
+  total = total + s[1]
+print(total, "ms")
+```
+
+بيتجمّع `125 ms`. جرّب تغيّر رقم واحد في المرة وشوف أنهي تغيير بيفيد أكتر: كده بيبدأ شغل الأداء.
+
+</Fragment>
+</Exercise>

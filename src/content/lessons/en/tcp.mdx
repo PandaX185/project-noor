@@ -1,0 +1,150 @@
+---
+summary: "IP and UDP can lose, duplicate and reorder data. TCP builds a clean, reliable, in-order stream of bytes on top of that mess. Learn the three-way handshake, sequence numbers and acknowledgements, retransmission, how connections close, and what a TCP connection costs, plus how real systems implement and tune it."
+mission: "Some letters must arrive complete and in order: a contract in ten pages, a bank instruction. The registered-post service does this by numbering every page, asking for a receipt, and resending whatever goes unreceipted. Before the first page is sent, both offices phone each other to agree on the starting numbers. I want to learn exactly how those phone calls and receipts work."
+minutes: 34
+needs: ["udp"]
+takeaways:
+  - "**TCP** gives a **connection**, a reliable, **in-order byte stream** between two programs, over unreliable IP."
+  - "It **opens** with a **three-way handshake** (SYN, SYN-ACK, ACK) and **closes** with FINs."
+  - "Every byte has a **sequence number**. The receiver sends **ACKs**. Missing ACKs cause **retransmission**."
+  - "It also controls **how fast** to send: flow control (do not overwhelm the receiver) and congestion control (do not overwhelm the network), covered next."
+refs:
+  - { title: "RFC 9293: Transmission Control Protocol", url: "https://www.rfc-editor.org/rfc/rfc9293", note: "The modern consolidated TCP specification." }
+  - { title: "TCP/IP Illustrated (Stevens)", url: "https://www.pearson.com/en-us/subject-catalog/p/tcpip-illustrated-volume-1-the-protocols/P200000009415", note: "The classic book that shows real packets." }
+  - { title: "Wireshark", url: "https://www.wireshark.org", note: "Watch a real handshake on your own computer." }
+---
+
+## What TCP promises
+
+Over TCP, the program writes a stream of bytes at one end and reads **exactly the same bytes, in the same order, with nothing missing or duplicated** at the other, or it is told the connection failed. TCP hides the lost packets, the reordering and the duplicates that IP allows.
+
+Costs: setup time, 20-plus bytes of header per segment, and waiting for lost data (**head-of-line blocking**: later bytes must wait for the missing one).
+
+## Opening: the three-way handshake
+
+Before data flows, both sides agree on **initial sequence numbers** (ISNs), picked at random (for safety, to avoid confusion with old packets and to make spoofing harder).
+
+```text
+client_seq = 100
+server_seq = 300
+print("1. client sends SYN, seq =", client_seq)
+print("2. server sends SYN+ACK, seq =", server_seq, ", ack =", client_seq + 1)
+print("3. client sends ACK, ack =", server_seq + 1)
+print("connection established: both sides know each other's starting numbers")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three messages", "src": "client_seq = 100\nserver_seq = 300\nprint(\"1. client sends SYN, seq =\", client_seq)\nprint(\"2. server sends SYN+ACK, seq =\", server_seq, \", ack =\", client_seq + 1)\nprint(\"3. client sends ACK, ack =\", server_seq + 1)\nprint(\"connection established: both sides know each other's starting numbers\")"}]}} caption="The client says “SYN, I will start counting at 100”. The server says “SYN-ACK: I got your 100 (so I expect 101 next), and I start at 300”. The client says “ACK: I got your 300”. Now both know the other's starting number and the other is alive. The cost is **one round trip** before any data, which is why a far-away server feels slower to start." />
+
+The sides move through **states**: `LISTEN` (server waiting), `SYN-SENT`, `SYN-RECEIVED`, `ESTABLISHED`. You can see them with `ss -tan` (Linux), `netstat -an` (macOS, Windows).
+
+## Numbering the bytes
+
+TCP numbers **bytes**, not packets. A segment with sequence number 1000 carrying 500 bytes covers bytes 1000 to 1499, and the receiver's ACK says "I have everything **up to 1499**, send **1500** next" (a **cumulative** ACK).
+
+```text
+arrived = [{seq: 3, data: "world"}, {seq: 1, data: "hel"}, {seq: 2, data: "lo "}]
+slots = {}
+for s in arrived:
+  slots[text(s["seq"])] = s["data"]
+message = ""
+for n in range(1, 4):
+  message = message + slots[text(n)]
+print("arrival order was 3, 1, 2; the application reads:", message)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Putting the stream back in order", "src": "arrived = [{seq: 3, data: \"world\"}, {seq: 1, data: \"hel\"}, {seq: 2, data: \"lo \"}]\nslots = {}\nfor s in arrived:\n  slots[text(s[\"seq\"])] = s[\"data\"]\nmessage = \"\"\nfor n in range(1, 4):\n  message = message + slots[text(n)]\nprint(\"arrival order was 3, 1, 2; the application reads:\", message)"}]}} caption="The segments arrived as 3, 1, 2, but their numbers let the receiver put them into place, and the application reads “hello world” cleanly. The numbers also let it **spot duplicates** (discard a repeat) and **gaps** (ask for what is missing)." />
+
+## Reliability: ACK and retransmit
+
+```text
+segments = ["A", "B", "C"]
+drops = [false, true, false, false]
+attempt = 0
+sent = 0
+for s in segments:
+  delivered = false
+  while not delivered:
+    sent = sent + 1
+    if drops[attempt]:
+      print("segment", s, "lost: no ACK arrives, so send it again")
+    else:
+      print("segment", s, "acknowledged")
+      delivered = true
+    attempt = attempt + 1
+print("3 segments needed", sent, "transmissions")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "No receipt, send again", "src": "segments = [\"A\", \"B\", \"C\"]\ndrops = [false, true, false, false]\nattempt = 0\nsent = 0\nfor s in segments:\n  delivered = false\n  while not delivered:\n    sent = sent + 1\n    if drops[attempt]:\n      print(\"segment\", s, \"lost: no ACK arrives, so send it again\")\n    else:\n      print(\"segment\", s, \"acknowledged\")\n      delivered = true\n    attempt = attempt + 1\nprint(\"3 segments needed\", sent, \"transmissions\")"}]}} caption="Segment B was lost, no ACK came back, and the sender sent it again. After a **timeout** (the **RTO**, adapted to the measured round-trip time), it retransmits. Real TCP is smarter in two ways: it keeps **many** segments in flight at once (a **window**) instead of waiting for each, and it uses **fast retransmit**: if three duplicate ACKs arrive (“still waiting for 1500, still waiting for 1500, ...”), it resends at once without waiting for the timer." />
+
+<Sim name="net" opts={{"mode": "path", "hops": ["phone", "wifi", "router", "ISP", "server"], "loss": 30}} caption="Switch to “Retry until acknowledged” and press the button a few times. The path still loses packets, but retrying until an acknowledgement makes the data arrive, after a few tries. This is the essence of TCP, at the cost of time." />
+
+## The window: keeping the pipe full
+
+Waiting for each ACK before sending the next segment wastes the line (the bandwidth-delay product from the signals lesson). Instead the sender may have a **window** of bytes in flight, unacknowledged. As ACKs return, the window **slides** forward. The receiver advertises how much room it has (**flow control**, next lesson).
+
+## Closing a connection
+
+Each direction is closed separately: a side sends **FIN** ("I have no more to send"), the other ACKs, and later sends its own FIN. The side that closes first lingers in **TIME-WAIT** for a minute or two, so stray packets from the old connection cannot be mistaken for a new one. An abrupt **RST** (reset) means "this connection is invalid, forget it", which is what you get when you connect to a closed port.
+
+## TCP in the real systems
+
+| | Notes |
+| --- | --- |
+| **Linux** | TCP in the kernel, very tunable (`sysctl net.ipv4.tcp_*`): congestion algorithm (default **CUBIC**, optional **BBR**), buffer sizes, `tcp_fastopen`. Lots of servers run on it |
+| **Windows** | Its own stack (**CUBIC** by default in current versions, earlier Compound TCP), tuned with `netsh` and registry settings |
+| **macOS / iOS** | A BSD-derived stack with Apple's additions (such as Multipath TCP for Siri, and careful power use on phones) |
+| **Servers, load balancers** | Often tuned for thousands of connections: backlog size, `TIME-WAIT` reuse, keepalives |
+
+**Why do they differ?** The **wire format** is the same (an RFC). The **behaviour** (timers, congestion rules, buffer sizes) lives in each kernel and can differ in speed, which is why the same download can run faster from a Linux server than from another operating system. All must still interoperate.
+
+## Going deeper: SYN floods and TCP Fast Open
+
+Each half-open connection (SYN received, handshake incomplete) uses server memory. A **SYN flood** sends millions of SYNs from fake addresses to exhaust it. The defence is **SYN cookies**: the server encodes the connection details in its sequence number and **keeps no state** until the final ACK returns. And **TCP Fast Open** lets a repeat client put data in the first SYN, saving the round trip, though middle boxes make it hard to deploy widely. That friction is one reason **QUIC** (on UDP) was created.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Believing TCP preserves message boundaries.** It is a stream: two sends can arrive as one read, and one send as two. Frame your own messages (a length prefix, or a delimiter).
+- **Assuming a successful send means the other side got it.** It means the data entered the local buffer.
+- **Forgetting that a dead peer may take minutes to notice** without keepalives or timeouts.
+- **Opening a new connection for every request.** The handshake costs a round trip each time. Reuse connections.
+
+</Note>
+
+<Note kind="life" title="TCP around you">
+
+- A phone call: dialling, "hello?", "hello", then talking, and "bye" at the end.
+- Registered post: numbered pages and a signed receipt for each batch.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What are the three handshake messages?", o: ["GET, POST, PUT", "SYN, SYN-ACK, ACK", "HELLO, HI, BYE", "FIN, ACK, RST"], a: 1, why: "Both sides share a starting number." },
+  { q: "What do sequence numbers allow?", o: ["Encryption", "Reordering, duplicate detection and finding gaps", "Faster routing", "Hiding the IP"], a: 1, why: "The stream can be rebuilt." },
+  { q: "What does a sender do when no ACK arrives in time?", o: ["Gives up", "Retransmits", "Changes port", "Encrypts"], a: 1, why: "After a timeout." },
+  { q: "Does TCP keep message boundaries?", o: ["Yes", "No, it is a byte stream", "Only on Linux", "Only with FIN"], a: 1, why: "You must frame messages yourself." }]} />
+
+<Exercise title="lose and resend">
+
+Using the loss pattern `[true, false, false]`, send one segment "X" until it is acknowledged, and print how many transmissions it took.
+<Fragment slot="solution">
+
+```text
+drops = [true, false, false]
+attempt = 0
+sent = 0
+delivered = false
+while not delivered:
+  sent = sent + 1
+  if drops[attempt]:
+    print("lost, resend")
+  else:
+    delivered = true
+  attempt = attempt + 1
+print("transmissions:", sent)
+```
+
+The first attempt is lost, so it resends, and the second is acknowledged: it prints `transmissions: 2`.
+
+</Fragment>
+</Exercise>

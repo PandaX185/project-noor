@@ -1,0 +1,161 @@
+---
+summary: "A program asks for memory while it runs, small piece after small piece, and gives it back in a different order. Somebody has to keep track of what is free. That somebody is the allocator, and the mess it must avoid is fragmentation. See first fit, the buddy system, and how Linux, macOS and Windows hand out memory."
+mission: "Planes land and leave in random order, and each needs a different length of tarmac. Soon the field is full of gaps, each too short for the next plane, even though together they add up to plenty. I need a way to keep a map of the gaps, and a policy for who gets which."
+minutes: 30
+needs: ["address-spaces", "paging"]
+takeaways:
+  - "The stack is automatic and fast. The heap is for memory whose lifetime you control: malloc/free, new, or objects."
+  - "An allocator keeps a free list. First fit takes the first hole big enough, best fit the smallest hole that fits."
+  - "Fragmentation means free memory in small useless pieces. External is between blocks, internal is wasted inside blocks."
+  - "Kernels use special allocators (buddy system, slabs). Languages can free for you (garbage collection), or you free yourself."
+refs:
+  - { title: "OSTEP: Free-Space Management", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/vm-freespace.pdf", note: "How allocators track free holes, and why fragmentation hurts." }
+  - { title: "jemalloc", url: "https://jemalloc.net/", note: "A production allocator used by FreeBSD, Firefox and many servers." }
+---
+
+## Two kinds of memory
+
+- The **stack** holds local variables. It is created and destroyed automatically as functions are called and return, in a strict order. It is very fast, and it is small.
+- The **heap** holds memory you ask for **while running**, which can outlive the function that made it, and be freed in any order: `malloc` in C, `new` in many languages, or every object in Python and JavaScript.
+
+An **allocator** is the library (and the kernel, below it) that manages the heap. It asks the kernel for big areas (with `mmap` or `brk`), then **cuts them into smaller pieces** for the program.
+
+## The free list
+
+The simplest allocator keeps a list of **free blocks**. A request walks along the list and takes the first block that is large enough (**first fit**). The block shrinks by what was taken.
+
+```text
+free_blocks = [{start: 0, size: 100}]
+function alloc(size):
+  for b in free_blocks:
+    if b["size"] >= size:
+      addr = b["start"]
+      b["start"] = b["start"] + size
+      b["size"] = b["size"] - size
+      return addr
+  return -1
+print(alloc(30))
+print(alloc(50))
+print(alloc(40))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three requests", "src": "free_blocks = [{start: 0, size: 100}]\nfunction alloc(size):\n  for b in free_blocks:\n    if b[\"size\"] >= size:\n      addr = b[\"start\"]\n      b[\"start\"] = b[\"start\"] + size\n      b[\"size\"] = b[\"size\"] - size\n      return addr\n  return -1\nprint(alloc(30))\nprint(alloc(50))\nprint(alloc(40))"}]}} caption="The first two succeed, at 0 and 30. The third needs 40 but only 20 is left, so it fails with −1 even though memory was never full." />
+
+Other policies: **best fit** (the smallest block that fits, which leaves tiny crumbs), **worst fit** (the biggest, which keeps big pieces for nobody). When something is freed, neighbouring free blocks are **merged** (**coalescing**), or gaps would never grow back.
+
+## Fragmentation
+
+- **External fragmentation:** there is plenty of free memory in total, but split into holes that are each too small.
+- **Internal fragmentation:** a block is bigger than requested, and the extra is wasted inside it.
+
+```text
+holes = [20, 10, 30]
+total = 0
+largest = 0
+for h in holes:
+  total = total + h
+  if h > largest:
+    largest = h
+print(total, largest)
+print(40 <= largest)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "60 free, and a request for 40", "src": "holes = [20, 10, 30]\ntotal = 0\nlargest = 0\nfor h in holes:\n  total = total + h\n  if h > largest:\n    largest = h\nprint(total, largest)\nprint(40 <= largest)"}]}} caption="The total free space is 60, the largest hole is 30, so a request for 40 cannot be served. Fragmentation made free memory unusable." />
+
+Cures: **compaction** (moving blocks together, which needs the program to tolerate moving, so it works for managed languages and not for C pointers), allocating equal-sized pieces, and good policies.
+
+## The buddy system and slabs
+
+The Linux kernel needs to hand out **pages** quickly. The **buddy allocator** keeps blocks only in power-of-two sizes. A block can be split into two "buddies", and two free buddies are merged back into one. A request is rounded **up** to the next power of two, which wastes some space (internal fragmentation) but makes finding and merging fast.
+
+```text
+function buddy_size(n):
+  size = 1
+  while size < n:
+    size = size * 2
+  return size
+print(buddy_size(30))
+print(buddy_size(65))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Rounding up", "src": "function buddy_size(n):\n  size = 1\n  while size < n:\n    size = size * 2\n  return size\nprint(buddy_size(30))\nprint(buddy_size(65))"}]}} caption="A request for 30 gets 32. A request for 65 gets 128, which wastes nearly half. The price of speed." />
+
+For small kernel objects (process cards, file records) the kernel uses a **slab allocator**: a pool of equal-sized slots, already set up, so allocating is nearly free and there is no fragmentation.
+
+## Freeing: yourself, or the machine
+
+- **Manual:** the programmer calls `free`. Forgetting leaks memory. Freeing twice, or using memory after freeing it, corrupts it, and is a leading cause of security holes.
+- **Reference counting:** each object counts who uses it, and is freed at zero (Python, Swift). Cycles need care.
+- **Garbage collection:** the runtime finds unreachable objects and frees them (Java, JavaScript, Go). It costs some pauses.
+- **Ownership** (Rust): the compiler proves who frees what, with no collector.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| C library allocator | **glibc malloc** (ptmalloc), with per-thread arenas | **libmalloc**, with size-based **zones** | The **Heap Manager** (`HeapAlloc`), the low-fragmentation or **segment heap** |
+| Asking the kernel | `brk` and `mmap` | `mmap`, `vm_allocate` | `VirtualAlloc` |
+| Inside the kernel | Buddy system for pages, **slab/SLUB** for objects | Zone allocator (`kalloc`) | **Pools**: paged and non-paged |
+| Promising more than exists | **Overcommit**: promises are cheap, and the OOM killer is the debt collector | Overcommit with compression | **Commit charge** is tracked strictly |
+| Popular replacements | jemalloc, tcmalloc, mimalloc | The same | mimalloc and others |
+
+**Why?** Different programs need different trade-offs (speed, memory use, safety), so there is no single best allocator. That is why big programs often swap in their own (jemalloc in Firefox, tcmalloc in many Google servers). The kernels reflect their philosophy: Linux is optimistic, and Windows keeps strict accounts.
+
+## Going deeper: security and speed
+
+- **Use-after-free** and **buffer overflow** let attackers corrupt the allocator's own bookkeeping. Modern allocators add canaries, randomisation and guard pages to stop it.
+- **Per-thread caches** let threads allocate without a lock, which matters on many cores.
+- **Arenas** (bump allocation): allocate by moving a pointer, and free everything at once. Perfect for work in phases.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting to free.** A long-running program that leaks slowly eats the machine.
+- **Using memory after freeing it.** It may now belong to somebody else.
+- **Thinking free memory means a request will succeed.** Fragmentation can make it fail.
+
+</Note>
+
+<Note kind="life" title="Allocation around you">
+
+- A car park where cars of different lengths come and go: soon the gaps are all too small for a bus.
+- A hotel giving whole floors to a group of 3, wasting rooms: that is internal fragmentation.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is external fragmentation?", o: ["A block bigger than needed", "Enough free memory in total, but only in small separate holes", "A full disk", "Too many threads"], a: 1, why: "Free memory can exist and still not be usable." },
+  { q: "Why does the buddy system round requests up to a power of two?", o: ["It likes numbers", "It makes splitting and merging blocks quick", "The disk needs it", "To save space"], a: 1, why: "The price is wasted space inside blocks." },
+  { q: "A program forgets to free what it allocated. What is this called?", o: ["A race", "A memory leak", "A page fault", "Fragmentation"], a: 1, why: "Memory use grows until the program or machine runs out." },
+  { q: "Where does the stack live compared to the heap?", o: ["They are the same", "The stack is automatic and strictly ordered. The heap is managed by an allocator", "The heap is automatic", "The stack is on disk"], a: 1, why: "Locals live and die with their function call." }]} />
+
+<Exercise title="best fit">
+
+Change `alloc` so it picks the **smallest** block that is big enough (best fit). Start with blocks of size 50 and 20, and allocate 15, then 40.
+<Fragment slot="solution">
+
+```text
+free_blocks = [{start: 0, size: 50}, {start: 100, size: 20}]
+function alloc(size):
+  best = nothing
+  for b in free_blocks:
+    if b["size"] >= size:
+      if best == nothing:
+        best = b
+      else:
+        if b["size"] < best["size"]:
+          best = b
+  if best == nothing:
+    return -1
+  addr = best["start"]
+  best["start"] = best["start"] + size
+  best["size"] = best["size"] - size
+  return addr
+print(alloc(15))
+print(alloc(40))
+```
+
+The 15 goes into the smaller block (at 100), leaving the big block whole, so 40 still fits (at 0). With first fit, 15 would have gone to the big block, and the request for 40 would have failed.
+
+</Fragment>
+</Exercise>

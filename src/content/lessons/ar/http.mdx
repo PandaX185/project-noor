@@ -1,0 +1,188 @@
+---
+summary: "الـ HTTP هو لغة الويب: المتصفح بيبعت request، والسيرفر بيبعت response. هو نص بسيط، وبيشتغل فوق TCP (ودلوقتي QUIC). هتتعلم شكل الـ request والـ response، والـ methods، وأكواد الحالة، والـ headers، والـ cookies والـ caching، وليه هو stateless، وإزاي HTTP/1.1 وHTTP/2 وHTTP/3 بيختلفوا."
+mission: "الزائر عند الشباك مبيقولش \"افتح port 443\". بيقول \"عايز الصفحة اللي اسمها /about لو سمحت\"، والموظف بيرد \"اتفضل\" أو \"مفيش صفحة بالاسم ده\" أو \"دي بقت على شباك تاني\". محادثة مؤدبة ورسمية بشكل ثابت. عايز أتعلم الشكل ده كويس، لأن كل صفحة ويب وتطبيق وAPI هقابله بيتكلمه."
+minutes: 32
+needs: ["dns", "tcp"]
+takeaways:
+  - "الـ **request**: method (GET وPOST...)، وpath، وheaders، وأحيانًا body. والـ **response**: status code، وheaders، وbody."
+  - "هو **نصي** (لحد HTTP/1.1) و**stateless**: كل request مستقل. والـ cookies بتضيف ذاكرة."
+  - "**أكواد الحالة**: 2xx نجاح، 3xx redirect، 4xx غلطة العميل، 5xx غلطة السيرفر."
+  - "**HTTP/2** وHTTP/3 بيحتفظوا بنفس المعنى لكن بيبعتوه بكفاءة أكتر (multiplexing وQUIC)."
+refs:
+  - { title: "MDN Web Docs: HTTP", url: "https://developer.mozilla.org/en-US/docs/Web/HTTP", note: "أحسن مرجع للـ methods والـ headers وأكواد الحالة." }
+  - { title: "RFC 9110: HTTP Semantics", url: "https://www.rfc-editor.org/rfc/rfc9110", note: "التعريف الرسمي الحالي." }
+  - { title: "HTTP Cats", url: "https://http.cat", note: "كل status code، بقطة." }
+---
+
+## محادثة بالنص
+
+افتح اتصال بسيرفر ويب واكتب ده (حقيقي):
+
+```text
+GET /index.html HTTP/1.1
+Host: example.com
+Accept: text/html
+```
+
+وبعده سطر فاضي. السيرفر بيرد:
+
+```text
+HTTP/1.1 200 OK
+Content-Type: text/html
+Content-Length: 1256
+
+<html>...the page...</html>
+```
+
+دي الفكرة كلها: **start line**، و**headers** (اسم: قيمة، واحد في كل سطر)، وسطر فاضي، وبعدين **body** اختياري.
+
+```text
+raw = "GET /index.html HTTP/1.1\nHost: example.com\nAccept: text/html"
+lines = raw.split("\n")
+first = lines[0].split(" ")
+print("method:", first[0], "| path:", first[1], "| version:", first[2])
+headers = {}
+for i in range(1, length(lines)):
+  pair = lines[i].split(": ")
+  headers[pair[0]] = pair[1]
+print("headers:", headers)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "فك request", "src": "raw = \"GET /index.html HTTP/1.1\\nHost: example.com\\nAccept: text/html\"\nlines = raw.split(\"\\n\")\nfirst = lines[0].split(\" \")\nprint(\"method:\", first[0], \"| path:\", first[1], \"| version:\", first[2])\nheaders = {}\nfor i in range(1, length(lines)):\n  pair = lines[i].split(\": \")\n  headers[pair[0]] = pair[1]\nprint(\"headers:\", headers)"}]}} caption="أول سطر بيقول المطلوب إيه: الـ method هي GET، والـ path هو `/index.html`، والـ version. وكل سطر بعده header، اسم وقيمة. سيرفر الويب بيعمل الـ parsing ده بالظبط لكل request، آلاف في الثانية." />
+
+## الـ Methods: الأفعال
+
+| الـ Method | المعنى | Safe؟ | فيها body؟ |
+| --- | --- | --- | --- |
+| **GET** | اقرا حاجة | أيوه (مبيغيّرش حاجة) | لأ |
+| **POST** | اعمل حاجة، أو شغّل action | لأ | أيوه |
+| **PUT** | استبدل حاجة | لأ (لكن قابلة للتكرار) | أيوه |
+| **PATCH** | غيّر جزء من حاجة | لأ | أيوه |
+| **DELETE** | شيل حاجة | لأ (لكن قابلة للتكرار) | نادرًا |
+| **HEAD** | زي GET، من غير body | أيوه | لأ |
+
+**Safe** معناها من غير آثار جانبية، فالمتصفحات والـ caches ممكن تكررها أو تجيبها مقدمًا. و**Idempotent** معناها إن تكرارها أثره زي عملها مرة (PUT وDELETE)، وده مهم لما request بتتعاد بعد timeout. الـ POST مش كده، فزرار "ادفع" متكرر ممكن يخصم مرتين، وتحذيرات "متعملش refresh للصفحة دي" موجودة للسبب ده.
+
+## أكواد الحالة
+
+```text
+pages = {}
+pages["/"] = "home"
+pages["/about"] = "about us"
+function handle(method, path):
+  if method != "GET":
+    return {status: 405, body: "method not allowed"}
+  if path in pages:
+    return {status: 200, body: pages[path]}
+  return {status: 404, body: "not found"}
+for request in [["GET", "/"], ["GET", "/missing"], ["DELETE", "/"]]:
+  response = handle(request[0], request[1])
+  print(request[0], request[1], "->", response["status"], response["body"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تلات أنواع إجابة", "src": "pages = {}\npages[\"/\"] = \"home\"\npages[\"/about\"] = \"about us\"\nfunction handle(method, path):\n  if method != \"GET\":\n    return {status: 405, body: \"method not allowed\"}\n  if path in pages:\n    return {status: 200, body: pages[path]}\n  return {status: 404, body: \"not found\"}\nfor request in [[\"GET\", \"/\"], [\"GET\", \"/missing\"], [\"DELETE\", \"/\"]]:\n  response = handle(request[0], request[1])\n  print(request[0], request[1], \"->\", response[\"status\"], response[\"body\"])"}]}} caption="`/` اتلاقت، و`/missing` لأ، وDELETE اترفضت لأن السيرفر الصغير بيسمح بالقراية بس. الـ status code هو أول حاجة البرنامج بيفحصها." />
+
+| الفئة | المعنى | الشائعة |
+| --- | --- | --- |
+| **1xx** | معلومة | 101 Switching Protocols (WebSocket) |
+| **2xx** | نجاح | **200** OK وـ201 Created وـ204 No Content |
+| **3xx** | روح مكان تاني | 301 Moved Permanently وـ**302** Found (مؤقت) وـ**304** Not Modified |
+| **4xx** | غلطتك | **400** Bad Request وـ**401** Unauthorized (سجّل دخول) وـ**403** Forbidden وـ**404** Not Found وـ429 Too Many Requests |
+| **5xx** | غلطة السيرفر | **500** Internal Error وـ**502** Bad Gateway وـ**503** Unavailable وـ504 Gateway Timeout |
+
+## Headers مهمة
+
+| الـ Header | الاتجاه | لإيه |
+| --- | --- | --- |
+| `Host` | request | أنهي موقع (سيرفر واحد ممكن يستضيف كتير) |
+| `User-Agent` | request | أنهي متصفح أو برنامج |
+| `Accept` وـ`Content-Type` | الاتنين | الشكل المطلوب، والشكل ده |
+| `Authorization` | request | بيانات اعتماد (token) |
+| `Cookie` / `Set-Cookie` | الاتنين | افتكر الزائر |
+| `Cache-Control` وـ`ETag` | response | قد إيه تعيد استخدام ده، وبصمة لإعادة التحقق |
+| `Location` | response | روح فين (مع 3xx) |
+
+## Stateless، والـ cookies
+
+الـ HTTP بينساك بين الـ requests: كل واحدة مستقلة، وده بيخلّي السيرفرات بسيطة وسهل تتضاعف. لكن المحل لازم يعرف "ده Maya، وفي سلتها الحاجات دي". السيرفر بيبعت `Set-Cookie: session=abc123`، والمتصفح بيرفق `Cookie: session=abc123` في كل request بعدها لنفس الموقع. الـ cookie مجرد **مفتاح**: البيانات الحقيقية عايشة على السيرفر. علامات زي `HttpOnly` وـ`Secure` وـ`SameSite` بتحدد مين يقدر يقراه أو يبعته.
+
+## الـ Caching
+
+أسرع request هي اللي عمرها ما اتعملت. الـ response ممكن تشيل `Cache-Control: max-age=3600` (أعد الاستخدام لساعة). بعدها المتصفح بيسأل تاني بـ `If-None-Match: <ETag>`؛ ولو مفيش تغيير، السيرفر بيرد **304 Not Modified** من غير body، فيوفّر النقل. والـ CDNs (درس جاي) بتستخدم نفس القواعد.
+
+## إصدارات الـ HTTP
+
+| | HTTP/1.1 (1997) | HTTP/2 (2015) | HTTP/3 (2022) |
+| --- | --- | --- | --- |
+| الشكل | نص | frames **binary** | frames binary |
+| Requests لكل اتصال | واحدة في الوقت (فالمتصفحات بتفتح ~6 اتصالات) | **كتير مع بعض** (multiplexing) على اتصال واحد | كتير مع بعض |
+| تكلفة الـ Header | بتتكرر كاملة | **مضغوطة** (HPACK) | مضغوطة (QPACK) |
+| الـ Transport | TCP | TCP | **QUIC** (على UDP) |
+| الضعف | **Head-of-line blocking** بين الـ requests | packet TCP ضايعة واحدة بتوقّف كل الـ streams | اتحلّت: الضياع بيوقّف الـ stream بتاعه بس |
+
+**المعنى** (methods وstatus codes وheaders) نفسه في التلاتة، فالمواقع نادرًا بتتغيّر لما بتعمل upgrade. المتصفح والسيرفر بيتفاوضوا على أحسن إصدار بيدعموه الاتنين.
+
+## REST والـ APIs
+
+معظم التطبيقات النهارده بتتكلم **HTTP + JSON** مع السيرفرات. الـ API بأسلوب **REST** بيستخدم الـ URLs كـ **أسماء** والـ methods كـ **أفعال**: `GET /users/42` بيقرا مستخدم، و`POST /users` بيعمل واحد، و`DELETE /users/42` بيشيله. البدائل: **GraphQL** (URL واحد، والعميل بيطلب الحقول اللي محتاجها بالظبط)، و**gRPC** (HTTP/2 برسايل binary، لنداءات service-to-service)، و**WebSocket** (قناة طويلة بالاتجاهين بتبدأ بـ HTTP request).
+
+## أنظمة حقيقية
+
+| | ملاحظات |
+| --- | --- |
+| **سيرفرات الويب** | **nginx** وApache وCaddy وIIS (Windows)، وسيرفرات اللغات (Node.js وGo وPython/Gunicorn) |
+| **المتصفحات** | Chrome وEdge (Chromium) وFirefox وSafari. كل واحد عنده network stack وحدود خاصة (اتصالات لكل host وقواعد cache) |
+| **سطر الأوامر** | `curl -v https://example.com` بيوري المحادثة كلها على أي نظام تشغيل |
+
+**ليه السيرفرات مختلفة؟** nginx بيستخدم event loop (درس الـ sockets) وممتاز للملفات الثابتة والـ proxying. وApache ممكن يشغّل كل request في process أو thread لوحدها، بمدى ضخم من الـ modules. وIIS بيتكامل مع أمان Windows. كل واحد بيناسب أسلوب موقع، وكلهم بيتكلموا نفس الـ protocol.
+
+## ندخل أعمق: ليه الويب احتاج HTTP/2 و3
+
+الصفحة ممكن تحتاج **مية** ملف. في HTTP/1.1، الـ requests بتتصفّ على كل اتصال، فالمواقع استخدمت حيل (دمج الملفات وتوزيع الـ assets على hostnames). الـ HTTP/2 سمح بكل الـ requests مرة واحدة على اتصال واحد وخلّى الحيل دي مش لازمة. لكن TCP لسه شايف stream واحد مترتب، فـ packet ضايعة واحدة بتجمّد كل حاجة. الـ HTTP/3 بيروح لـ QUIC، اللي فيه streams مستقلة وتشفير مبني من البداية، وكمان بيقدر **ينجو من تغيّر الشبكة** (من Wi-Fi لبيانات الموبايل) من غير ما يبدأ من الأول.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تستخدم GET لأفعال** (زي المسح). الـ crawlers والـ prefetching هيشغّلوها.
+- **تحط أسرار في الـ URL.** بتبقى في الـ logs والـ history. استخدم headers أو body.
+- **تتجاهل status codes**، وتعتبر أي إجابة نجاح.
+- **تنسى إن الـ response ممكن تتعمل لها cache** في CDN أو متصفح وإنت مقصدتش.
+
+</Note>
+
+<Note kind="life" title="الـ HTTP حواليك">
+
+- طلب في مطعم: صيغة كلام (request)، ورد الجرسون (response) برقم يقول كان إزاي.
+- شباك مكتبة: "ممكن أستعير الكتاب ده؟" و"أيوه، اتفضل"، أو "لأ، محجوز".
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "أنهي method بتقرا بيانات من غير ما تغيّرها؟", o: ["POST", "DELETE", "GET", "PUT"], a: 2, why: "Safe." },
+  { q: "الـ 404 معناها إيه؟", o: ["السيرفر وقع", "الصفحة مش موجودة", "محتاج login", "اتنقلت نهائي"], a: 1, why: "العميل طلب حاجة مش موجودة." },
+  { q: "الـ cookies بتصلّح إيه في HTTP؟", o: ["سرعته", "الـ statelessness: السيرفر يقدر يعرف زائر راجع", "التشفير", "الـ routing"], a: 1, why: "مفتاح session بيتبعت كل مرة." },
+  { q: "إيه فايدة رئيسية في HTTP/2؟", o: ["شكل نصي", "requests كتير multiplexed على اتصال واحد", "محتاج UDP", "مفيش headers"], a: 1, why: "اتصالات أقل." }]} />
+
+<Exercise title="status line">
+
+ضيف route اسمه `/contact` بيرجّع "call us"، واطبع الـ response لـ `GET /contact`.
+<Fragment slot="solution">
+
+```text
+pages = {}
+pages["/"] = "home"
+pages["/contact"] = "call us"
+function handle(method, path):
+  if method != "GET":
+    return {status: 405, body: "method not allowed"}
+  if path in pages:
+    return {status: 200, body: pages[path]}
+  return {status: 404, body: "not found"}
+response = handle("GET", "/contact")
+print(response["status"], response["body"])
+```
+
+بيطبع `200 call us`.
+
+</Fragment>
+</Exercise>

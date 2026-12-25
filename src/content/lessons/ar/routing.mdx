@@ -1,0 +1,197 @@
+---
+summary: "الـ router بيستلم packet، وبيبص على عنوان الوجهة وبيقرر الطريق الجاي. هتتعلم جدول الـ routing، وقاعدة \"الطريق الأدق بيكسب\" (longest prefix match)، والـ default route، وإزاي الـ routers بتتعلم routes تلقائيًا (OSPF جوّه شركة، وBGP بين الشركات)، وإزاي الإنترنت كله ممسوك بـ autonomous systems."
+mission: "طرد وصل مركز فرز. الموظف مش عارف الرحلة كلها. هو عارف المركز الجاي اللي يبعتله بس، من كارت قواعد: \"أي حاجة للحي ده تروح من هنا، وكل حاجة تانية تروح للمركز الكبير\". لو كارت كل مركز صح، الطرد بيوصل. عايز أفهم الكروت بتتكتب إزاي، وآلاف المراكز بتحدّثها إزاي."
+minutes: 32
+needs: ["subnetting"]
+takeaways:
+  - "الـ router عنده **routing table**: prefixes، كل واحد ليه **next hop** (وinterface)."
+  - "بيختار **أطول prefix مطابق**: الـ route الأدق بيكسب. و`0.0.0.0/0` هو **الـ default route**، الـ catch-all."
+  - "الـ routers مبتعرفش المسار كله: كل واحد بيقرر **قفزة واحدة** بس. الـ routing قفزة قفزة."
+  - "الـ routes بتتعلم بـ **routing protocols**: OSPF (جوّه المنظمة)، وBGP (بين المنظمات، لزق الإنترنت)."
+refs:
+  - { title: "How the Internet is routed (Cloudflare: What is BGP?)", url: "https://www.cloudflare.com/learning/security/glossary/what-is-bgp/", note: "البروتوكول اللي بيلزّق الإنترنت." }
+  - { title: "Visual traceroute / Looking glass (bgp.he.net)", url: "https://bgp.he.net", note: "شوف أنهي شبكات بتعلن أنهي prefixes." }
+  - { title: "Computer Networks: Routing (Kurose, Ross)", url: "https://gaia.cs.umass.edu/kurose_ross/", note: "distance-vector وlink-state بالتفصيل." }
+---
+
+## جدول الـ routing
+
+كل host وكل router عنده جدول. لابتوب بيت عادي:
+
+| الوجهة | Next hop | المعنى |
+| --- | --- | --- |
+| `192.168.1.0/24` | (متوصّل مباشرة) | شبكتي أنا: ابعت مباشرة |
+| `0.0.0.0/0` | `192.168.1.1` | أي حاجة تانية: سلّمها للـ router على .1 |
+
+الصف التاني ده **الـ default route**، قاعدة "كل حاجة تانية تروح للمركز". اللابتوب بتاعك مبيعرفش تقريبًا حاجة عن الإنترنت، ومش محتاج.
+
+والـ router اللي في النص عنده صفوف أكتر بكتير، واحد لكل شبكة وجهة يعرف يوصلها.
+
+## الـ Longest prefix match
+
+صفوف كتير ممكن تطابق وجهة واحدة. القاعدة: **الأدق بيكسب**، يعني اللي عنده **أطول prefix**.
+
+```text
+function to_number(address):
+  total = 0
+  for p in address.split("."):
+    total = total * 256 + number(p)
+  return total
+function size_of(prefix):
+  size = 1
+  for i in range(0, 32 - prefix):
+    size = size * 2
+  return size
+table = [{net: "0.0.0.0", prefix: 0, via: "the ISP"}, {net: "10.0.0.0", prefix: 8, via: "router A"}, {net: "10.1.0.0", prefix: 16, via: "router B"}]
+function route(dest):
+  best = nothing
+  for entry in table:
+    size = size_of(entry["prefix"])
+    if to_number(dest) // size == to_number(entry["net"]) // size:
+      if best == nothing:
+        best = entry
+      else:
+        if entry["prefix"] > best["prefix"]:
+          best = entry
+  return best["via"]
+print("10.1.5.9 ->", route("10.1.5.9"))
+print("10.9.9.9 ->", route("10.9.9.9"))
+print("8.8.8.8 ->", route("8.8.8.8"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أدق طريق", "src": "function to_number(address):\n  total = 0\n  for p in address.split(\".\"):\n    total = total * 256 + number(p)\n  return total\nfunction size_of(prefix):\n  size = 1\n  for i in range(0, 32 - prefix):\n    size = size * 2\n  return size\ntable = [{net: \"0.0.0.0\", prefix: 0, via: \"the ISP\"}, {net: \"10.0.0.0\", prefix: 8, via: \"router A\"}, {net: \"10.1.0.0\", prefix: 16, via: \"router B\"}]\nfunction route(dest):\n  best = nothing\n  for entry in table:\n    size = size_of(entry[\"prefix\"])\n    if to_number(dest) // size == to_number(entry[\"net\"]) // size:\n      if best == nothing:\n        best = entry\n      else:\n        if entry[\"prefix\"] > best[\"prefix\"]:\n          best = entry\n  return best[\"via\"]\nprint(\"10.1.5.9 ->\", route(\"10.1.5.9\"))\nprint(\"10.9.9.9 ->\", route(\"10.9.9.9\"))\nprint(\"8.8.8.8 ->\", route(\"8.8.8.8\"))"}]}} caption="`10.1.5.9` بيطابق تلات صفوف: الـ default `/0`، والـ `/8`، والـ `/16`. الـ `/16` هي الأطول، فبتروح لـ router B. و`10.9.9.9` بيطابق الـ default والـ `/8`، فـ router A. و`8.8.8.8` بيطابق الـ default بس، فالـ ISP. قاعدة عامة بتستثناءات محددة، وده كمان بيحصل في اللافتات الحقيقية: “كل الشاحنات للميناء، إلا الحمولات الخطرة لبوابة 4”." />
+
+ده بيخلّي جدول صغير يبقى صح، وبيخلّي المشغّل **يتخطى** جزء من block (route أدق بتبعت block عناوين لمكان تاني).
+
+## قفزة قفزة
+
+مفيش router عارف الرحلة كلها. كل واحد بيدوّر على الوجهة في جدوله، وبيختار next hop، و**بيعيد كتابة الـ link-layer frame** للـ link ده (MAC address جديد للجهاز الجاي)، وبينزّل الـ TTL، وبيبعت. الـ IP للمصدر والوجهة بيفضلوا زي ما هم طول الطريق. لو router مفيش عنده route مطابق (ومفيش default)، بيرمي الـ packet وبيرجّع ICMP "destination unreachable".
+
+زاويتين لشغل الـ router:
+
+- **Control plane:** إنك تحسب الجدول (تشغّل routing protocols). بطيء وذكي، في software.
+- **Data plane (forwarding):** تدوّر على كل packet وتبعتها. سريع جدًا، في hardware (chips وذاكرة خاصة اسمها **TCAM**)، مليارات الـ lookups في الثانية.
+
+## الجداول بتتملي إزاي؟
+
+1. **Connected:** الشبكات على interfaces بتاعته، تلقائيًا.
+2. **Static:** مسؤول بيكتب route. بسيط ومتوقع، لكن عمره ما بيتأقلم مع فشل.
+3. **Dynamic:** الـ routers **بتقول لبعض** تقدر توصل لإيه، بـ routing protocol، فالجداول بتتحدّث لما الـ links تتغير.
+
+### أقصر المسارات: بروتوكول بيفكر إزاي
+
+```text
+edges = [["A", "B", 1], ["B", "C", 2], ["A", "C", 5], ["C", "D", 1]]
+dist = {A: 0, B: 99, C: 99, D: 99}
+for r in range(0, 3):
+  for e in edges:
+    if dist[e[0]] + e[2] < dist[e[1]]:
+      dist[e[1]] = dist[e[0]] + e[2]
+    if dist[e[1]] + e[2] < dist[e[0]]:
+      dist[e[0]] = dist[e[1]] + e[2]
+print("cheapest cost from A:", dist)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "التكاليف بتنتشر في الشبكة", "src": "edges = [[\"A\", \"B\", 1], [\"B\", \"C\", 2], [\"A\", \"C\", 5], [\"C\", \"D\", 1]]\ndist = {A: 0, B: 99, C: 99, D: 99}\nfor r in range(0, 3):\n  for e in edges:\n    if dist[e[0]] + e[2] < dist[e[1]]:\n      dist[e[1]] = dist[e[0]] + e[2]\n    if dist[e[1]] + e[2] < dist[e[0]]:\n      dist[e[0]] = dist[e[1]] + e[2]\nprint(\"cheapest cost from A:\", dist)"}]}} caption="من A، كل router بيحسّن تقديره: B بـ 1، وC بـ 3 (عن طريق B، أرخص من الـ link المباشرة بـ 5)، وD بـ 4. ده قلب الـ routing protocols: كل link ليها **تكلفة**، والـ routers بتلاقي **أرخص** مسار. لو الـ link بين B وC وقعت، نفس الحساب، لما يتشغل تاني، بيلاقي الـ link المباشرة A–C بتكلفة 5 والجدول بيتحدّث لوحده." />
+
+عيلتين:
+
+| | Link-state (**OSPF** وIS-IS) | Distance-vector (**RIP**، وأجزاء من **BGP**) |
+| --- | --- | --- |
+| كل router بيتعلم | **الخريطة كلها**، وبعدين بيحسب أقصر المسارات بنفسه (Dijkstra) | **تقديرات مسافات** جيرانه بس (Bellman-Ford) |
+| سرعة رد الفعل | سريع | أبطأ، ممكن يلف loop فترة |
+| بيتستخدم لـ | جوّه منظمة واحدة | شبكات صغيرة، وبين المنظمات (BGP) |
+
+## الإنترنت: autonomous systems وBGP
+
+الإنترنت آلاف الشبكات المستقلة (**autonomous system**، أو **AS**: ISP أو جامعة أو شركة أو cloud). كل واحدة ليها رقم (**ASN**) وبتشغّل routing خاص بيها جوّاها. وبين الـ ASes، بيستخدموا **BGP** (Border Gateway Protocol): كل AS **بتعلن** "أقدر أوصل الـ prefixes دي" لجيرانها، اللي بيمرّروا الإعلان، ومعاه **مسار الـ ASes**.
+
+الـ BGP مش عن أقصر مسار. هو عن **السياسة والبيزنس**: أنا بدفع لمين، ومين بيدفع لي، وبتبادل traffic مع مين ببلاش (**peering**)؟ الـ ISP غالبًا بيفضّل route عميل على route peer، وroute peer على route transit مدفوع، حتى لو أطول.
+
+| العلاقة | المعنى |
+| --- | --- |
+| **Customer to provider (transit)** | بتدفع عشان توصل للإنترنت كله |
+| **Peering** | شبكتين بيتبادلوا traffic بين عملائهم هم، غالبًا ببلاش |
+
+## ليه BGP مهم، وبيفشل
+
+الـ BGP بيشتغل على **الثقة**: لو شبكة أعلنت prefix مش بتاعها، الباقي ممكن يصدقها.
+
+- **2008:** ISP باكستاني أعلن route أدق لـ YouTube عشان يحجبه محليًا، وده تسرّب للعالم. YouTube اختفى عن جزء كبير من الإنترنت حوالي ساعتين.
+- **2021:** أمر صيانة في Facebook نفسها **سحب** BGP routes بتاعتها. الشركة كلها، بأدواتها الداخلية، اختفت من الإنترنت حوالي ست ساعات.
+
+الدفاعات: **RPKI** (توقيع أنهي AS مسموح تعلن أنهي prefix)، وفلاتر، ومراقبة. الانتشار بيزيد.
+
+## أنظمة حقيقية
+
+| | شوف جدول الـ routing |
+| --- | --- |
+| **Linux** | `ip route`. جهاز Linux بـ forwarding شغّال (`net.ipv4.ip_forward=1`) هو router. FRRouting وBird بيشغّلوا routing protocols على Linux |
+| **macOS** | `netstat -rn` |
+| **Windows** | `route print`. Windows Server ممكن يعمل routing كمان |
+| **Routers مخصصة** | Cisco (IOS) وJuniper (Junos) وArista وHuawei وMikroTik. معظم routers البيوت أجهزة Linux صغيرة |
+
+**ليه مختلفين؟** كل نظام محتفظ بنفس فكرة الجدول، والـ kernel بيعمل نفس longest-prefix lookup. Linux (وكتير من routers الـ "white-box") بتحسّن لـ **الانفتاح والمرونة**؛ وCisco وJuniper لـ **hardware متخصص** بيبعت بتيرابت في الثانية. الأوامر بتختلف لأن تاريخ كل vendor مختلف، مش الخوارزمية.
+
+## ندخل أعمق: routes غير متماثلة وtraceroute
+
+المسار **للسيرفر** والمسار **راجع** ممكن يختلفوا، لأن كل اتجاه بيتوجّه لوحده وبالسياسة. والـ `traceroute` بيوري المسار الرايح بس. إنترنت "بطيء" ممكن يكون route **راجع** بطيء مش شايفه. عشان كده مهندسين الشبكات بيطلبوا traces من **الطرفين**.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن الـ packets بتمشي على مسار متخطط.** كل router بيقرر لوحده، والـ routes ممكن تتغير في نص المحادثة.
+- **تنسى الـ default route.** من غيره أي حاجة مش مكتوبة مبتتوصلش.
+- **تفترض إن أقصر مسار هو المستخدم.** الـ BGP بيتبع السياسة.
+- **static routes متداخلة أو غلط** بتعمل loops. الـ TTL شبكة الأمان.
+
+</Note>
+
+<Note kind="life" title="الـ Routing حواليك">
+
+- GPS بيعيد الحساب لما طريق يتقفل: الخريطة بتتحدّث وأقصر مسار بيتحسب تاني.
+- محطات القطر: محتاج الرصيف الجاي بس، مش الجدول كله.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "أنهي route بيكسب لما كذا واحد يطابق؟", o: ["الأول", "الأطول prefix (الأدق)", "الأقصر prefix", "الأحدث"], a: 1, why: "المحدد بيغلب العام." },
+  { q: "إيه `0.0.0.0/0`؟", o: ["error", "الـ default route، بيطابق كل حاجة", "broadcast", "loopback"], a: 1, why: "catch-all." },
+  { q: "أنهي protocol بيوصّل منظمات مختلفة على الإنترنت؟", o: ["OSPF", "RIP", "BGP", "ARP"], a: 2, why: "بين autonomous systems." },
+  { q: "الـ router عارف المسار الكامل للـ packet؟", o: ["أيوه", "لأ، الـ next hop بس", "في نفس البلد بس", "لـ TCP بس"], a: 1, why: "قفزة قفزة." }]} />
+
+<Exercise title="longest prefix">
+
+ضيف route أدق `10.1.5.0/24 via router C` للجدول، وأثبت إن `10.1.5.9` دلوقتي بيروح لـ router C.
+<Fragment slot="solution">
+
+```text
+function to_number(address):
+  total = 0
+  for p in address.split("."):
+    total = total * 256 + number(p)
+  return total
+function size_of(prefix):
+  size = 1
+  for i in range(0, 32 - prefix):
+    size = size * 2
+  return size
+table = [{net: "10.1.0.0", prefix: 16, via: "router B"}, {net: "10.1.5.0", prefix: 24, via: "router C"}]
+function route(dest):
+  best = nothing
+  for entry in table:
+    size = size_of(entry["prefix"])
+    if to_number(dest) // size == to_number(entry["net"]) // size:
+      if best == nothing:
+        best = entry
+      else:
+        if entry["prefix"] > best["prefix"]:
+          best = entry
+  return best["via"]
+print(route("10.1.5.9"))
+```
+
+الصفين بيطابقوا، والـ /24 أطول من الـ /16، فبيطبع `router C`.
+
+</Fragment>
+</Exercise>

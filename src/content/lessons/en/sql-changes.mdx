@@ -1,0 +1,134 @@
+---
+summary: "Queries only read. Real systems also add, change and remove data, and these three statements are where careless people destroy tables. Learn INSERT, UPDATE and DELETE, why the WHERE clause is the most important line you will write, and how to change data safely."
+mission: "Until now we only looked at the records. Today the clerks may write. A new student arrives, someone moves house, someone leaves. A pen in the wrong hand can erase a whole register with one careless line. I want to learn the three actions, and the habits that make them safe."
+minutes: 28
+needs: ["sql-queries", "relational-model"]
+takeaways:
+  - "INSERT adds rows, UPDATE changes values in existing rows, DELETE removes rows."
+  - "UPDATE and DELETE without WHERE act on every row of the table."
+  - "Each statement reports how many rows it changed. Check that number against what you expected."
+  - "Constraints (keys, NOT NULL, CHECK) protect against bad changes. Transactions let you undo, as the later lessons show."
+refs:
+  - { title: "SQLBolt: Inserting, updating and deleting", url: "https://sqlbolt.com/lesson/inserting_rows", note: "Practice changing data safely." }
+  - { title: "SQLite: UPSERT", url: "https://www.sqlite.org/lang_upsert.html", note: "Insert, or update if it already exists, in one statement." }
+---
+
+## Adding rows: INSERT
+
+```sql
+INSERT INTO students VALUES (6, 'Nada', 'Cairo', 23);
+```
+
+You give one value per column, in the table's order. Real code names the columns, so it survives a new column being added later: `INSERT INTO students (id, name, city, age) VALUES (6, 'Nada', 'Cairo', 23)`. Several rows may follow one `VALUES`, separated by commas.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["INSERT INTO students VALUES (6, 'Nada', 'Cairo', 23)", "UPDATE students SET city = 'Cairo' WHERE name = 'Omar'", "DELETE FROM students WHERE age > 24", "SELECT * FROM students", "UPDATE students SET age = age + 1", "DELETE FROM grades WHERE score < 60"]}} caption="Run a change, then run `SELECT * FROM students` to see the new state. “Reset the tables” gets everything back. Try the “no WHERE” update to see what it does." />
+
+## Changing rows: UPDATE
+
+```sql
+UPDATE students SET city = 'Cairo' WHERE name = 'Omar';
+```
+
+`SET` lists the new values, and `WHERE` says **which rows**. The new value may use the old one: `SET age = age + 1`.
+
+## Removing rows: DELETE
+
+```sql
+DELETE FROM grades WHERE score < 60;
+```
+
+**WHERE decides which rows go.** The table itself stays, even if all its rows are removed. (Removing the table is `DROP TABLE`, and emptying it quickly is `TRUNCATE`. Both are more dangerous.)
+
+## The most expensive missing line
+
+```text
+students = [{name: "Maya", city: "Cairo"}, {name: "Omar", city: "Giza"}, {name: "Lina", city: "Cairo"}]
+for s in students:
+  s["city"] = "Aswan"
+print(students)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Without a WHERE", "src": "students = [{name: \"Maya\", city: \"Cairo\"}, {name: \"Omar\", city: \"Giza\"}, {name: \"Lina\", city: \"Cairo\"}]\nfor s in students:\n  s[\"city\"] = \"Aswan\"\nprint(students)"}]}} caption="Every student moved to Aswan. The statement was perfectly valid, and the database did exactly what it was told. There is no “are you sure?”." />
+
+```text
+students = [{name: "Maya", city: "Cairo"}, {name: "Omar", city: "Giza"}, {name: "Lina", city: "Cairo"}]
+changed = 0
+for s in students:
+  if s["name"] == "Omar":
+    s["city"] = "Aswan"
+    changed = changed + 1
+print(changed, students)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "With a WHERE, and a count", "src": "students = [{name: \"Maya\", city: \"Cairo\"}, {name: \"Omar\", city: \"Giza\"}, {name: \"Lina\", city: \"Cairo\"}]\nchanged = 0\nfor s in students:\n  if s[\"name\"] == \"Omar\":\n    s[\"city\"] = \"Aswan\"\n    changed = changed + 1\nprint(changed, students)"}]}} caption="Only Omar changed, and the program reports it: `1`. After a statement, always compare the reported number of changed rows with what you expected. If you meant one row and 5,000 changed, stop." />
+
+Professional habits:
+
+1. **Write the SELECT first.** Run `SELECT * FROM students WHERE name = 'Omar'`, see exactly the rows you mean, then change SELECT into UPDATE or DELETE.
+2. **Do it inside a transaction** (a later lesson), so that a mistake can be rolled back.
+3. **Have backups**, and do not test on the live database.
+4. **Prefer soft deletes** for important data: a column `deleted_at` that hides the row, so that nothing is lost.
+
+## Constraints protect you
+
+Changes that break the rules are refused: inserting a duplicate id, setting a `NOT NULL` column to NULL, deleting a student who still has grades (if the foreign key forbids it). A foreign key can also say what to do instead: `ON DELETE CASCADE` (delete the grades too), `ON DELETE SET NULL`, or `RESTRICT` (refuse).
+
+## Real products, small differences
+
+| | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| Get the changed rows back | `RETURNING` | `RETURNING` | No (`LAST_INSERT_ID()`) | `OUTPUT` |
+| Insert or update | `ON CONFLICT DO UPDATE` | `ON CONFLICT DO UPDATE` | `ON DUPLICATE KEY UPDATE` | `MERGE` |
+| Empty a table | `DELETE FROM t` | `TRUNCATE` | `TRUNCATE` | `TRUNCATE` |
+
+**Why?** The "insert or update" need (an **upsert**) was met long before the standard had `MERGE`, so each product invented its own words. The ideas are the same, and your queries need small translations when you change database.
+
+## Going deeper: bulk loads and migrations
+
+- **Bulk loading:** inserting millions of rows one statement at a time is slow. Use the bulk tools (`COPY` in PostgreSQL, `LOAD DATA` in MySQL, `BULK INSERT` in SQL Server).
+- **Schema changes** (`ALTER TABLE ... ADD COLUMN`) are also changes. Real projects keep them in numbered **migration** files, in version control, applied in order on every environment.
+- **Auditing:** triggers or change logs record who changed what and when.
+
+<Note kind="trap" title="Common mistakes">
+
+- **UPDATE or DELETE without WHERE.** Write the WHERE first.
+- **Not checking the changed-row count.** It is the cheapest safety net.
+- **Hard-deleting data you may need.** Marking a row deleted is often wiser.
+- **Running changes on production before testing.** Test on a copy.
+
+</Note>
+
+<Note kind="life" title="Changes around you">
+
+- A bank teller who must fill in the account number before pressing "withdraw".
+- An editor who selects a sentence before pressing delete, and not before.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does `DELETE FROM students` (no WHERE) do?", o: ["Nothing", "Deletes the table itself", "Deletes every row, and keeps the empty table", "Asks for confirmation"], a: 2, why: "WHERE is what limits the rows." },
+  { q: "What should you do before a risky UPDATE?", o: ["Nothing", "Run the same condition as a SELECT first, and check the rows", "Restart the server", "Turn off the keys"], a: 1, why: "It shows exactly which rows would change." },
+  { q: "What does the changed-rows count tell you?", o: ["The disk size", "How many rows the statement touched, to compare with what you expected", "The time taken", "The number of tables"], a: 1, why: "A surprise there means stop." },
+  { q: "What does ON DELETE CASCADE do?", o: ["Refuses the delete", "Ignores the key", "Deletes the dependent rows too", "Sets them to zero"], a: 2, why: "It follows the foreign key." }]} />
+
+<Exercise title="a safe change">
+
+Move **every student of Giza** to Cairo, in the SQL box, and read the "changed" count. Then undo it with Reset and think: what would have happened without WHERE?
+<Fragment slot="solution">
+
+```text
+students = [{name: "Maya", city: "Cairo"}, {name: "Omar", city: "Giza"}, {name: "Mona", city: "Giza"}]
+changed = 0
+for s in students:
+  if s["city"] == "Giza":
+    s["city"] = "Cairo"
+    changed = changed + 1
+print(changed)
+print(students)
+```
+
+The SQL is `UPDATE students SET city = 'Cairo' WHERE city = 'Giza'`, and it reports 2 rows (Omar and Mona). Without the WHERE it would have changed all 5.
+
+</Fragment>
+</Exercise>

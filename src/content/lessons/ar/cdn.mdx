@@ -1,0 +1,159 @@
+---
+summary: "سيرفر واحد مينفعش يخدم بلد كاملة، وdata centre واحد بعيد عن معظم العالم. هتتعلم إزاي الـ load balancer بيوزّع الـ requests على سيرفرات كتير وبيشيل الميتة، والـ proxies والـ reverse proxies بيعملوا إيه، وإزاي الـ CDN بيعمل cache لمحتواك في مئات المدن عشان يبقى على بعد كام ملّي ثانية."
+mission: "البوسطة اشتهرت دلوقتي، والطابور لف حوالين المبنى. فتح شباك ضخم واحد مش هيفيد، ولا مبنى أكبر: العملاء لسه لازم يسافروا. الحل شبابيك كتير ورا باب واحد بموظف استقبال بيبعت كل عميل لشباك فاضي، وفروع صغيرة في كل حي بتحتفظ بنسخ من النشرات المشهورة. عايز أتعلم الفكرتين دول بيشتغلوا إزاي."
+minutes: 30
+needs: ["http"]
+takeaways:
+  - "الـ **load balancer** بيستقبل كل الـ requests وبيوزّعها على **سيرفرات** كتير، وبيتخطى اللي بتفشل في health checks."
+  - "الـ **reverse proxy** بيقف قدام السيرفرات بالنيابة عنها (TLS وcaching وضغط وأمان). والـ **forward proxy** بيقف قدام **العملاء** (فلاتر مدرسة أو شركة، واستخدامات شبه VPN)."
+  - "الـ **CDN** (content delivery network) بيحتفظ بـ **نسخ** من المحتوى على **edge servers** قريبة من المستخدمين، فمعظم الـ requests مبتوصلش لـ origin بتاعك."
+  - "الـ Caching والمسافة أكبر عاملين على السرعة: خدّم من قريب، وخدّم من الذاكرة."
+refs:
+  - { title: "Cloudflare Learning: What is a CDN?", url: "https://www.cloudflare.com/learning/cdn/what-is-a-cdn/", note: "edge servers وcaching وليه الصفحات بتحس إنها فورية." }
+  - { title: "NGINX: Load balancing", url: "https://nginx.org/en/docs/http/load_balancing.html", note: "الخوارزميات الشائعة في ملف config حقيقي." }
+  - { title: "HAProxy: Introduction", url: "https://www.haproxy.org", note: "load balancer مرجعي، بتستخدمه مواقع ضخمة." }
+---
+
+## سيرفر واحد مش كفاية
+
+السيرفر الواحد ليه حدود: CPU وذاكرة وbandwidth. وهو كمان **نقطة فشل واحدة**: لو مات، الموقع بيموت. الحل **horizontal scaling**: سيرفرات كتير متطابقة، وحاجة قدامهم بتوزّع الشغل. الحاجة دي هي **load balancer**.
+
+## الـ Load balancers
+
+الـ load balancer بيعرض **عنوان واحد** للعالم وبيبعت كل request لواحد من **backends** كتير.
+
+```text
+servers = ["A", "B", "C"]
+healthy = {A: true, B: false, C: true}
+state = {next: 0}
+function pick():
+  tries = 0
+  while tries < 3:
+    name = servers[state["next"]]
+    state["next"] = state["next"] + 1
+    if state["next"] == 3:
+      state["next"] = 0
+    tries = tries + 1
+    if healthy[name]:
+      return name
+  return "none"
+chosen = []
+for i in range(0, 6):
+  chosen.add(pick())
+print("six requests went to", chosen, "(B is down, so it is skipped)")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Round robin، وتخطّي المريض", "src": "servers = [\"A\", \"B\", \"C\"]\nhealthy = {A: true, B: false, C: true}\nstate = {next: 0}\nfunction pick():\n  tries = 0\n  while tries < 3:\n    name = servers[state[\"next\"]]\n    state[\"next\"] = state[\"next\"] + 1\n    if state[\"next\"] == 3:\n      state[\"next\"] = 0\n    tries = tries + 1\n    if healthy[name]:\n      return name\n  return \"none\"\nchosen = []\nfor i in range(0, 6):\n  chosen.add(pick())\nprint(\"six requests went to\", chosen, \"(B is down, so it is skipped)\")"}]}} caption="الـ requests اتناوبت A وC وA وC... السيرفر B فشل في **health check**، فالـ balancer وقّف يبعتله، والمستخدمين محسّوش. لما B يتعافى، بيرجع للدوران. كده المواقع بتنجو لما جهاز يموت بالليل." />
+
+خوارزميات شائعة:
+
+| الخوارزمية | بتختار إزاي | الأحسن لما |
+| --- | --- | --- |
+| **Round robin** | كل سيرفر بدوره | الـ requests متشابهة والسيرفرات متساوية |
+| **Weighted** | أدوار أكتر للسيرفرات الأقوى | hardware مختلط |
+| **Least connections** | السيرفر اللي عنده أقل اتصالات مفتوحة | الـ requests بتاخد أوقات مختلفة |
+| **IP / consistent hash** | نفس العميل (أو المفتاح) بيروح لنفس السيرفر | السيرفرات بتحتفظ بـ state أو caches محلية |
+
+### Layer 4 ولا layer 7؟
+
+| | **Layer 4** (TCP/UDP) | **Layer 7** (HTTP) |
+| --- | --- | --- |
+| بيبص على | عناوين IP وports | الـ request كلها: URL وheaders وcookies |
+| السرعة | الأسرع | أبطأ، لكن أذكى |
+| بيقدر يعمل | يوزّع اتصالات | يبعت `/api` لمجموعة و`/images` لمجموعة تانية، وينهي TLS، ويعيد الكتابة، ويعمل cache |
+| أمثلة | AWS NLB وHAProxy (وضع tcp) وIPVS | nginx وHAProxy (http) وEnvoy وAWS ALB |
+
+والقطع لازم تتعامل مع **الـ sessions** كمان: لو حالة تسجيل دخول المستخدم عايشة في ذاكرة سيرفر واحد، الـ request اللي بعدها لازم تروح لنفس السيرفر (**sticky sessions**)، أو الـ state يتنقل لمخزن مشترك (Redis أو database)، وده التصميم الأحسن.
+
+## الـ Proxies
+
+- الـ **reverse proxy** بيتكلم مع العملاء كأنه الموقع، وبيبعت للسيرفرات الحقيقية وراه. شغله المعتاد: إنهاء **TLS** (فالـ backends مش محتاجة شهادات)، و**ضغط**، و**caching**، وإخفاء السيرفرات الداخلية، وتطبيق قواعد أمان. nginx بيتستخدم كده في الغالب.
+- الـ **forward proxy** بيتكلم بالنيابة عن **العميل**: proxy شركة بيفلتر المواقع وبيسجّل الـ traffic، أو فلتر مدرسة، أو proxy بيخفي الهوية. والـ **VPN** قريب منه لكن بيشتغل في طبقة أدنى.
+
+## الـ CDNs: قرّب المحتوى
+
+حتى data centre مثالي بعيد على بعض المستخدمين، والضوء بطيء (درس الـ signals): Cairo لـ California على الأقل 55 ms في اتجاه واحد. الـ **CDN** بيحط **edge servers** في مئات المدن. request المستخدم بتروح لـ **أقرب** edge (عبر DNS أو **anycast**)، والـ edge بيجاوب من الـ cache لو يقدر.
+
+```text
+cache = []
+hits = 0
+origin_calls = 0
+requests = ["logo.png", "app.js", "logo.png", "logo.png", "app.js", "news.html", "logo.png"]
+for r in requests:
+  if r in cache:
+    hits = hits + 1
+  else:
+    origin_calls = origin_calls + 1
+    cache.add(r)
+print("requests:", length(requests), "| served by the edge:", hits, "| sent to the origin:", origin_calls)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "معظم الـ requests مبتوصلش للـ origin", "src": "cache = []\nhits = 0\norigin_calls = 0\nrequests = [\"logo.png\", \"app.js\", \"logo.png\", \"logo.png\", \"app.js\", \"news.html\", \"logo.png\"]\nfor r in requests:\n  if r in cache:\n    hits = hits + 1\n  else:\n    origin_calls = origin_calls + 1\n    cache.add(r)\nprint(\"requests:\", length(requests), \"| served by the edge:\", hits, \"| sent to the origin:\", origin_calls)"}]}} caption="سبع requests، لكن تلات ملفات مختلفة بس: أول request لكل واحد راحت لـ **origin**، والأربعة التانيين اتخدموا من الـ edge. **hit ratio** 4 من 7 متواضع هنا، ولموقع مشهور هو غالبًا فوق 95%: الـ origin بيشوف جزء صغير جدًا من الـ traffic." />
+
+الـ edge بيقرر يحتفظ بإيه إزاي: بيتبع headers الـ **Cache-Control** من درس الـ HTTP (`max-age` وـ`no-store` وـ`private`)، والمالك يقدر **يعمل purge** لملف لما يتغيّر. الملفات الثابتة (صور وscripts وفيديو) بتتعمل لها cache تمام. الصفحات الشخصية (dashboard لمستخدم مسجّل) غالبًا مينفعش تتعمل لها cache، لكن الـ CDN لسه ممكن يساعد في **إنهاء TLS** و**امتصاص DDoS** وإعادة استخدام اتصال سريع للـ origin.
+
+حاجات تانية الـ CDN بيدّيها:
+
+- **بيمتص الهجمات:** هجوم ضخم بيتوزّع على مئات المواقع.
+- **بيحسّن:** ضغط وتغيير حجم صور وHTTP/3 وTLS أحدث.
+- **بيشغّل كود على الـ edge:** برامج صغيرة (Cloudflare Workers وLambda@Edge وFastly Compute) بتشتغل قريب من المستخدمين.
+
+## خدمات حقيقية
+
+| | ملاحظات |
+| --- | --- |
+| **Cloudflare** | Reverse proxy وCDN وDNS وحماية DDoS، بخطة مجانية |
+| **Akamai وFastly وAmazon CloudFront وGoogle Cloud CDN وAzure Front Door** | CDNs كبيرة، كل واحدة بشبكتها وأدواتها |
+| **Load balancers** | مفتوحة المصدر (nginx وHAProxy وEnvoy وTraefik)؛ cloud (AWS ALB/NLB وGoogle Cloud LB وAzure LB)؛ hardware (F5) |
+| **أنظمة التشغيل** | Linux فيها **IPVS** وbalancers مبنية على eBPF جاهزة. Windows Server فيه Network Load Balancing وApplication Request Routing. macOS نادرًا بتتستخدم كـ balancer |
+
+**ليه مختلفين؟** الأفكار متطابقة. النسخ الـ cloud بتبادل التحكم بـ **الراحة والحجم** (إنت بتدفع وهم بيشغّلوه)، والنسخ المفتوحة بتدّيك **التحكم** (إنت بتشغّله). الموقع الكبير غالبًا بيجمّع: CDN قدام، وcloud load balancer، وبعدين proxy زي Envoy جوّه الـ cluster.
+
+## ندخل أعمق: الحجم محتاج سيرفرات stateless
+
+قاعدة التصميم الأساسية ورا ده كله: خلّي السيرفرات **stateless**، فأي request تقدر تروح لأي سيرفر. حط الـ state (مستخدمين وsessions وملفات) في أنظمة مشتركة: database وcache وobject storage (قصة الـ databases). وبعدين تقدر تضيف أو تشيل سيرفرات براحتك (**autoscaling**)، وتعيد تشغيلها للـ upgrades من غير downtime، وتنجو من فشل جهاز أو data centre كامل. وبتفضل مشاكل صعبة: الـ state المشترك نفسه لازم يتعمل له replication وsharding (دروس الـ databases)، والـ caches لازم تتزامن مع الحقيقة.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **load balancer واحد من غير احتياطي.** بيبقى نقطة الفشل الواحدة. شغّل اتنين على الأقل.
+- **تخزّن الـ sessions في ذاكرة سيرفر واحد** ورا balancer.
+- **تعمل cache لصفحات خاصة** على الـ edge، فتوري بيانات حد لحد تاني. ظبّط `Cache-Control: private` أو `no-store`.
+- **تنسى الـ purge** بعد التحديث، فالمستخدمين بيشوفوا محتوى قديم.
+- **من غير health checks،** فالسيرفرات الميتة بتفضل بتاخد traffic.
+
+</Note>
+
+<Note kind="life" title="الـ CDN والـ balancers حواليك">
+
+- سلسلة سوبر ماركت: فرع قريب من كل بيت بيخزّن البضاعة المشهورة، والمخزن بيورّد الباقي بس.
+- صالة بنك فيها موظف استقبال بيبعتك لكاشير فاضي.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ load balancer بيعمل إيه؟", o: ["بيشفّر بيانات", "بيوزّع الـ requests على سيرفرات كتير وبيتجنب اللي فشلت", "بيخزّن ملفات", "بيخصص IPs"], a: 1, why: "باب واحد، شبابيك كتير." },
+  { q: "إيه الـ reverse proxy؟", o: ["فلتر في ناحية العميل", "سيرفر قدام سيرفرات تانية، بيعمل TLS وcaching وأمان", "VPN", "DNS server"], a: 1, why: "بيتكلم بالنيابة عن الموقع." },
+  { q: "إيه الـ CDN edge server؟", o: ["database الـ origin", "cache قريب من محتواك", "router", "firewall"], a: 1, why: "قريب من المستخدمين." },
+  { q: "ليه سيرفرات الويب المفروض تبقى stateless؟", o: ["عشان توفّر ذاكرة", "عشان أي request تروح لأي سيرفر، والسيرفرات تتضاف وتتشال بحرية", "عشان تستخدم UDP", "عشان تتجنب TLS"], a: 1, why: "الـ state المشترك عايش في حتة تانية." }]} />
+
+<Exercise title="hit ratio">
+
+بالـ requests `["a", "b", "a", "a", "b", "c"]` وcache فاضي، اطبع كام واحد منهم كان hit.
+<Fragment slot="solution">
+
+```text
+cache = []
+hits = 0
+for r in ["a", "b", "a", "a", "b", "c"]:
+  if r in cache:
+    hits = hits + 1
+  else:
+    cache.add(r)
+print(hits)
+```
+
+الـ "a" والـ "b" بيتجابوا مرة لكل واحد، وبعدين hit: الـ "a" التانية والـ "a" التالتة والـ "b" التانية، فبيطبع `3`.
+
+</Fragment>
+</Exercise>

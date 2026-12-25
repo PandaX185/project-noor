@@ -1,0 +1,153 @@
+---
+summary: "base وlimit بيدّوا كل برنامج بلوك واحد صلب. الـ paging بيقطّع الذاكرة لقطع صغيرة متساوية، فذاكرة البرنامج تتبعتر في أي مكان في الـ RAM وتفضل باينة متصلة. كل كمبيوتر حديث بيشتغل كده، وجدول الصفحات هو قلبه."
+mission: "بدل ما أدّي كل طيارة شريحة مدرج طويلة واحدة، بقطّع المطار لمربعات صغيرة متساوية، وبحتفظ بجدول بيقول أنهي مربع بتاع أنهي طيارة. المربعات ممكن تبقى في أي مكان، وكل طيار لسه فاكر إن عنده شريط طويل واحد. عايز أبني الجدول ده وأستخدمه."
+minutes: 32
+needs: ["address-spaces"]
+takeaways:
+  - "الذاكرة الافتراضية متقطعة لـ pages، والفعلية لـ frames بنفس الحجم (غالبًا 4 KB)."
+  - "العنوان الافتراضي هو رقم صفحة زائد offset. الـ page table بتحوّل الصفحة لـ frame، والـ offset بيفضل."
+  - "ربط ناقص بيطلّع page fault، والـ kernel بتتعامل معاه (ممكن تحمّل بيانات، أو تنهي البرنامج)."
+  - "cache صغير اسمه TLB بيفتكر الترجمات الأخيرة، فمعظم الوصول بيتجنّب الجدول."
+refs:
+  - { title: "OSTEP: Paging: Introduction", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/vm-paging.pdf", note: "الـ page tables متشرحة من الأساس." }
+  - { title: "Intel SDM: Paging", url: "https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html", note: "المرجع لإزاي هاردوير x86 بيقرا الـ page tables." }
+---
+
+## قطع متساوية
+
+مع base وlimit، البرنامج محتاج بلوك **متصل** واحد، ولقاء واحد بيصعب لما الذاكرة تمتلي ثقوب. الـ **paging** بيصلّح ده بتقطيع كل حاجة لقطع متساوية:
+
+- الذاكرة الافتراضية بتتقسم لـ **pages**.
+- الذاكرة الفعلية بتتقسم لـ **frames**، بنفس الحجم (غالبًا **4 KB**).
+- أي page تقدر تروح في أي frame. والـ frames مش لازم تبقى جنب بعض.
+
+## ترجمة عنوان
+
+العنوان الافتراضي بينقسم لجزئين:
+
+- **رقم الصفحة**: أنهي صفحة (العنوان مقسوم على حجم الصفحة)
+- **الـ offset**: فين جوّه الصفحة (الباقي)
+
+الـ **page table** (واحدة لكل process) بتحوّل كل رقم صفحة لرقم frame. العنوان الفعلي = **frame × حجم الصفحة + offset**.
+
+```text
+page_size = 100
+table = [7, 3, 5]
+function translate(vaddr):
+  page = vaddr // page_size
+  offset = vaddr % page_size
+  if page >= length(table):
+    throw "page fault"
+  return table[page] * page_size + offset
+print(translate(42))
+print(translate(150))
+print(translate(299))
+try:
+  print(translate(350))
+catch e:
+  print(e)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "page table من تلاتة", "src": "page_size = 100\ntable = [7, 3, 5]\nfunction translate(vaddr):\n  page = vaddr // page_size\n  offset = vaddr % page_size\n  if page >= length(table):\n    throw \"page fault\"\n  return table[page] * page_size + offset\nprint(translate(42))\nprint(translate(150))\nprint(translate(299))\ntry:\n  print(translate(350))\ncatch e:\n  print(e)"}]}} caption="العنوان 42 في الصفحة 0، اللي قاعدة في frame 7، فهو 742 فعليًا. والصفحة 1 في frame 3. والعنوان 350 هيبقى الصفحة 3، ومالهاش entry، فالهاردوير بيطلّع page fault." />
+
+كل entry كمان فيها **bits صلاحيات** (للقراية وللكتابة وللتنفيذ) وbit **present**. بالطريقة دي الـ kernel بتخلّي الكود للقراية بس، وبتمنع البرنامج من تشغيل بياناته (الـ bit اسمه "NX").
+
+## الـ page fault
+
+لما الجدول يقول "مش موجودة" أو "مش مسموح"، الهاردوير بيوقّف البرنامج وبيقفز للـ kernel بـ **page fault**. وبعدين:
+
+- لو الوصول غير قانوني: الـ kernel بتنهي البرنامج (segmentation fault).
+- لو الصفحة لسه متحمّلتش (ذاكرة اتطلبت ومااتستخدمتش، أو اتزقت للـ disk): الـ kernel بتحمّلها وبتحدّث الجدول وبـ**تكمّل** التعليمة كأن مفيش حاجة حصلت.
+
+## الجدول كبير: مشكلتين
+
+**1. الحجم.** address space بـ 32-bit بصفحات 4 KB فيها أكتر من مليون صفحة. بـ 4 بايت لكل واحدة، الجدول 4 MB لكل process، ومعظمه فاضي.
+
+```text
+bytes_total = 4096 * 1024 * 1024
+page_bytes = 4096
+print(bytes_total // page_bytes)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "كام صفحة؟", "src": "bytes_total = 4096 * 1024 * 1024\npage_bytes = 4096\nprint(bytes_total // page_bytes)"}]}} caption="4 GB مقسومة على 4 KB بتدّي 1,048,576 صفحة. والـ 64-bit أكبر بكتير، فالجداول الحقيقية **متعددة المستويات**: شجرة الأجزاء الغير مستخدمة فيها ببساطة مش موجودة. x86-64 بتستخدم أربع أو خمس مستويات." />
+
+**2. السرعة.** قراية الجدول هي نفسها وصول للذاكرة. مع أربع مستويات، تحميل واحد هيكلّف خمس وصولات! الـ **TLB** (translation lookaside buffer) بيعمل cache للترجمات الأخيرة جوّه المعالج.
+
+```text
+table = [7, 3, 5, 9]
+tlb = {}
+function frame_of(page):
+  key = text(page)
+  if key in tlb:
+    return "hit"
+  tlb[key] = table[page]
+  return "miss"
+for p in [0, 1, 0, 0, 2, 1]:
+  print(p, frame_of(p))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "hits وmisses", "src": "table = [7, 3, 5, 9]\ntlb = {}\nfunction frame_of(page):\n  key = text(page)\n  if key in tlb:\n    return \"hit\"\n  tlb[key] = table[page]\n  return \"miss\"\nfor p in [0, 1, 0, 0, 2, 1]:\n  print(p, frame_of(p))"}]}} caption="أول استخدام لكل صفحة بيعمل miss وبيملا الـ cache، والاستخدامات اللي بعده hits. الـ TLB الحقيقي بيشيل عشرات أو آلاف الـ entries، والبرامج بتعيد استخدام الصفحات كتير، فنسب hit فوق 99% عادية." />
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| الصفحة العادية | 4 KB | 4 KB على Intel، و**16 KB** على معالجات Apple | 4 KB |
+| الصفحات الكبيرة | **Huge pages** (2 MB أو 1 GB)، وhuge pages "شفافة" | **Superpages** | **Large pages** (2 MB)، محتاجة صلاحية خاصة |
+| الجدول | الـ kernel بتحتفظ بمستويات `pgd` و`p4d` و`pud` و`pmd` و`pte` بصيغة محمولة | طبقة `pmap` من Mach فوق جداول الهاردوير | page table entries (PTEs) مع **PFN database** للـ frames |
+| المشاركة | Copy-on-write ومكتبات مشتركة وـ`mmap` | زي كده، وكمان **shared cache** لمكتبات النظام | **Section objects** (file mappings) |
+| الذاكرة الفاضية | بتتستخدم كـ **page cache** | بتتستخدم كـ file cache | بتتستخدم كـ **standby list** |
+
+**ليه؟** الهاردوير هو اللي بيحدد الشكل الأساسي، فهما متشابهين. والاختلافات في **الممارسة**: Apple بتتحكم في الشريحة، فاختارت صفحات 16 KB للكفاءة. والصفحات الكبيرة بتقلّل TLB misses للبرامج الكبيرة زي قواعد البيانات، وعشان كده السيرفرات بتستخدمها. والذاكرة الفاضية مش بتتضيّع أبدًا: التلاتة بيستخدموها كـ cache للملفات وبيرجّعوها لما برنامج يطلبها.
+
+## ندخل أعمق: حيل حماية الذاكرة
+
+- **Demand paging:** ذاكرة البرنامج بتتحمّل لما تتلمس بس. برنامج ضخم بيبدأ بسرعة.
+- **Copy-on-write:** بعد fork، الـ parent والـ child بيتشاركوا صفحات معلّمة للقراية بس. أول كتابة بتعمل fault، والـ kernel بتنسخ الصفحة دي، والاتنين يكمّلوا.
+- **Guard pages وASLR** بيعتمدوا على الـ page table.
+- **Page-table side channels:** هجمات Meltdown وSpectre استغلت طريقة تخمين المعالج عبر الفحوصات دي، وغيّرت طريقة بناء الـ kernels.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن الـ pages لازم تبقى جنب بعض.** ممكن تبقى في أي مكان في الـ RAM.
+- **تلخبط بين page وframe.** الـ pages في المساحة الافتراضية، والـ frames في الفعلية.
+- **تعتبر الـ page fault خطأ.** معظمها روتيني: أحداث عادية بتجيب صفحة.
+
+</Note>
+
+<Note kind="life" title="الـ paging حواليك">
+
+- مكتبة فيها فهرس كروت: رف الكتاب ممكن يبقى في أي مكان، والكارت بيقولك فين.
+- نقل بيت في كراتين بنفس الحجم: بتتحط في أي مساحة.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "عنوان افتراضي 250 وحجم الصفحة 100. إيه رقم الصفحة والـ offset؟", o: ["25 و0", "2 و5", "2 و50", "50 و2"], a: 2, why: "250 مقسومة على 100 بتدّي 2 والباقي 50." },
+  { q: "الـ TLB بيعمل إيه؟", o: ["بيخزّن ملفات", "بيعمل cache لترجمات العناوين الأخيرة", "بيخصص frames", "بيشغّل برامج"], a: 1, why: "بيتجنب قراية الجدول في كل وصول." },
+  { q: "إيه هو الـ page fault؟", o: ["عطل هاردوير", "trap بيطلع لما الصفحة مش موجودة أو مش مسموحة، عشان الـ kernel تتصرف", "disk مليان", "فيروس"], a: 1, why: "كتير من الـ page faults طبيعية، زي تحميل صفحة أول مرة تتستخدم." },
+  { q: "ليه الـ page tables متعددة المستويات؟", o: ["عشان تبقى أبطأ", "عشان المناطق الغير مستخدمة متاخدش مكان في الجدول", "بسبب الـ kernel", "عشان تخزّن ملفات"], a: 1, why: "معظم address space الضخمة مبتتستخدمش." }]} />
+
+<Exercise title="جدول تاني">
+
+غيّر الجدول لـ `[2, 9]` وحجم الصفحة 100. ترجم 5 و105 و199.
+<Fragment slot="solution">
+
+```text
+page_size = 100
+table = [2, 9]
+function translate(vaddr):
+  page = vaddr // page_size
+  offset = vaddr % page_size
+  if page >= length(table):
+    throw "page fault"
+  return table[page] * page_size + offset
+for a in [5, 105, 199]:
+  print(a, translate(a))
+```
+
+5 في الصفحة 0 وframe 2، فهي 205. و105 في الصفحة 1 وframe 9، فهي 905. و199 في الصفحة 1 بـ offset 99، فهي 999. لاحظ إن الصفحات مش مترتبة في الـ RAM، والبرنامج مش محتاج يعرف.
+
+</Fragment>
+</Exercise>

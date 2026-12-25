@@ -1,0 +1,138 @@
+---
+summary: "الشبكة مشتركة، ولو كل واحد بعت بأقصى سرعة هتنهار: الطوابير بتفيض والـ packets بتتسيّب وإعادة الإرسال بتزوّد الحمل والـ throughput المفيد بيقع لصفر. إجابة TCP إنه يحسّ بالحد. هتتعلم flow control قدام congestion control، والـ slow start، والزيادة الجمعية والنقص الضربي، والخوارزميات بتختلف إزاي (Reno وCUBIC وBBR)، والـ bufferbloat."
+mission: "ساعة الذروة في مركز الفرز. لو كل العربيات دخلت مرة واحدة، البوابة بتتسد، والعربيات بتستنى، والسواقين بيزهقوا وبيرجعوا تاني، ودلوقتي العربيات أكتر. محدش بيوجّههم. الحيلة اللي السواقين بيتشاركوها بسيطة: ابدأ بالراحة، وزوّد لما البوابة فاضية، وهدّي بحدة لما تشوف زحمة. عايز أشوف ألف سواق مؤدب بيخلّوا الطريق ماشي إزاي."
+minutes: 32
+needs: ["tcp"]
+takeaways:
+  - "**Flow control** بيحمي **المستقبل**: بيعلن **window** من مساحة الـ buffer الفاضية."
+  - "**Congestion control** بيحمي **الشبكة**: المرسل عنده **congestion window (cwnd)** وبيبعت أقصاه min(cwnd, receiver window)."
+  - "**Slow start** بيضاعف cwnd كل round trip، وبعدين **congestion avoidance** بيضيف واحد كل round trip. **الضياع** بيتاخد كعلامة زحمة: الـ cwnd بتتـ**نصّف**."
+  - "نمط **AIMD** ده (additive increase وmultiplicative decrease) بيخلّي flows كتير تتشارك link بعدل."
+refs:
+  - { title: "Congestion Avoidance and Control (Jacobson, 1988)", url: "https://ee.lbl.gov/papers/congavoid.pdf", note: "الورقة اللي أنقذت الإنترنت من الانهيار." }
+  - { title: "BBR: congestion-based congestion control", url: "https://queue.acm.org/detail.cfm?id=3022184", note: "طريقة Google: قِس الأنبوب، متستناش الضياع." }
+  - { title: "Bufferbloat.net", url: "https://www.bufferbloat.net", note: "ليه buffer ممتلي بيخلّي شبكة البيت كلها تلاج." }
+---
+
+## مشكلتين مختلفتين
+
+| | Flow control | Congestion control |
+| --- | --- | --- |
+| بيحمي | **المستقبل** إنه يتغرّق | **الشبكة** إنها تتغرّق |
+| مين عارف | المستقبل، اللي بيقول "عندي مكان لـ N بايت كمان" (**receive window**) | محدش بيقول. المرسل **بيستنتج** من الضياع والتأخير |
+| الآلية | حقل الـ window في كل ACK | الـ **cwnd** بتاعة المرسل نفسه |
+
+المرسل ممكن يكون عنده أقصى `min(cwnd, receive window)` بايت في الطريق.
+
+## Congestion collapse
+
+سنة 1986، الإنترنت المبكر عانى من **congestion collapse**: الـ throughput على link بين موقعين وقع من 32 kbps لـ **40 bps**. المرسلين فضلوا يعيدوا بيانات ضايعة، وده حمّل الشبكة أكتر، فاتسبب ضياع أكتر. سنة 1988، Van Jacobson ضاف congestion control لـ TCP، والإنترنت شغال على أحفاده من وقتها. كل شبكة كبيرة احتاجت نفس الدرس: مورد مشترك محتاج **protocol مؤدب**.
+
+## Slow start، وبعدين نمو حذر
+
+محدش عارف المسار يقدر يمشي بسرعة قد إيه. فالـ TCP **بيبدأ صغير** وبيجرّب:
+
+1. **Slow start:** ابدأ بـ window صغيرة (حوالي 10 segments دلوقتي)، و**ضاعفها** كل round trip لما الـ ACKs ترجع (أُسّي، فبتكبر بسرعة رغم الاسم).
+2. عند عتبة (**ssthresh**)، حوّل لـ **congestion avoidance**: ضيف **segment واحدة** كل round trip (خطي).
+3. عند **الضياع**، صغّر: **نصّف** الـ window (والعتبة)، وابدأ جرّب لفوق تاني.
+
+```text
+cwnd = 1
+ssthresh = 16
+history = []
+for rtt in range(1, 13):
+  history.add(cwnd)
+  if rtt == 9:
+    ssthresh = cwnd // 2
+    cwnd = ssthresh
+  else:
+    if cwnd < ssthresh:
+      cwnd = cwnd * 2
+    else:
+      cwnd = cwnd + 1
+print("window per round trip:", history)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "سن المنشار", "src": "cwnd = 1\nssthresh = 16\nhistory = []\nfor rtt in range(1, 13):\n  history.add(cwnd)\n  if rtt == 9:\n    ssthresh = cwnd // 2\n    cwnd = ssthresh\n  else:\n    if cwnd < ssthresh:\n      cwnd = cwnd * 2\n    else:\n      cwnd = cwnd + 1\nprint(\"window per round trip:\", history)"}]}} caption="الـ window ضاعفت من 1 لـ 16، وبعدين كبرت واحدة كل round trip. عند round trip 9 اتكشف ضياع، فالعتبة والـ window نزلوا للنص (10)، وبدأت تزحف لفوق تاني. لو رسمتها مع الوقت، الـ window شكلها **سن منشار**: ده شكل اتصال TCP سليم." />
+
+الـ **timeout** (مفيش حاجة وصلت خالص) بيتعامل معاه بحدة أكتر من تلات ACKs مكررة: الـ window بترجع للأدنى والـ slow start بيبدأ تاني.
+
+## ليه AIMD عادل
+
+```text
+a = 10
+b = 2
+for r in range(0, 14):
+  if a + b > 14:
+    a = a // 2
+    b = b // 2
+  else:
+    a = a + 1
+    b = b + 1
+print("two flows start at 10 and 2, and after 14 rounds sit at", a, "and", b)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "flowين بيتقاربوا", "src": "a = 10\nb = 2\nfor r in range(0, 14):\n  if a + b > 14:\n    a = a // 2\n    b = b // 2\n  else:\n    a = a + 1\n    b = b + 1\nprint(\"two flows start at 10 and 2, and after 14 rounds sit at\", a, \"and\", b)"}]}} caption="flow بدأ بـ 10 وواحد بدأ بـ 2 خلصوا شبه متساويين. كل جولة، الاتنين بيكبروا بنفس المقدار، وده بيحافظ على **الفرق** بينهم، وكل مرة بيحمّلوا الـ link زيادة، الاتنين بيتـ**نصّفوا**، وده بينصّف الفرق. التكرار بيعصر الفرق لحد ما يختفي. عشان كده تحميلين بيتشاركوا link بالتساوي تقريبًا، من غير حد مسؤول." />
+
+## الخوارزميات
+
+| الخوارزمية | الفكرة | مين بيستخدمها |
+| --- | --- | --- |
+| **Reno / NewReno** | الـ AIMD الكلاسيكي مع fast retransmit وrecovery | الكتب الدراسية؛ أنظمة أقدم |
+| **CUBIC** | الـ window بتكبر كمنحنى تكعيبي: سريع بعيد عن آخر نقطة ضياع، وحذر قريب منها، وده بيناسب links **سريعة وطويلة** | الافتراضي على Linux، وWindows الحالي |
+| **BBR** (من Google) | مبيعتبرش الضياع هو الإشارة. بيـ**قيس** bandwidth عنق الزجاجة وأقل round-trip time وبيسير بالمطابقة | اختياري على Linux؛ بيتستخدم في Google وYouTube وغيرها |
+| **controllers بتاعة QUIC** | نفس الخوارزميات، لكن في التطبيق، فبتتحدّث بسرعة | HTTP/3 |
+
+**ليه الأنظمة بتختار مختلف؟** الخوارزميات المعتمدة على الضياع (Reno وCUBIC) بسيطة وعادلة مع بعض، لكن **بتملا الطوابير** وبتعتبر ضياع Wi-Fi العشوائي زحمة. وBBR بيخلّي الطوابير قصيرة وبيتعامل مع links بتضيّع أحسن، لكن لما بيتشارك عنق زجاجة مع CUBIC ممكن ياخد أكتر من نصيبه، فاعتماده محل نقاش. Linux بتسيب الاختيار **لكل اتصال**، وWindows وmacOS بيختاروا لك.
+
+## الـ Bufferbloat
+
+الـ Routers عندها buffers تمتص الدفعات. لو الـ buffer **كبير زيادة**، مرسل معتمد على الضياع بيفضل يملاه قبل ما يشوف أي ضياع، وكل packet بتستنى ورا طابور packets تانية: الـ latency بتطلع من 10 ms لـ **ثواني** والـ throughput شكله تمام. بتشوفه كـ lag في مكالمة **وحد بيرفع حاجة**. الحلول: إدارة طوابير ذكية (**CoDel** وfq_codel وCAKE)، متاحة في Linux وOpenWrt وroutes كتير، وفي BBR.
+
+## ECN: قول من غير ما ترمي
+
+الـ **ECN** (explicit congestion notification) بيخلّي الـ router **يعلّم** packets بدل ما يرميها، فالمرسل يبطّأ **قبل** ما أي بيانات تضيع. محتاج الطرفين والـ routers في الطريق يدعموه.
+
+## ندخل أعمق: واللي بيخص UDP؟
+
+الـ UDP **مفيهوش** congestion control، فتطبيق UDP مهمل ممكن يغرّق link ويجوّع TCP flows. برامج UDP المسؤولة (مكالمات الفيديو وQUIC وDNS) بتبني بتاعها: بتبطّأ لما تشوف ضياع أو تأخير. التطبيق اللي يتجاهل ده مواطن وحش، وأحيانًا بيتستخدم كسلاح.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تخلط بين flow control وcongestion control.** المستقبل قدام الشبكة.
+- **تحكم على link بـ speed test واحد** على خط هادي. الـ latency تحت الحمل هي اللي المستخدمين بيحسوها.
+- **تستخدم buffers ضخمة في الـ routers** "عشان نتجنب الضياع".
+- **تفتح اتصالات متوازية كتير** عشان تاخد أكتر من نصيبك العادل: بينفع، لكن مش مؤدب.
+
+</Note>
+
+<Note kind="life" title="الزحمة حواليك">
+
+- سيارات بتندمج في طريق سريع: الكل بيهدّي لما الطريق قدام بطيء، والزحمة بتتفك.
+- مياه مشتركة: لو كل بيت فتح كل حنفياته لآخرها، محدش هياخد.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ flow control بيحمي إيه؟", o: ["الشبكة", "المستقبل", "الـ router", "الـ DNS"], a: 1, why: "الـ receive window." },
+  { q: "بيحصل إيه للـ window عند الضياع؟", o: ["بتضاعف", "بتتنصّف تقريبًا", "بترجع 1000", "ولا حاجة"], a: 1, why: "multiplicative decrease." },
+  { q: "ليه flowين TCP بيتشاركوا link بعدل؟", o: ["حكم", "الـ AIMD بيخلّي الـ flow الأكبر يتقلص أكتر بالقيمة المطلقة", "سحر", "بيستخدموا ports مختلفة"], a: 1, why: "التنصيف بيضيّق الفجوة." },
+  { q: "إيه الـ bufferbloat؟", o: ["ذاكرة قليلة", "buffers كبيرة زيادة بتسبب latency عالية تحت الحمل", "فيروس", "كابل ناقص"], a: 1, why: "طوابير طويلة زيادة." }]} />
+
+<Exercise title="slow start">
+
+مع cwnd بتبدأ بـ 1 وبتتضاعف كل round trip، اطبع الـ window بعد 8 round trips.
+<Fragment slot="solution">
+
+```text
+cwnd = 1
+for rtt in range(0, 8):
+  cwnd = cwnd * 2
+print(cwnd)
+```
+
+بتتضاعف تمان مرات: 1 لـ 2 وـ4 وـ8 وـ16 وـ32 وـ64 وـ128 وـ256. النمو الأُسّي هو السبب إن الـ slow start مش بطيء لفترة طويلة.
+
+</Fragment>
+</Exercise>

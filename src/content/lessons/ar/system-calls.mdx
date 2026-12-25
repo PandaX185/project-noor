@@ -1,0 +1,184 @@
+---
+summary: "البرنامج في user mode مبيقدرش يلمس الـ disk ولا الشاشة ولا الشبكة. لازم يطلب من الـ kernel بأدب، من باب واحد محروس كويس. هتفهم الباب ده بيشتغل إزاي وبيكلّف قد إيه، وليه بيخلّي برامجك آمنة وأبطأ مما تتوقع."
+mission: "طيار بينادي البرج على اللاسلكي. الطيار مينفعش يدخل البرج مشي، والبرج مبيوزّعش مفاتيحه. فيه قناة لاسلكي واحدة، وقايمة طلبات ثابتة، وقاعدة إن كل طلب بيتفحص. لازم أفهم القناة دي، لأن كل برنامج عايش عليها."
+minutes: 34
+needs: ["kernel"]
+takeaways:
+  - "الـ system call هي الطريقة اللي بيطلب بيها البرنامج من الـ kernel حاجة مميّزة، زي قراية ملف أو فتح اتصال شبكة."
+  - "البرنامج بيحط رقم الطلب والـ arguments في أماكن متفق عليها وبينفّذ تعليمة مخصوصة. المعالج بيبدّل لـ kernel mode وبيقفز لنقطة دخول في الـ kernel."
+  - "كل system call بتكلّف تبديل وضع، فالبرامج بتجمّع شغلها (buffering) عشان تقلّل عدد النداءات."
+  - "الفشل بيرجع كـ error codes، والمكتبات بتغلّفها بالشكل اللي لغتك بتحبه."
+refs:
+  - { title: "Linux man pages: syscalls(2)", url: "https://man7.org/linux/man-pages/man2/syscalls.2.html", note: "القايمة الكاملة بالـ kernel في Linux بتعرضه على البرامج." }
+  - { title: "Julia Evans: strace zine", url: "https://jvns.ca/blog/2015/04/14/strace-zine/", note: "دليل لطيف بالرسومات لمشاهدة الـ system calls وهي بتحصل." }
+---
+
+## الباب الوحيد
+
+الدرس اللي فات وضّح إن برامج الـ user mode ممنوعة من الحاجات الخطرة. لكن البرنامج المفيد لازم يقرا ملفات ويعرض حاجات على الشاشة ويبعت بيانات على الشبكة. وكل ده محتاج الـ kernel. يبقى لازم تكون فيه **طريقة رسمية** تطلب بيها. دي **system call** (أو **syscall**).
+
+فكّر في بنك. إنت العميل مينفعش تدخل الخزنة. بتروح **شباك**. بتملا استمارة ثابتة ("سحب 100")، والموظف بيتأكد إنت مين وعندك الفلوس، وبيعمله بدالك، وبيسلّمك النتيجة. عمرك ما لمست الخزنة. ومجموعة الاستمارات اللي البنك بيقبلها ثابتة، و**مش هتقدر تخترع واحدة جديدة**.
+
+## الباب بيشتغل إزاي
+
+1. البرنامج بيحط **رقم** الطلب (كل system call ليها رقم: 0 = read، 1 = write، 2 = open، وهكذا حسب الـ OS) والـ arguments في أماكن متفق عليها، غالبًا registers.
+2. بينفّذ تعليمة مخصوصة (`syscall` في معالجات x86 الحديثة، و`svc` في ARM). دي **trap**: تعليمة مصممة عشان تسبب قفزة للـ kernel قصدًا.
+3. المعالج **بيبدّل لـ kernel mode** وبيقفز لعنوان ثابت الـ kernel اختارته وقت الـ boot. البرنامج مبيقدرش يختار فين، لأن ده هيخلّيه يشغّل كوده هو بكامل السلطة.
+4. الـ kernel بتبص على الرقم، **وبتتأكد من الـ arguments وصلاحية البرنامج**، وبتعمل الشغل، وبتحط النتيجة في register.
+5. بتبدّل لـ user mode والبرنامج بيكمّل بالنتيجة.
+
+```text
+function sys_write(text_out):
+  print(text_out)
+  return length(text_out)
+function sys_time():
+  return 1700000000
+calls = {write: sys_write, time: sys_time}
+function syscall(name, arg):
+  if not (name in calls):
+    return -1
+  if arg == nothing:
+    return calls[name]()
+  return calls[name](arg)
+print(syscall("time", nothing))
+print(syscall("write", "hello"))
+print(syscall("fly", nothing))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "جدول syscall صغير", "src": "function sys_write(text_out):\n  print(text_out)\n  return length(text_out)\nfunction sys_time():\n  return 1700000000\ncalls = {write: sys_write, time: sys_time}\nfunction syscall(name, arg):\n  if not (name in calls):\n    return -1\n  if arg == nothing:\n    return calls[name]()\n  return calls[name](arg)\nprint(syscall(\"time\", nothing))\nprint(syscall(\"write\", \"hello\"))\nprint(syscall(\"fly\", nothing))"}]}} caption="الـ kernel بتحتفظ بجدول من أرقام (هنا أسامي) لدوال. الطلب المجهول بيترفض بـ error code ومبيوقّعش حاجة." />
+
+الـ kernel عمرها ما بتثق في الـ arguments. لو برنامج بعت عنوان مش بتاعه، أو اسم ملف مالوش حق يفتحه، النداء بيفشل. معظم شغل الأمان على الـ kernels هو التأكد إن الباب ده متفحص في كل مكان.
+
+## نادرًا بتنادي عليه مباشرة
+
+لما بتكتب `print("hello")` في Python أو `console.log` في JavaScript، طبقات كتير بتشتغل: الـ runtime بتاع اللغة والمكتبة القياسية، وفي الآخر wrapper صغير بيطلب الـ system call اسمها `write`. في C دوال زي `printf` و`fopen` و`malloc` هي **library functions**. بعضها مبيعملش ولا system call (`strlen`)، وبعضها بيعمل واحدة (`write`)، وبعضها بيقرر هو إمتى (`printf` بتستنى لحد ما يبقى عندها سطر تبعته).
+
+| اللي بتكتبه | اللي الـ kernel بيتطلب منها في الآخر |
+| --- | --- |
+| قراية ملف | `open` وبعدين `read` وبعدين `close` |
+| طباعة | `write` للشاشة (ملف رقم 1) |
+| تشغيل برنامج تاني | `fork` و`exec`، أو المقابل |
+| استنى ثانية | `nanosleep` |
+| طلب ذاكرة زيادة | `mmap` أو `brk` |
+| الاتصال بموقع | `socket` و`connect` و`send` و`recv` |
+
+ده كمان فرق حقيقي بين الأنظمة. Linux بتوثّق أرقامها وبتوعد إنها تفضل زي ما هي. وفي Windows وmacOS البرامج بتعدّي على مكتبة النظام، والأرقام اللي تحتها ممكن تتغيّر من نسخة للتانية.
+
+في Linux الأداة **strace** بتطبع كل system call لبرنامج شغّال، وده طريقة رائعة تشوف بيها البرنامج بيعمل إيه فعلًا.
+
+## تمن الباب
+
+الـ system call أغلى بكتير من نداء دالة عادي. المعالج لازم يغيّر الوضع، ويحفظ مكان البرنامج، ويبدّل لـ stack بتاعة الـ kernel، ويفحص الـ arguments، وبعدين يعمل ده كله بالعكس وهو راجع. ممكن تكلّف مئات أو آلاف المرات من نداء عادي. وبعض الـ caches وجداول التوقع بتتلخبط.
+
+عشان كده البرامج الكويسة بـ**تجمّع** طلباتها. كتابة ألف حرف في ملف واحد واحد بتعمل ألف رحلة. وتجميعهم في buffer في الذاكرة وكتابة 100 في المرة بتعمل عشرة.
+
+```text
+function slow(letters):
+  trips = 0
+  for c in letters:
+    trips = trips + 1
+  return trips
+function buffered(letters, size):
+  trips = 0
+  waiting = 0
+  for c in letters:
+    waiting = waiting + 1
+    if waiting == size:
+      trips = trips + 1
+      waiting = 0
+  if waiting > 0:
+    trips = trips + 1
+  return trips
+letters = range(0, 100)
+print(slow(letters))
+print(buffered(letters, 10))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "مية حرف", "src": "function slow(letters):\n  trips = 0\n  for c in letters:\n    trips = trips + 1\n  return trips\nfunction buffered(letters, size):\n  trips = 0\n  waiting = 0\n  for c in letters:\n    waiting = waiting + 1\n    if waiting == size:\n      trips = trips + 1\n      waiting = 0\n  if waiting > 0:\n    trips = trips + 1\n  return trips\nletters = range(0, 100)\nprint(slow(letters))\nprint(buffered(letters, 10))"}]}} caption="الطريقة البطيئة بتعمل 100 رحلة للـ kernel، والمتجمّعة 10. المكتبات القياسية بتعمل buffering بدالك، وعشان كده الـ output اللي مش اتعمله flush ممكن يظهر متأخر، أو يضيع لو البرنامج وقع." />
+
+## لما يغلط
+
+الـ kernel مبتقدرش ترمي exception في برنامجك زي ما اللغة بتعمل. البروتوكول المعتاد أبسط: الـ system call بترجّع **رقم**. النتيجة العادية صفر أو موجب، و**الرقم السالب هو error code** (في Linux هو سالب الـ `errno`، زي −2 لـ "الملف مش موجود"). والمكتبة أو اللغة بتحوّله لخطأ يناسبها، زي exception في Python أو null في لغات تانية.
+
+```text
+function open_file(name):
+  if name != "notes.txt":
+    return -2
+  return 3
+for name in ["notes.txt", "secret.txt"]:
+  fd = open_file(name)
+  if fd < 0:
+    print(name, "failed with code", fd)
+  else:
+    print(name, "opened as number", fd)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أرقام معناها ملفات، وأكواد معناها أخطاء", "src": "function open_file(name):\n  if name != \"notes.txt\":\n    return -2\n  return 3\nfor name in [\"notes.txt\", \"secret.txt\"]:\n  fd = open_file(name)\n  if fd < 0:\n    print(name, \"failed with code\", fd)\n  else:\n    print(name, \"opened as number\", fd)"}]}} caption="`open` الناجحة بترجّع رقم صغير، **file descriptor**، بتديه للنداءات اللي بعدها. والفاشلة بترجّع كود سالب." />
+
+الـ **file descriptor** مثال كويس على أسلوب الـ kernel. البرنامج عمره ما بيستلم pointer على بيانات الـ kernel. بياخد رقم صغير، والـ kernel بتدوّر عليه في جدولها الخاص. والبرنامج مبيقدرش يزوّر file descriptor يشاور على ملف حد تاني.
+
+## ندخل أعمق: أبواب أسرع، وأبواب أضيق
+
+### نداءات أرخص
+
+- **vDSO**: بعض "النداءات"، زي قراية الوقت، مش محتاجة صلاحية. Linux بتحط جزء صغير من كود الـ kernel في كل برنامج، فبتشتغل في user mode من غير trap.
+- **التجميع داخل الـ kernel**: واجهات أحدث زي `io_uring` بتخلّي البرنامج يحط طلبات كتير في ذاكرة مشتركة ويطلب من الـ kernel تنفيذهم كلهم بـ trap واحدة.
+- **الذاكرة المشتركة**: برنامجين بيعملوا map لنفس الذاكرة، ومفيش system call لكل رسالة خالص (درس الـ IPC).
+
+### أبواب أضيق
+
+الـ renderer بتاع صفحة في متصفح مش محتاج يفتح ملفات أو sockets. آلية زي **seccomp** بتخلّي البرنامج يتنازل نهائيًا عن معظم الـ system calls قبل ما يلمس بيانات مش موثوقة. ولو مهاجم سيطر عليه، هيلاقي تقريبًا كل طلب على اللاسلكي مرفوض. ده مبدأ **least privilege** متطبق على الباب.
+
+### الـ traps مش للـ system calls بس
+
+نفس آلية الـ trap بتخدم حدثين تانيين. الـ **exception** لما البرنامج يعمل حاجة غلط (قسمة على صفر، أو لمس ذاكرة مش بتاعته)، والمعالج بيقفز للـ kernel يتعامل معاها. والـ **interrupt** جاي من بره، من كيبورد أو timer. التلاتة بيدخلوا الـ kernel من جدول نقاط دخول الـ kernel بس هي اللي تعدّله.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن "دالة" زي `printf` هي system call.** دي library function ممكن تنادي الـ kernel وممكن لأ.
+- **تكتب بايت بايت.** ألف كتابة صغيرة أبطأ من كتابة كبيرة واحدة بفارق كبير.
+- **تتجاهل الـ return codes.** الـ system call اللي فشلت مبتوقّفش برنامجك. لو متفحصتهاش هتكمّل بقيمة وحشة.
+- **تفتكر إن البرنامج يقدر ينادي أي حتة في الـ kernel.** فيه نقاط الدخول المعلنة بس، وكل argument بيتفحص.
+
+</Note>
+
+<Note kind="life" title="الـ system calls حواليك">
+
+- شباك البنك وكاونتر مكتب البريد وسماعة الدرايف ثرو: قايمة طلبات ثابتة وحد بيفحص كل طلب.
+- ريسبشن الفندق: مينفعش تدخل المطبخ، لكن تقدر تطلب روم سيرفس.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إزاي البرنامج بيطلب من الـ kernel تقرا ملف؟", o: ["بيقفز في ذاكرة الـ kernel", "بيعدّل الـ kernel", "بينفّذ تعليمة trap برقم الطلب والـ arguments", "بيحوّل نفسه لـ kernel mode"], a: 2, why: "الـ trap هي الطريقة الوحيدة المحكومة للدخول، والـ kernel بتفحص كل حاجة." },
+  { q: "ليه كتابة ألف حرف واحد واحد أغلى من كتابة واحدة فيها ألف حرف؟", o: ["الحروف أكبر", "كل system call ليها تكلفة ثابتة لتبديل الوضع", "الـ disk بيقرا أبطأ", "الحروف ممنوعة"], a: 1, why: "ألف رحلة بتكلّف ألف تبديل وضع، ورحلة واحدة بتكلّف واحد." },
+  { q: "system call رجّعت −2. ده معناه غالبًا إيه؟", o: ["النتيجة اتنين", "error code، زي \"الملف مش موجود\"", "الملف حجمه 2 بايت", "البرنامج في kernel mode"], a: 1, why: "الأرقام السالبة هي الطريقة المعتادة للإبلاغ عن الفشل." },
+  { q: "الـ file descriptor هو إيه؟", o: ["pointer على ذاكرة الـ kernel", "اسم الملف", "رقم صغير الـ kernel بتربطه بملف مفتوح في جدولها هي", "نسخة من الملف"], a: 2, why: "البرنامج ماسك رقم مش pointer، فمبيقدرش يزوّر وصول لملفات مفتحهاش." }]} />
+
+<Exercise title="عدّ الرحلات">
+
+برنامج بيكتب 25 حرف. بـ buffer حجمه 10 محتاج كام system call؟ استخدم دالة `buffered` من الدرس عشان تتأكد من تخمينك. وبعدين لاقي حجم الـ buffer اللي يحتاج نداء واحد بس.
+<Fragment slot="solution">
+
+```text
+function buffered(letters, size):
+  trips = 0
+  waiting = 0
+  for c in letters:
+    waiting = waiting + 1
+    if waiting == size:
+      trips = trips + 1
+      waiting = 0
+  if waiting > 0:
+    trips = trips + 1
+  return trips
+letters = range(0, 25)
+print(buffered(letters, 10))
+print(buffered(letters, 25))
+```
+
+مع 10 في الرحلة، بيخرج buffer مليان مرتين وآخر 5 حروف محتاجين رحلة تالتة، يعني **3 نداءات**. ومع buffer حجمه 25 فيه واحدة بالظبط. الـ buffers الأكبر معناها رحلات أقل، لكنها بتسيب البيانات في الذاكرة وقت أطول. ولو البرنامج وقع قبل الـ flush، بيانات الـ buffer بتضيع.
+
+</Fragment>
+</Exercise>

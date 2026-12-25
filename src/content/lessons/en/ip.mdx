@@ -1,0 +1,158 @@
+---
+summary: "A MAC address names a device on one local network. To reach anyone in the world you need a different kind of name that also says where: the IP address. Learn IPv4 and IPv6, public and private ranges, the IP packet and its header, best-effort delivery, TTL, fragmentation and why IPv6 had to be invented."
+mission: "A letter needs an address that works across the world, with a country, a city, a street. I am learning the post office's version: an address made of four numbers whose first part says which network, and the rest says which machine on it. Then I will follow how a letter is passed from sorting centre to sorting centre without anybody knowing the whole route."
+minutes: 32
+needs: ["wifi"]
+takeaways:
+  - "An **IP address** names a network connection and also its **location** in the network, so routers can forward by it."
+  - "**IPv4**: 32 bits, written as four numbers `192.168.1.10`, about 4.3 billion addresses. **IPv6**: 128 bits, written in hex, `2001:db8::1`."
+  - "IP is **best effort**: packets may be lost, duplicated, reordered or delayed. Reliability is added above."
+  - "Each packet has a **TTL** that drops by one at every router and kills packets stuck in loops."
+refs:
+  - { title: "IANA: IPv4 address space", url: "https://www.iana.org/assignments/ipv4-address-space/", note: "Who was given which blocks of addresses." }
+  - { title: "Google IPv6 statistics", url: "https://www.google.com/intl/en/ipv6/statistics.html", note: "How much of the world already uses IPv6." }
+  - { title: "RFC 791: Internet Protocol", url: "https://www.rfc-editor.org/rfc/rfc791", note: "The original specification, short and readable." }
+---
+
+## An address that says where
+
+A MAC address is like a person's name: it follows them. An **IP address** is like a postal address: it says where to find them, in a hierarchy. Part of it names the **network**, and the rest names the **host** on that network. Routers need only look at the network part to decide which way to send a packet, the way a sorting office looks at the postcode and ignores the house number.
+
+## IPv4 addresses
+
+An IPv4 address is **32 bits**, written as four **octets** (bytes) in decimal: `192.168.1.10`. Each number runs 0 to 255.
+
+```text
+function to_number(address):
+  parts = address.split(".")
+  total = 0
+  for p in parts:
+    total = total * 256 + number(p)
+  return total
+print("192.168.1.10 is the number", to_number("192.168.1.10"))
+print("0.0.0.0 to 255.255.255.255 holds", to_number("255.255.255.255") + 1, "addresses")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Just a big number", "src": "function to_number(address):\n  parts = address.split(\".\")\n  total = 0\n  for p in parts:\n    total = total * 256 + number(p)\n  return total\nprint(\"192.168.1.10 is the number\", to_number(\"192.168.1.10\"))\nprint(\"0.0.0.0 to 255.255.255.255 holds\", to_number(\"255.255.255.255\") + 1, \"addresses\")"}]}} caption="An address is really one 32-bit number split into four bytes for human reading. There are 2 to the power 32, or about **4.3 billion**, possible addresses, and the world has more devices than that. That shortage drives much of what follows." />
+
+### Special ranges
+
+| Range | Meaning |
+| --- | --- |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` | **Private**: used inside homes and companies, never routed on the public internet |
+| `127.0.0.1` | **Loopback**: "this machine" (also called localhost) |
+| `169.254.x.x` | **Link-local**: self-assigned when DHCP fails |
+| `255.255.255.255` | Broadcast on the local network |
+| Everything else | **Public**, assigned by regional registries (RIPE, ARIN, AFRINIC, APNIC, LACNIC) |
+
+Your home devices usually have private addresses like `192.168.1.x`. Your whole home shares **one** public address, thanks to NAT (a later lesson).
+
+## IPv6
+
+**IPv6** has 128-bit addresses (about 3.4 × 10³⁸): enough for every grain of sand to have a billion addresses. They are written in hex groups, with `::` standing for a run of zeros: `2001:db8::1`. Features: no need for NAT, simpler headers, built-in support for auto-configuration. Adoption is steady rather than fast: about **half of Google's users** connect over IPv6 today, and both versions run **side by side** (dual stack).
+
+| | IPv4 | IPv6 |
+| --- | --- | --- |
+| Size | 32 bits | 128 bits |
+| Written | `192.168.1.10` | `2001:db8::1` |
+| Typical home | Private + NAT | Each device gets a public address |
+| Fragmentation | Routers may split | Only the sender splits |
+
+## The IP packet
+
+Every packet starts with a header. The important fields:
+
+| Field | Meaning |
+| --- | --- |
+| **Version** | 4 or 6 |
+| **Source and destination address** | Who and to whom |
+| **TTL** (hop limit) | Remaining router hops |
+| **Protocol** | What is inside: 6 = TCP, 17 = UDP, 1 = ICMP |
+| **Total length, fragmentation fields** | Size, and how to reassemble if split |
+| **Header checksum** (IPv4 only) | Detects damage to the header |
+
+### TTL: stopping endless trips
+
+```text
+ttl = 4
+alive = true
+for hop in ["router A", "router B", "router C", "router D", "router E"]:
+  if alive:
+    ttl = ttl - 1
+    if ttl == 0:
+      print("dropped at", hop, "- time exceeded, the sender is told")
+      alive = false
+    else:
+      print("passed", hop, "with ttl", ttl)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A packet that ran out of life", "src": "ttl = 4\nalive = true\nfor hop in [\"router A\", \"router B\", \"router C\", \"router D\", \"router E\"]:\n  if alive:\n    ttl = ttl - 1\n    if ttl == 0:\n      print(\"dropped at\", hop, \"- time exceeded, the sender is told\")\n      alive = false\n    else:\n      print(\"passed\", hop, \"with ttl\", ttl)"}]}} caption="The packet started with a TTL of 4. Each router subtracted one, and the router that reached 0 **threw it away** and told the sender (an **ICMP “time exceeded”** message). Without this, a packet caught in a routing loop would circle for ever. This is exactly what `traceroute` uses: it sends packets with TTL 1, 2, 3 and so on, and each router in turn reveals itself by replying “time exceeded”." />
+
+## Best-effort delivery
+
+IP makes **no promises**. A router with a full queue throws packets away. Two packets to the same place may take different routes and arrive in the wrong order. IP does not retransmit or tell anyone. This keeps the middle of the internet fast and simple (the end-to-end principle), and puts the repair work in the two end hosts: **TCP** adds numbering and retransmission, and **UDP** adds nothing.
+
+## Fragmentation and MTU
+
+Every link has a maximum packet size, the **MTU** (1,500 bytes on Ethernet). A bigger IPv4 packet may be **fragmented** by a router into pieces, which the destination reassembles. Fragments are inefficient (lose one and the whole packet is lost) and used in attacks, so modern systems avoid them using **path MTU discovery**: they find the smallest MTU on the path and send packets of that size or less.
+
+## ICMP: the network's messenger
+
+**ICMP** carries errors and diagnostics: "destination unreachable", "time exceeded", and the echo request and reply used by `ping`. It is how routers can say "I dropped your packet, and here is why".
+
+## Real systems
+
+| | See your addresses with |
+| --- | --- |
+| **Linux** | `ip addr` (the old `ifconfig` is deprecated) |
+| **macOS** | `ifconfig` (BSD style) |
+| **Windows** | `ipconfig` (PowerShell: `Get-NetIPAddress`) |
+
+**Why do the commands differ?** The numbers are the same, and the packet on the wire is **identical**. The tools come from the operating system's history: BSD (and so macOS) kept `ifconfig`, Linux moved to the more capable `iproute2` (`ip`), and Windows has its own family. The kernel inside each system implements the same RFCs.
+
+## Going deeper: why IPv6 took so long
+
+IPv6 is not backward compatible with IPv4: an IPv4-only device cannot reach an IPv6-only one. Every router, firewall, application and ISP had to be upgraded, and **NAT** let the old system keep working by sharing one public address among many devices. With no pain at the moment of choice, adoption crept. The lesson for engineers: a "better" protocol must offer a smooth migration, not only better technology.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking an IP address identifies a person or a device for life.** It changes with network, and many people share one.
+- **Thinking a private address is reachable from outside.** It is not, without special configuration.
+- **Thinking IP guarantees delivery or order.** It does neither.
+- **Treating an IP address as a number string.** `10.2.1.1` and `10.20.1.1` differ at the byte level. Compare them as numbers.
+
+</Note>
+
+<Note kind="life" title="IP around you">
+
+- A postal address with country, city, street, house: the early parts get it near, the last part gets it there.
+- Phone numbers with country and area codes: a sorting exchange only reads the first digits.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "How many bits is an IPv4 address?", o: ["16", "32", "64", "128"], a: 1, why: "Four bytes." },
+  { q: "What is `192.168.1.10`?", o: ["A public address", "A private address", "A broadcast", "A loopback"], a: 1, why: "In the 192.168 range." },
+  { q: "What does the TTL do?", o: ["Encrypts", "Limits the hops, so lost packets die", "Counts bytes", "Names the sender"], a: 1, why: "It drops by 1 per router." },
+  { q: "Which does IP guarantee?", o: ["Delivery", "Order", "Nothing, it is best effort", "Encryption"], a: 2, why: "Reliability is added by TCP." }]} />
+
+<Exercise title="address as a number">
+
+Convert `10.0.1.5` to a number with the function, and print it.
+<Fragment slot="solution">
+
+```text
+function to_number(address):
+  parts = address.split(".")
+  total = 0
+  for p in parts:
+    total = total * 256 + number(p)
+  return total
+print(to_number("10.0.1.5"))
+```
+
+It computes ((10 × 256 + 0) × 256 + 1) × 256 + 5 = 167,772,421.
+
+</Fragment>
+</Exercise>

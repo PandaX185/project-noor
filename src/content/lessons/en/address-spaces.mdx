@@ -1,0 +1,130 @@
+---
+summary: "Every program believes it has the whole memory to itself, starting at address zero. That belief is a managed illusion: the virtual address space. It protects programs from each other and lets a program use more memory than it has. Learn its layout, how an address is translated, and how the three big systems arrange it."
+mission: "Each plane flies in its own sky and believes it is alone. To a pilot, altitude 0 means the same thing everywhere. Only the tower knows that the real altitudes are all different. The tower keeps a table, and it converts what each pilot says into what is really true. I want to see that table."
+minutes: 32
+needs: ["processes"]
+takeaways:
+  - "The address a program uses is virtual. The hardware, with a table the kernel owns, translates it into a physical address."
+  - "Each process has its own address space, so it cannot name another process's memory."
+  - "An address space has regions: code, global data, heap (grows up), stack (grows down), shared libraries and the kernel."
+  - "A bad address makes the hardware raise a fault, and the kernel usually ends the program (a segmentation fault)."
+refs:
+  - { title: "OSTEP: Address Spaces", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/vm-intro.pdf", note: "Why every process gets a private, imaginary memory." }
+  - { title: "Microsoft: Virtual address space", url: "https://learn.microsoft.com/en-us/windows/win32/memory/virtual-address-space", note: "How Windows lays out the addresses a process can use." }
+---
+
+## An imaginary memory
+
+Memory is a long row of numbered bytes. You might expect every program to use the real numbers. If so, two programs would both want address 1000, and any program could read another's secrets. Instead, each program works with **virtual addresses**: the numbers it sees are not the real ones. The hardware (the **MMU**, memory management unit) translates each one, on every access, into a **physical address** in the real RAM. The kernel sets up the translation tables.
+
+This gives three gifts:
+
+1. **Isolation:** a process can only reach addresses the kernel mapped for it.
+2. **Simplicity:** every program may assume it starts at the same place, and has plenty of room.
+3. **Flexibility:** the kernel may move memory around, share it, or even push it to disk, and the program does not notice.
+
+## The simplest translation: base and limit
+
+Imagine the kernel gives each program one block of real memory. A register holds the **base** (where the block starts) and another the **limit** (how long it is). Physical address = base + virtual address, and an address past the limit is an error.
+
+```text
+function translate(base, limit, address):
+  if address >= limit:
+    throw "segmentation fault"
+  return base + address
+print(translate(1000, 200, 50))
+try:
+  print(translate(1000, 200, 250))
+catch e:
+  print(e)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Base and limit", "src": "function translate(base, limit, address):\n  if address >= limit:\n    throw \"segmentation fault\"\n  return base + address\nprint(translate(1000, 200, 50))\ntry:\n  print(translate(1000, 200, 250))\ncatch e:\n  print(e)"}]}} caption="Virtual address 50 becomes 1050. Address 250 is past the limit of 200, so the hardware refuses with a fault. A real system turns this into the famous “segmentation fault”." />
+
+```text
+bases = {music: 4000, mail: 9000}
+for name in ["music", "mail"]:
+  print(name, "address 16 is physical", bases[name] + 16)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The same address in two worlds", "src": "bases = {music: 4000, mail: 9000}\nfor name in [\"music\", \"mail\"]:\n  print(name, \"address 16 is physical\", bases[name] + 16)"}]}} caption="Both programs use virtual address 16, and they land in different real places. They cannot even name each other's memory." />
+
+Base and limit wastes memory and cannot share or grow in pieces, so modern systems use **paging**, the next lesson. The idea of translating on every access is the same.
+
+## What is inside an address space
+
+From low addresses to high, a typical process looks like this:
+
+| Region | What lives there | Behaviour |
+| --- | --- | --- |
+| **Code** (text) | The program's instructions | Fixed size, read-only |
+| **Data** | Global and static variables | Fixed size |
+| **Heap** | Memory asked for while running (`malloc`, `new`, objects) | Grows upward |
+| **Shared libraries** | Code shared with other programs | Mapped in |
+| **Stack** | Function calls and local variables | Grows downward |
+| **Kernel** | The tower itself | Mapped, but forbidden from user mode |
+
+The heap and the stack grow toward each other, with a huge gap between them. A gap costs nothing, because no real memory is assigned to an address that is never used.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| 64-bit layout | Lower half for the process, upper half for the kernel | The same idea, and Apple chips keep the two halves separate | 128 TB for the process, and another 128 TB for the kernel |
+| Kernel structure | `mm_struct` with a list of `vm_area_struct` regions | A Mach **VM map** with entries | A tree of **VADs** (virtual address descriptors) |
+| Asking for memory | `mmap`, `brk` | `mmap`, `vm_allocate` | `VirtualAlloc` |
+| Mixed-up addresses | **ASLR**, which randomises the layout | ASLR | ASLR |
+| After Meltdown (2018) | **KPTI** hides kernel pages from user mode | Similar protection | **KVA shadow** |
+
+**Why the similarity?** The hardware design (x86-64 and ARM) forces the same shape: a table of mappings per process. The differences are in how the kernel records the regions, which comes from each system's history. All three adopted **ASLR** (a different layout each run) because attackers need to know where things are, and the **Meltdown** attack showed that even the kernel's hidden pages must not be mapped while user code runs.
+
+## Going deeper: files in memory and the cost of translation
+
+- **Memory-mapped files** (`mmap`) put a file into the address space, so reading memory reads the file. Programs themselves are loaded this way.
+- Translation on every access sounds slow. A small fast cache, the **TLB**, remembers recent translations (next lesson).
+- **Copy-on-write** shares pages between a parent and its fork until one writes.
+- **Guard pages** are unmapped holes at the edge of a stack: running into one gives a fault instead of silent damage (a **stack overflow**).
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking an address in a program is a real location in RAM.** It is a virtual number valid only inside that process.
+- **Comparing pointers between processes.** The same number means different places.
+- **Thinking "segmentation fault" means a hardware failure.** It means the program touched an address it was not given.
+
+</Note>
+
+<Note kind="life" title="Address spaces around you">
+
+- Apartment numbers: "flat 4" exists in every building, and means a different place each time.
+- A hotel's room numbers and the key card: you can only open the door the front desk set up for you.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Who translates a virtual address into a physical one?", o: ["The program", "The disk", "The MMU, using tables the kernel set up", "The keyboard"], a: 2, why: "The hardware does it on every access, and the kernel owns the tables." },
+  { q: "Two processes both use address 1000. What happens?", o: ["They overwrite each other", "The second is refused", "They refer to different physical memory", "The kernel crashes"], a: 2, why: "Each has its own address space." },
+  { q: "Which two regions grow toward each other?", o: ["Code and data", "Heap and stack", "Kernel and code", "Data and libraries"], a: 1, why: "The heap grows up and the stack grows down." },
+  { q: "What is ASLR for?", o: ["Speed", "Saving memory", "Making addresses hard for an attacker to predict", "Sharing libraries"], a: 2, why: "The layout is randomised on every run." }]} />
+
+<Exercise title="a bigger limit">
+
+Use `translate` with base 5000 and limit 300. What are the physical addresses for 0, 299 and 300?
+<Fragment slot="solution">
+
+```text
+function translate(base, limit, address):
+  if address >= limit:
+    throw "segmentation fault"
+  return base + address
+for a in [0, 299, 300]:
+  try:
+    print(a, translate(5000, 300, a))
+  catch e:
+    print(a, e)
+```
+
+0 and 299 map to 5000 and 5299. Address 300 is one past the end of the block, so it is refused. The limit is exclusive: valid addresses are 0 to 299.
+
+</Fragment>
+</Exercise>

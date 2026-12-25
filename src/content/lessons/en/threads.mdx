@@ -1,0 +1,163 @@
+---
+summary: "One process can do several things at once by having several threads: separate lines of execution that share the same memory. That makes them fast to start and easy to share data, and also dangerous. See what they share, what they keep private, and how the three big kernels run them."
+mission: "A single plane is easy to track. But one big plane can have several pilots working at once, on the engine, the radio and the doors, all inside the same plane. I need to understand what they share, because that is where both the speed and the trouble come from."
+minutes: 32
+needs: ["processes"]
+takeaways:
+  - "A thread is a line of execution inside a process. Threads of one process share memory and open files, and each has its own stack and registers."
+  - "Threads are cheaper to create and switch than processes, and they communicate through shared memory."
+  - "On many cores, threads really run in parallel. On one core, they take turns."
+  - "A crash in one thread can take down the whole process, because the memory is shared."
+refs:
+  - { title: "OSTEP: Thread API", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-api.pdf", note: "The practical chapter on creating and joining threads." }
+  - { title: "Apple: Threading Programming Guide", url: "https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Multithreading/Introduction/Introduction.html", note: "How macOS and iOS expect you to use threads and queues." }
+---
+
+## One program, several lines of work
+
+A browser must draw the page, download images and respond to your clicks **at the same time**. If it had a single line of execution, a slow download would freeze the window. So it uses several **threads**.
+
+A **thread** is one line of execution: a program counter that moves through the code. A process begins with one thread (the main one) and can start more. All the threads of a process:
+
+- **share** the code, the global data, the heap and the open files
+- each have their **own** stack (for local variables and calls) and their own registers
+
+```text
+shared = {count: 0}
+function worker(name, times):
+  mine = 0
+  for i in range(0, times):
+    mine = mine + 1
+    shared["count"] = shared["count"] + 1
+  print(name, "did", mine)
+worker("t1", 5)
+worker("t2", 3)
+print("shared total", shared["count"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Private and shared", "src": "shared = {count: 0}\nfunction worker(name, times):\n  mine = 0\n  for i in range(0, times):\n    mine = mine + 1\n    shared[\"count\"] = shared[\"count\"] + 1\n  print(name, \"did\", mine)\nworker(\"t1\", 5)\nworker(\"t2\", 3)\nprint(\"shared total\", shared[\"count\"])"}]}} caption="Each worker has its own `mine` that nobody else sees. The `shared` record is visible to both, so the total adds up." />
+
+## Why not just use processes?
+
+| | Processes | Threads |
+| --- | --- | --- |
+| Memory | Separate. Safe from each other | Shared. Fast to use, easy to break |
+| Creating | Slower, needs a new address space | Faster |
+| Switching | More expensive, as the memory map must change | Cheaper |
+| Talking to each other | Needs the kernel's help (IPC, a later lesson) | Just read and write the same variable |
+| A crash | Only that process dies | Usually the whole process dies |
+
+Neither one is better. A web browser uses processes for tabs (so one bad page cannot take the others) and threads inside each tab (for speed).
+
+## Parallel or just alternating?
+
+With **one** processor core, threads take turns, and you only get the **illusion** of doing things together (this is **concurrency**). With **several** cores, two threads really run at the **same instant** (this is **parallelism**). The kernel schedules **threads**, not processes, on modern systems.
+
+A common pattern is a pool of worker threads, taking jobs from a list so that the cores stay busy.
+
+```text
+jobs = [4, 8, 15, 16, 23, 42]
+names = ["w1", "w2", "w3"]
+workers = {w1: [], w2: [], w3: []}
+i = 0
+for j in jobs:
+  workers[names[i % 3]].add(j)
+  i = i + 1
+for n in names:
+  print(n, workers[n])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Handing out the jobs", "src": "jobs = [4, 8, 15, 16, 23, 42]\nnames = [\"w1\", \"w2\", \"w3\"]\nworkers = {w1: [], w2: [], w3: []}\ni = 0\nfor j in jobs:\n  workers[names[i % 3]].add(j)\n  i = i + 1\nfor n in names:\n  print(n, workers[n])"}]}} caption="Six jobs go round-robin to three workers. A real pool hands out the next job to whoever becomes free first." />
+
+## When a thread fails
+
+Because all threads share one memory, a thread that corrupts data or crashes can bring the whole process down. Separate processes contain the damage.
+
+```text
+function risky(x):
+  if x == 0:
+    throw "crash"
+  return 10 // x
+function as_one_program(items):
+  total = 0
+  for x in items:
+    total = total + risky(x)
+  return total
+try:
+  print(as_one_program([5, 2, 0, 1]))
+catch e:
+  print("everything died:", e)
+function as_separate(items):
+  results = []
+  for x in items:
+    try:
+      results.add(risky(x))
+    catch e:
+      results.add("failed")
+  return results
+print(as_separate([5, 2, 0, 1]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One crash, two outcomes", "src": "function risky(x):\n  if x == 0:\n    throw \"crash\"\n  return 10 // x\nfunction as_one_program(items):\n  total = 0\n  for x in items:\n    total = total + risky(x)\n  return total\ntry:\n  print(as_one_program([5, 2, 0, 1]))\ncatch e:\n  print(\"everything died:\", e)\nfunction as_separate(items):\n  results = []\n  for x in items:\n    try:\n      results.add(risky(x))\n    catch e:\n      results.add(\"failed\")\n  return results\nprint(as_separate([5, 2, 0, 1]))"}]}} caption="As one program the first error stops everything. With separate runs each failure is contained and the others finish." />
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| API you meet | POSIX threads (`pthread`) | POSIX threads, and **Grand Central Dispatch** queues | Win32 threads, and a **thread pool** API |
+| Inside the kernel | A thread is a task made by `clone`, which shares memory with its siblings | A Mach thread inside a Mach task | An `ETHREAD` inside an `EPROCESS` |
+| What gets scheduled | Every task | Every Mach thread | Every thread |
+| Style | Plain threads, plus `epoll` for many connections on few threads | Prefer **queues of jobs** and let the system pick threads | Prefer a **thread pool**, and **fibers** if you schedule them yourself |
+
+**Why?** Linux took the minimal route: a thread is just a process that shares more. Windows was designed with the thread as the unit of scheduling and the process as a box. Apple wanted programmers to stop managing threads by hand, so it gives them queues (Grand Central Dispatch) and decides the thread count itself.
+
+## Going deeper: user threads, green threads, async
+
+- **Kernel threads** are what the kernel knows and schedules. **User-level threads** (also called **green threads** or **coroutines**) are scheduled inside the program, and are much cheaper. Go's goroutines and Python's `asyncio` tasks are like that.
+- **async/await** lets one thread handle thousands of waiting connections by switching whenever one of them has to wait. It is concurrency without parallelism.
+- **Thread-local storage** gives each thread its own copy of a "global" variable, for the times when you do not want sharing.
+- Too many threads is a mistake of its own. Each takes a stack, and switching between thousands wastes the processor.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Believing more threads always means faster.** Past the number of cores, extra threads only add switching.
+- **Sharing a variable freely.** Two threads that change the same value at the same moment can lose updates. The next lesson is about exactly that.
+- **Mixing up concurrency and parallelism.** The first is about structure, taking turns. The second is about really running at once.
+
+</Note>
+
+<Note kind="life" title="Threads around you">
+
+- A restaurant kitchen: one kitchen (the process), several cooks (threads) sharing the same fridge, and each with a personal chopping board.
+- Several people editing one shared document: fast to collaborate, and easy to overwrite each other.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What do the threads of one process NOT share?", o: ["The heap", "Open files", "The stack", "The code"], a: 2, why: "Each thread needs its own stack, as it has its own calls and local variables." },
+  { q: "Why are threads cheaper than processes?", o: ["They are smaller programs", "They share the memory, so no new address space is needed", "They never use the CPU", "They run in kernel mode"], a: 1, why: "Creating and switching threads avoids replacing the memory map." },
+  { q: "One thread crashes by touching bad memory. What usually happens?", o: ["Only that thread is restarted", "Nothing", "The whole process stops", "The kernel pauses the thread"], a: 2, why: "They share one memory, so damage in one thread is damage to all." },
+  { q: "What does the Linux kernel call a thread?", o: ["A fiber", "A job", "A task that shares memory with others, made by clone", "Another kernel"], a: 2, why: "Linux has no separate thread object." }]} />
+
+<Exercise title="spread the work">
+
+Change the pool example to use four workers (w1 to w4) and the eight jobs 1 to 8. Print the jobs of each worker.
+<Fragment slot="solution">
+
+```text
+jobs = range(1, 9)
+names = ["w1", "w2", "w3", "w4"]
+workers = {w1: [], w2: [], w3: [], w4: []}
+i = 0
+for j in jobs:
+  workers[names[i % 4]].add(j)
+  i = i + 1
+for n in names:
+  print(n, workers[n])
+```
+
+Each worker gets two jobs: `w1` gets 1 and 5, `w2` gets 2 and 6, and so on. The `% 4` sends job number `i` to worker `i mod 4`, the same idea as the pool, with an even share.
+
+</Fragment>
+</Exercise>

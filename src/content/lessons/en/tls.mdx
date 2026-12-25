@@ -1,0 +1,183 @@
+---
+summary: "Everything so far crosses strangers' machines in plain sight. TLS makes a private, tamper-proof tunnel on top of TCP, so that HTTPS can protect passwords and payments. Learn the three promises (privacy, integrity, identity), symmetric against asymmetric encryption, key exchange, certificates and the chain of trust, the TLS 1.3 handshake, and how Windows, macOS and Linux decide whom to trust."
+mission: "The letter passes through many hands. Anyone could open it, change it, or swap it for a forgery. The post office introduces three tools: a lock that only the two ends can open, a wax seal that shows if anything was changed, and an official stamp from someone everybody trusts that proves the bakery really is the bakery. I want to see how the three fit together without the two ends ever meeting first."
+minutes: 34
+needs: ["http"]
+takeaways:
+  - "**TLS** gives three things: **confidentiality** (nobody can read), **integrity** (nobody can change without detection) and **authentication** (you are talking to the real site)."
+  - "**Symmetric** encryption (one shared key) is fast and used for the data. **Asymmetric** (public and private key pair) solves the hard part: agreeing on a key with a stranger."
+  - "A **certificate**, signed by a **certificate authority** (CA) your device trusts, ties a public key to a domain name."
+  - "**HTTPS** = HTTP over TLS. The handshake sets up the keys in about **one round trip** in TLS 1.3."
+refs:
+  - { title: "The Illustrated TLS 1.3 Connection", url: "https://tls13.xargs.org", note: "Every byte of a real handshake, explained." }
+  - { title: "Let's Encrypt: How it works", url: "https://letsencrypt.org/how-it-works/", note: "Free certificates, automatically." }
+  - { title: "Diffie-Hellman key exchange, visually (Khan Academy)", url: "https://www.khanacademy.org/computing/computer-science/cryptography", note: "The colour-mixing story of shared secrets." }
+---
+
+## The three promises
+
+Without protection, anyone on the path (a café Wi-Fi owner, an ISP, a compromised router) can **read** your traffic, **change** it, or **pretend** to be the site. TLS (**Transport Layer Security**, the successor of SSL) fixes all three:
+
+| Promise | How |
+| --- | --- |
+| **Confidentiality** | Data is encrypted with a key only the two ends know |
+| **Integrity** | Each message carries an authentication code, so tampering is detected |
+| **Authentication** | The server proves its identity with a certificate (and optionally the client too) |
+
+## Symmetric encryption: one key, fast
+
+In **symmetric** encryption the same key locks and unlocks. A simple (and very weak) example is the **Caesar cipher**: shift every letter by a fixed number.
+
+```text
+alphabet = "abcdefghijklmnopqrstuvwxyz"
+function shift(message, key):
+  result = ""
+  for ch in message:
+    place = -1
+    for i in range(0, 26):
+      if alphabet[i] == ch:
+        place = i
+    moved = place + key
+    moved = moved - 26 * (moved // 26)
+    result = result + alphabet[moved]
+  return result
+secret = shift("hello", 3)
+print("encrypted:", secret)
+print("decrypted:", shift(secret, -3))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Lock and unlock with the same key", "src": "alphabet = \"abcdefghijklmnopqrstuvwxyz\"\nfunction shift(message, key):\n  result = \"\"\n  for ch in message:\n    place = -1\n    for i in range(0, 26):\n      if alphabet[i] == ch:\n        place = i\n    moved = place + key\n    moved = moved - 26 * (moved // 26)\n    result = result + alphabet[moved]\n  return result\nsecret = shift(\"hello\", 3)\nprint(\"encrypted:\", secret)\nprint(\"decrypted:\", shift(secret, -3))"}]}} caption="Shifting by 3 turned “hello” into “khoor”, and shifting back by 3 recovered it. Real ciphers (**AES**, **ChaCha20**) do the same job with far stronger mathematics and keys of 128 or 256 bits: trying every key would take longer than the age of the universe. They are also very **fast**, often built into the CPU, which is why TLS uses them for the actual data." />
+
+The problem: how do two strangers agree on the key **without** anyone overhearing it? If you send the key over the network, a listener has it too.
+
+## Asymmetric encryption and key exchange
+
+**Asymmetric** cryptography uses a **pair** of keys: a **public** key you can give to everyone, and a **private** key you keep secret. What the public key locks, only the private key opens (encryption), and what the private key **signs**, anyone can verify with the public key (signatures). It is about a thousand times slower than symmetric, so it is used only for the first moments.
+
+A beautiful trick, **Diffie-Hellman** key exchange, lets two parties create a **shared secret** while talking in public:
+
+```text
+function power_mod(base, exp, mod):
+  result = 1
+  for i in range(0, exp):
+    result = result * base
+    result = result - mod * (result // mod)
+  return result
+p = 23
+g = 5
+a = 6
+b = 15
+public_a = power_mod(g, a, p)
+public_b = power_mod(g, b, p)
+print("Alice sends", public_a, "and Bob sends", public_b)
+print("Alice computes", power_mod(public_b, a, p), "and Bob computes", power_mod(public_a, b, p))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A secret made in public", "src": "function power_mod(base, exp, mod):\n  result = 1\n  for i in range(0, exp):\n    result = result * base\n    result = result - mod * (result // mod)\n  return result\np = 23\ng = 5\na = 6\nb = 15\npublic_a = power_mod(g, a, p)\npublic_b = power_mod(g, b, p)\nprint(\"Alice sends\", public_a, \"and Bob sends\", public_b)\nprint(\"Alice computes\", power_mod(public_b, a, p), \"and Bob computes\", power_mod(public_a, b, p))"}]}} caption="Alice sent 8 and Bob sent 19, in the open. Each combined the other's number with their own private number (6 and 15) and **both got 2**, a secret that never travelled. A listener who saw 8 and 19 would have to solve a **discrete logarithm**, which is easy with numbers like 23, and **practically impossible** with the huge numbers real systems use (or with elliptic curves). The secret then becomes the symmetric key." />
+
+## Certificates: who is on the other end?
+
+A key exchange alone does not tell you **whom** you are talking to. An attacker in the middle could do one exchange with you and another with the real site (a **man-in-the-middle**). So the server shows a **certificate**: a signed statement "this public key belongs to `shop.example.com`", issued by a **certificate authority**.
+
+```text
+trusted = ["RootCA"]
+certs = {}
+certs["shop.example.com"] = {issuer: "MidCA"}
+certs["MidCA"] = {issuer: "RootCA"}
+certs["fake.example.com"] = {issuer: "UnknownCA"}
+function verify(name):
+  current = name
+  steps = 0
+  while steps < 5:
+    if current in trusted:
+      return "trusted, chain ends at " + current
+    if not (current in certs):
+      return "NOT trusted: unknown issuer " + current
+    current = certs[current]["issuer"]
+    steps = steps + 1
+  return "chain too long"
+print("shop.example.com:", verify("shop.example.com"))
+print("fake.example.com:", verify("fake.example.com"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The chain of trust", "src": "trusted = [\"RootCA\"]\ncerts = {}\ncerts[\"shop.example.com\"] = {issuer: \"MidCA\"}\ncerts[\"MidCA\"] = {issuer: \"RootCA\"}\ncerts[\"fake.example.com\"] = {issuer: \"UnknownCA\"}\nfunction verify(name):\n  current = name\n  steps = 0\n  while steps < 5:\n    if current in trusted:\n      return \"trusted, chain ends at \" + current\n    if not (current in certs):\n      return \"NOT trusted: unknown issuer \" + current\n    current = certs[current][\"issuer\"]\n    steps = steps + 1\n  return \"chain too long\"\nprint(\"shop.example.com:\", verify(\"shop.example.com\"))\nprint(\"fake.example.com:\", verify(\"fake.example.com\"))"}]}} caption="The shop's certificate was signed by an intermediate CA, which was signed by a root CA the device already trusts, so the chain is accepted. A certificate signed by an unknown authority is rejected, and the browser shows a warning. Your device ships with a list of **trusted root CAs** (a **trust store**), and trust flows down from them." />
+
+A browser also checks: the certificate's **name** matches the site, it is **not expired** and **not revoked**, and (for most sites) it is listed in **Certificate Transparency** logs, public records that make misissued certificates visible.
+
+**Let's Encrypt** (since 2015) gave away free, automated certificates, so most of the web is now HTTPS: the padlock is routine rather than a luxury.
+
+## The TLS 1.3 handshake
+
+1. **ClientHello:** "I support these ciphers, and here is my key-exchange share."
+2. **ServerHello + Certificate + Finished:** the server picks a cipher, sends its key share and certificate, and proves it owns the private key.
+3. **Client Finished:** the client checks the certificate, completes the exchange. **Both now have the same keys**, and application data flows, encrypted.
+
+That is **one round trip** (TLS 1.2 needed two), and a repeat visitor can even send data in the first message (**0-RTT**, with some replay risks). After TCP's handshake, HTTPS therefore costs one more round trip before the first byte of the page.
+
+Newer TLS has **forward secrecy**: each session uses fresh temporary keys, so if a server's private key leaks in future, **old recorded traffic stays unreadable**.
+
+## Who do we trust? Real systems
+
+| | Where the trust store and TLS library live |
+| --- | --- |
+| **Windows** | The system **Certificate Store** (`certmgr.msc`), TLS by **SChannel** |
+| **macOS / iOS** | The **Keychain** and Apple's trust store, TLS by Secure Transport / Network.framework |
+| **Linux** | Files such as `/etc/ssl/certs` (set by the distribution), TLS usually by **OpenSSL**, GnuTLS or BoringSSL |
+| **Firefox** | Has its **own** trust store, separate from the OS (Chrome now has its own root programme too) |
+| **Servers** | nginx, Apache and others use OpenSSL; Go, Java and Rust have their own libraries |
+
+**Why do they differ?** Trust is **policy**, not mathematics: who may be a root CA is a decision, and Apple, Microsoft, Google and Mozilla each run their own programme and can remove a CA that behaves badly (as happened to **DigiNotar** after its 2011 breach, and later to others). The cryptography is shared, but the lists differ, so a certificate trusted by one system can be rejected by another. Also note the **library** is a big target: the **Heartbleed** bug (2014) in OpenSSL leaked server memory, secrets included.
+
+## Going deeper: what TLS does not hide
+
+TLS protects the **content**, not everything. Anyone watching can still see **which IP address** you connect to, the **size and timing** of messages, and often the **site name**, through the **SNI** field in the ClientHello (**Encrypted ClientHello** is closing that). A padlock means "private and the right site", not "a **good** site": scammers get certificates too, for their own domain names. Check the **domain**, not the padlock.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Clicking through certificate warnings.** They mean something is wrong with identity or expiry.
+- **Trusting the padlock as a sign of honesty.** It only says the connection is private and to that domain.
+- **Letting a certificate expire.** Sites go down on that day. Automate renewal.
+- **Disabling certificate checks** in code "to make the error go away". It removes the identity guarantee, and is how real breaches happen.
+- **Inventing your own encryption.** Use the standard libraries.
+
+</Note>
+
+<Note kind="life" title="TLS around you">
+
+- A sealed envelope with a stamp from an official: private, unaltered, and from the right sender.
+- Two spies agreeing a code word in a crowded room by each whispering half a puzzle that only they can complete.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which encryption is used for the bulk of the data in TLS?", o: ["Asymmetric", "Symmetric", "None", "Caesar"], a: 1, why: "It is fast." },
+  { q: "What does a certificate prove?", o: ["The site is safe", "A public key belongs to a domain, vouched for by a trusted CA", "Speed", "The server's location"], a: 1, why: "Identity, not honesty." },
+  { q: "What does Diffie-Hellman achieve?", o: ["A faster cable", "Two parties create a shared secret over a public channel", "Compression", "A digital signature"], a: 1, why: "The secret never travels." },
+  { q: "What does forward secrecy protect?", o: ["Future traffic only", "Past recorded traffic if a private key leaks later", "Passwords", "DNS"], a: 1, why: "Each session used temporary keys." }]} />
+
+<Exercise title="break the cipher">
+
+Someone sent "khoor" using a shift of 3. Decrypt "zruog" the same way and print it.
+<Fragment slot="solution">
+
+```text
+alphabet = "abcdefghijklmnopqrstuvwxyz"
+function shift(message, key):
+  result = ""
+  for ch in message:
+    place = -1
+    for i in range(0, 26):
+      if alphabet[i] == ch:
+        place = i
+    moved = place + key
+    moved = moved - 26 * (moved // 26)
+    result = result + alphabet[moved]
+  return result
+print(shift("zruog", -3))
+```
+
+Shifting back by 3 prints `world`. (A cipher with only 25 possible keys is easy to break by trying them all: that is why real keys have 128 or more bits.)
+
+</Fragment>
+</Exercise>

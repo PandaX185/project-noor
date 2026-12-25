@@ -1,0 +1,151 @@
+---
+summary: "A relational database stores everything in tables, and links them with matching values instead of tangled pointers. Learn rows, columns and types, the primary key that names each row, the foreign key that points to another table, and the rules that stop bad data from entering."
+mission: "The clerks now agree on one rule: every fact lives in exactly one place, in a neat grid, and anything else refers to it by number. Each student gets one numbered card. A grade does not copy the student's name, it only says \"card 4\". I want to see how this lets a machine keep the records tidy by itself."
+minutes: 28
+needs: ["why-databases"]
+takeaways:
+  - "A table has columns (each with a name and a type) and rows (one record each). A relation is the mathematical name for a table."
+  - "A primary key is a column (or several) whose value identifies each row uniquely. It cannot be empty or repeated."
+  - "A foreign key is a column that holds the primary key of a row in another table. The database refuses values that point nowhere."
+  - "NULL means \"no value known\". It is not zero and not an empty text, and it behaves in its own way."
+refs:
+  - { title: "A Relational Model of Data for Large Shared Data Banks (Codd, 1970)", url: "https://www.seas.upenn.edu/~zives/03f/cis550/codd.pdf", note: "The short paper that started it all." }
+  - { title: "PostgreSQL: Data types", url: "https://www.postgresql.org/docs/current/datatype.html", note: "The column types a real database offers." }
+---
+
+## Tables, rows and columns
+
+A **table** is a grid. Each **column** has a **name** and a **type** (whole number, text, date...), and every value in it must fit the type. Each **row** is one record: one student, one order, one grade. The order of the rows means nothing, and each row stands alone.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["SELECT * FROM students", "SELECT * FROM grades"]}} caption="Two tables. Look at their columns, and notice that `grades` stores `student_id`, not the student's name." />
+
+The point of the second table is the idea from the last lesson: **say each fact once**. Maya's city is written in one row only. If it changes, you change one place.
+
+## The primary key
+
+How do we point at one particular row? Names repeat, and so do cities. Each table has a **primary key**: a column (often called `id`) whose values are **unique** and **never empty**. The database enforces it: an attempt to add a second row with the same key is refused.
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}]
+function insert(row):
+  for s in students:
+    if s["id"] == row["id"]:
+      throw "duplicate key " + text(row["id"])
+  students.add(row)
+insert({id: 3, name: "Lina"})
+try:
+  insert({id: 2, name: "Mona"})
+catch e:
+  print(e)
+print(length(students))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A duplicate is refused", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}]\nfunction insert(row):\n  for s in students:\n    if s[\"id\"] == row[\"id\"]:\n      throw \"duplicate key \" + text(row[\"id\"])\n  students.add(row)\ninsert({id: 3, name: \"Lina\"})\ntry:\n  insert({id: 2, name: \"Mona\"})\ncatch e:\n  print(e)\nprint(length(students))"}]}} caption="Lina is added, since id 3 is free. Mona with id 2 is refused because Omar has it. The table stays correct without any extra effort from the programmer." />
+
+Good keys are **meaningless on purpose**. A name or an email can change, but a number that has no meaning for anyone never needs to. Databases can create such numbers automatically (`AUTO_INCREMENT`, `SERIAL`, identity columns), or use random ones (**UUIDs**).
+
+## The foreign key
+
+A grade needs to say which student it is for. Instead of copying the name, it keeps the student's **id**. This column is a **foreign key**: its values must exist as a primary key in the other table. This is a **reference** and the rule that protects it is **referential integrity**.
+
+```text
+student_ids = [1, 2, 3]
+function add_grade(student_id, score):
+  if not (student_id in student_ids):
+    throw "no such student: " + text(student_id)
+  return score
+print(add_grade(2, 80))
+try:
+  add_grade(9, 50)
+catch e:
+  print(e)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A grade for a student who does not exist", "src": "student_ids = [1, 2, 3]\nfunction add_grade(student_id, score):\n  if not (student_id in student_ids):\n    throw \"no such student: \" + text(student_id)\n  return score\nprint(add_grade(2, 80))\ntry:\n  add_grade(9, 50)\ncatch e:\n  print(e)"}]}} caption="The first grade is accepted. The second one points to student 9, who is not there, and is refused. No orphan rows appear." />
+
+Look at the data above: `grades` has a row for student 9, who is not in `students`. A real database with the foreign key declared would have stopped that row from ever being added. It is there in our playground to show you what an **orphan** looks like.
+
+## Types and constraints
+
+A database refuses wrong data with **constraints**:
+
+| Constraint | Meaning |
+| --- | --- |
+| `PRIMARY KEY` | Unique and not empty, identifies the row |
+| `FOREIGN KEY` | Must point to an existing row elsewhere |
+| `NOT NULL` | A value is required |
+| `UNIQUE` | No two rows may share this value (an email) |
+| `CHECK (age > 0)` | Any rule you can write as a condition |
+| `DEFAULT` | The value used if none is given |
+
+Types matter too: a column of whole numbers cannot hold "abc". Real databases have many types: integers, decimals (use these for money, not floating point), text, dates and times, booleans, JSON.
+
+## NULL: the missing value
+
+A student with no phone number: what do you store? Not 0, and not an empty text, because those are real values. SQL uses **NULL**, which means **unknown or absent**. It has special behaviour: `NULL = NULL` is **not true**, since two unknowns are not known to be equal. You test it with `IS NULL`.
+
+```sql
+SELECT name FROM students WHERE phone IS NULL;
+```
+
+## The same ideas in real products
+
+| | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| Types | **Flexible**: a column's type is a hint, and a value can be any type | **Strict**, with a rich set (arrays, JSON, ranges) | Strict | Strict |
+| Foreign keys | Off by default in some builds, you must turn them on | Enforced | Enforced (InnoDB) | Enforced |
+| Automatic id | `INTEGER PRIMARY KEY` | `GENERATED ... AS IDENTITY` | `AUTO_INCREMENT` | `IDENTITY` |
+
+**Why?** SQLite was built to be forgiving and tiny, so it relaxes types. Server databases were built for data that **must** be right, so they are strict.
+
+## Going deeper: why "relational"?
+
+The word comes from mathematics. A **relation** is a set of tuples, which is why rows have no order and no duplicates in the pure model. Codd added **relational algebra**, operations such as select, project and join that combine relations into new relations. SQL is a practical language based on it. This is why the result of every query is itself a table, which can be queried again.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using a changeable value as the key.** An email or a name changes, and then every reference breaks.
+- **Storing a list in one cell** ("math,art,music"). You cannot query or constrain it. Use another table.
+- **Using NULL as zero.** Totals and comparisons treat it differently.
+
+</Note>
+
+<Note kind="life" title="The relational model around you">
+
+- A school register: each student has an id number, and the grade sheets only quote the number.
+- A library card number: the loan slip does not copy your address, it only says "member 4417".
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is a primary key?", o: ["A password", "A column whose values are unique and non-empty and identify each row", "The first column", "A copy of the table"], a: 1, why: "The database refuses duplicates." },
+  { q: "What does a foreign key guarantee?", o: ["Fast queries", "That the value points to an existing row in another table", "That the table is small", "That the value is NULL"], a: 1, why: "That is referential integrity." },
+  { q: "What does NULL mean?", o: ["Zero", "An empty text", "No value known", "False"], a: 2, why: "It behaves differently from the other values." },
+  { q: "Why not store money as floating-point numbers?", o: ["They are slow", "They round, so cents can go wrong. Use decimals", "Databases forbid it", "They use too much space"], a: 1, why: "0.1 + 0.2 is not exactly 0.3 in floating point." }]} />
+
+<Exercise title="add a rule">
+
+Add a check in `insert` that refuses a row whose name is empty (`""`), with the message "name required". Test with `{id: 5, name: ""}`.
+<Fragment slot="solution">
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}]
+function insert(row):
+  if row["name"] == "":
+    throw "name required"
+  for s in students:
+    if s["id"] == row["id"]:
+      throw "duplicate key " + text(row["id"])
+  students.add(row)
+try:
+  insert({id: 5, name: ""})
+catch e:
+  print(e)
+print(length(students))
+```
+
+The database does this for you with `NOT NULL` and `CHECK`. Here you wrote the check by hand, and it runs **before** the row is added, so a bad row never gets in.
+
+</Fragment>
+</Exercise>

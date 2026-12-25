@@ -1,0 +1,135 @@
+---
+summary: "كل حاجة على الشبكة بتسافر كإشارات على وسط فيزيائي: كهربا في النحاس، ضوء في الزجاج، راديو في الهوا. هتتعلم البتّات بتبقى إشارات إزاي، والـ bandwidth والـ latency والـ throughput معناهم إيه فعلًا (وليه مش نفس الحاجة)، وزمن الانتشار وحد سرعة الضوء، والأخطاء، وليه خط سريع ممكن يحسّسك إنه بطيء."
+mission: "الجواب لازم يسافر فعلًا: عربية على طريق، وطيارة في السما. رقمين بيوصفوا أي طريق: كام عربية تدخل جنب بعض، وقد إيه عربية واحدة بتاخد. الناس بتخلط بينهم على طول. عايز أقيس الاتنين على الإنترنت الحقيقي، وأشوف ليه التاني هو اللي بيوجع في الغالب."
+minutes: 28
+needs: ["network-layers"]
+takeaways:
+  - "البتّات بتسافر كـ **إشارات**: مستويات فولت في النحاس، نبضات ضوء في الفايبر، موجات راديو في الهوا."
+  - "الـ **Bandwidth** هو كام بيت ممكن يتبعت في الثانية (عرض الطريق). والـ **Latency** هو قد إيه بيت واحد بياخد عشان يوصل (طول الطريق)."
+  - "زمن النقل ≈ **latency + الحجم ÷ bandwidth**. الحاجات الصغيرة مربوطة بالـ latency، والكبيرة مربوطة بالـ bandwidth."
+  - "الضوء نفسه بياخد وقت: Cairo لـ California حوالي 60 ms **في اتجاه واحد**، في أحسن الأحوال."
+refs:
+  - { title: "Latency numbers every programmer should know", url: "https://gist.github.com/jboner/2841832", note: "القايمة المشهورة، من الـ cache لـ packet عابر المحيط." }
+  - { title: "It's the latency, stupid (Cheshire)", url: "http://www.stuartcheshire.org/rants/Latency.html", note: "ليه الـ bandwidth مش هي السرعة." }
+  - { title: "Speed test (fast.com)", url: "https://fast.com", note: "قِس الـ bandwidth والـ latency على خطك." }
+---
+
+## من بتّات لإشارات
+
+بيانات الكمبيوتر بتّات. والكابل مش بيشيل "واحد". بيشيل حاجة فيزيائية **بتمثّل** 1 أو 0:
+
+| الوسط | الإشارة | استخدام معتاد | القوة | الضعف |
+| --- | --- | --- | --- | --- |
+| **كابل نحاس** | تغيّرات فولت | Ethernet البيت (Cat 5e وCat 6) | رخيص وسهل | مدى قصير (100 متر) وتشويش |
+| **Fibre optic** | نبضات ضوء في زجاج | الـ backbone وكابلات البحر وFTTH | سعة ضخمة ومدى طويل ومش بيتأثر بالضوضاء الكهربية | غالي في التركيب وهش |
+| **راديو** | موجات راديو | Wi-Fi وـ4G/5G وBluetooth | من غير سلك وبيتحرك | مشترك وبيتشوّش وبيضعف مع المسافة |
+
+المرسل بيعمل **modulate** (بيغيّر) إشارة بنمط، والمستقبل بيقرا النمط ده بتّات. تغييرات أكتر في الثانية معناها بتّات أكتر في الثانية، لحد حدود الضوضاء والوسط. (دي نفس فكرة الـ sampling اللي قابلتها في قصة الـ machine، بالعكس.)
+
+## الـ Bandwidth: عرض الطريق
+
+الـ **Bandwidth** هو أقصى عدد بتّات في الثانية الـ link يقدر يشيلها. الوحدات: **بتّات** في الثانية، مش بايتات: kbps و**Mbps** وGbps. خط "100 Mbps" بيحرّك في أحسن حالاته 12.5 ميجابايت في الثانية (اقسم على 8). الإعلانات بتستخدم الرقم الكبير بالبتّات.
+
+الـ **Throughput** هو اللي **بتاخده فعلًا**، وهو أقل: المشاركة، وتكلفة الـ headers، وإعادة الإرسال، وأبطأ قفزة بيأخدوا نصيبهم.
+
+## الـ Latency: طول الطريق
+
+الـ **Latency** هو الوقت اللي حتة بيانات بتاخده من المرسل للمستقبل. وبيتقاس غالبًا بـ **RTT** (round-trip time): رايح جاي. وفيه أربع أجزاء:
+
+- **Propagation delay:** المسافة ÷ سرعة الإشارة. الضوء في الفايبر بيمشي حوالي 200,000 كم/ث (تلتين سرعته في الفراغ). Cairo لـ California، حوالي 11,000 كم، بتكلّف **55 ms في اتجاه واحد** على الأقل. مفيش تقدم تقني يهزم الفيزياء.
+- **Transmission delay:** الحجم ÷ bandwidth، وقت دفع كل البتّات على السلك.
+- **Processing delay:** كل router بيبص على الـ header.
+- **Queuing delay:** الانتظار في طابور router لما يبقى مشغول. ده بيتغيّر، وبيسبب **jitter**.
+
+```text
+function transfer(size_mb, mbps, latency_ms):
+  return round(latency_ms + size_mb * 8 / mbps * 1000)
+print("tiny page, fast line, far server:", transfer(0.01, 1000, 150), "ms")
+print("tiny page, slow line, near server:", transfer(0.01, 10, 5), "ms")
+print("big video, fast line, far server:", transfer(500, 1000, 150), "ms")
+print("big video, slow line, near server:", transfer(500, 10, 5), "ms")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أنهي واحد مهم؟", "src": "function transfer(size_mb, mbps, latency_ms):\n  return round(latency_ms + size_mb * 8 / mbps * 1000)\nprint(\"tiny page, fast line, far server:\", transfer(0.01, 1000, 150), \"ms\")\nprint(\"tiny page, slow line, near server:\", transfer(0.01, 10, 5), \"ms\")\nprint(\"big video, fast line, far server:\", transfer(500, 1000, 150), \"ms\")\nprint(\"big video, slow line, near server:\", transfer(500, 10, 5), \"ms\")"}]}} caption="صفحة صغيرة خدت 150 ms على خط جيجابت لسيرفر بعيد، و13 ms بس على خط بطيء لسيرفر قريب: **latency** هي اللي حسمت. والفيديو الكبير خد حوالي 4 ثواني على الخط السريع و400 ثانية على البطيء: **bandwidth** هي اللي حسمت. الحاجات الصغيرة مربوطة بالـ latency، والكبيرة بالـ bandwidth." />
+
+```text
+rtt = 100
+requests = 10
+one_after_another = requests * rtt
+all_at_once = rtt
+print("10 requests one by one:", one_after_another, "ms; together:", all_at_once, "ms")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الـ round trips بتتجمع", "src": "rtt = 100\nrequests = 10\none_after_another = requests * rtt\nall_at_once = rtt\nprint(\"10 requests one by one:\", one_after_another, \"ms; together:\", all_at_once, \"ms\")"}]}} caption="عشر طلبات واحد ورا التاني كلّفوا عشر round trips، ثانية كاملة، رغم إن كل واحد شايل تقريبًا مفيش حاجة. وعملهم **مرة واحدة** بيكلّف واحدة. جزء كبير من أداء الويب هو **تجنب الـ round trips**: طلبات أقل، وإعادة استخدام الاتصالات، وحط السيرفرات قريب من المستخدمين." />
+
+## الضياع والأخطاء والـ jitter
+
+الإشارات بتتأذي: تشويش وراديو ضعيف وتراب على فايبر. المستقبل بيضيف **checksums** عشان يكتشف الضرر (دروس جاية) وبيطلب إعادة الإرسال. **Packet loss** حتى 1% ممكن يوجع TCP جامد. والـ **Jitter** (latency بتتغير) هو اللي بيخلّي مكالمة الفيديو تتهنّج، حتى لو المتوسط كويس.
+
+## أرقام حقيقية تفتكرها
+
+| المسار | Latency معتادة |
+| --- | --- |
+| جوّه جهاز واحد (loopback) | أقل من 0.1 ms |
+| نفس Wi-Fi البيت للـ router | من 2 لـ 10 ms |
+| لسيرفر في نفس البلد | من 10 لـ 30 ms |
+| أوروبا لأمريكا | من 70 لـ 100 ms |
+| عبر قمر صناعي geostationary (36,000 كم فوق) | **500 ms وأكتر** |
+| قمر low-orbit (Starlink) | من 25 لـ 60 ms |
+
+**ليه القمر الصناعي مختلف كده؟** مدار الـ geostationary بعيد لدرجة إن الإشارة لازم تطلع وتنزل **مرتين** في round trip، حوالي 140,000 كم، والضوء محتاج نص ثانية يقطعها. أقمار الـ low-orbit بتطير على 550 كم، فالرحلة قصيرة. نفس الفيزياء، مسافة مختلفة.
+
+## تشوفه على جهازك
+
+تقدر تقيس على أي نظام. الأوامر بتختلف شوية حسب نظام التشغيل:
+
+| | Round trip | المسار |
+| --- | --- | --- |
+| **Linux / macOS** | `ping example.com` | `traceroute example.com` |
+| **Windows** | `ping example.com` | `tracert example.com` |
+
+الـ `ping` بيبعت رسالة صغيرة وبيقيس وقت الرد. والـ `traceroute` بيوريك كل router في الطريق، بتأخيره.
+
+## ندخل أعمق: bandwidth-delay product
+
+الأنبوب الطويل السمين (bandwidth عالي وlatency عالية) بيشيل بيانات كتير **في الطريق**: bandwidth × RTT. خط 1 Gbps بـ RTT 100 ms بيشيل 12.5 MB بيانات في الطريق مرة واحدة. المرسل اللي بيستنى إقرار بعد كل حتة صغيرة بيضيّع تقريبًا كله. درس الـ transport هيوريك إزاي TCP بيحافظ على الأنبوب مليان بـ **window**. وده كمان السبب إن تحميل صغير واحد على link بعيد عمره ما هيستخدم الخط كله.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تخلط بين البتّات والبايتات.** الـ Mbps ميجابت. اقسم على 8 للميجابايت.
+- **تشتري bandwidth أكتر عشان تصلّح lag.** لو المشكلة latency، مش هتفيد.
+- **تفتكر إن speed test هو كل حاجة.** هو بيقيس bandwidth، ومبيقولش كتير عن jitter أو loss.
+- **تنسى المسافة.** الاستضافة بعيد عن المستخدمين بتكلّف ملّي ثواني عمرك ما هتحسّنها.
+
+</Note>
+
+<Note kind="life" title="الإشارات حواليك">
+
+- ماسورة مية: العرض بيحدد كام بيجري (bandwidth)، والطول بيحدد قد إيه نقطة بتاخد (latency).
+- تزعق عبر وادي: بتسمع الصدى متأخر، مهما كان صوتك عالي.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه الـ bandwidth؟", o: ["الإشارة بتروح قد إيه", "أقصى عدد بتّات في الثانية الـ link بتشيلها", "تأخير packet واحدة", "نوع كابل"], a: 1, why: "عرض الطريق." },
+  { q: "أنهي واحد بيسيطر على وقت تحميل صفحة ويب صغيرة؟", o: ["Bandwidth", "Latency", "اللون", "حجم الملف"], a: 1, why: "الـ round trips أهم من العرض." },
+  { q: "ليه مفيش تقنية تخلّي Cairo لـ California فوري؟", o: ["كابلات وحشة", "سرعة الضوء بتحط حد أدنى للتأخير", "الـ routers بطيئة", "الفايبر قديم"], a: 1, why: "الفيزياء." },
+  { q: "قد إيه ميجابايت في الثانية خط 80 Mbps يشيلها كحد أقصى؟", o: ["80", "640", "10", "8"], a: 2, why: "اقسم البتّات على 8." }]} />
+
+<Exercise title="أنهي أسرع؟">
+
+استخدم المعادلة لملف 200 MB على خط 100 Mbps بـ latency 40 ms، ولنفس الملف على خط 20 Mbps بـ 5 ms. اطبع الوقتين بالـ ms.
+<Fragment slot="solution">
+
+```text
+function transfer(size_mb, mbps, latency_ms):
+  return round(latency_ms + size_mb * 8 / mbps * 1000)
+print(transfer(200, 100, 40))
+print(transfer(200, 20, 5))
+```
+
+الأول بياخد 16,040 ms والتاني 80,005 ms. للملف الكبير، الـ bandwidth بتكسب والـ latency بالكاد تفرق.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,184 @@
+---
+summary: "A program in user mode cannot touch the disk, the screen or the network. It must ask the kernel, politely, through one carefully guarded door. Learn how that door works, what it costs, and why it makes your programs both safe and slower than you expect."
+mission: "A pilot calls the tower on the radio. The pilot cannot just walk into the tower, and the tower does not hand out its keys. There is one radio channel, a fixed set of requests, and a rule that every request is checked. I need to understand this channel, because every program lives on it."
+minutes: 34
+needs: ["kernel"]
+takeaways:
+  - "A system call is how a program asks the kernel to do something privileged, such as reading a file or opening a network connection."
+  - "The program puts a request number and arguments in agreed places and executes a special instruction. The processor switches to kernel mode and jumps to the kernel's entry point."
+  - "Each system call costs a mode switch, so programs batch their work (buffering) to reduce the number of calls."
+  - "Failures come back as error codes, and library functions wrap them in whatever your language prefers."
+refs:
+  - { title: "Linux man pages: syscalls(2)", url: "https://man7.org/linux/man-pages/man2/syscalls.2.html", note: "The complete list of what the Linux kernel offers to programs." }
+  - { title: "Julia Evans: strace zine", url: "https://jvns.ca/blog/2015/04/14/strace-zine/", note: "A friendly drawing-based guide to watching system calls happen." }
+---
+
+## The only door
+
+Last lesson showed that user-mode programs are forbidden to do dangerous things. But a useful program must read files, show things on the screen and send data over the network. All of that needs the kernel. So there must be an **official way** to ask. This is a **system call** (or **syscall**).
+
+Think about a bank. You, the customer, cannot enter the vault. You go to a **window**. You fill in a standard form ("withdraw 100"), the clerk checks who you are and whether you have the money, does it for you, and hands you the result. You never touch the vault. The set of forms the bank accepts is fixed, and **you cannot invent a new one**.
+
+## How the door works
+
+1. The program puts the **number** of the request (every system call has one: 0 = read, 1 = write, 2 = open, and so on, depending on the OS) and its arguments in agreed places, usually registers.
+2. It executes a special instruction (`syscall` on modern x86 processors, `svc` on ARM). This is a **trap**: an instruction designed to deliberately cause a jump into the kernel.
+3. The processor **switches to kernel mode** and jumps to a fixed address chosen by the kernel at boot. The program cannot choose where, because that would let it run its own code with full power.
+4. The kernel looks at the number, **checks the arguments and the program's permission**, does the work, and puts the result in a register.
+5. It switches back to user mode and the program continues with the result.
+
+```text
+function sys_write(text_out):
+  print(text_out)
+  return length(text_out)
+function sys_time():
+  return 1700000000
+calls = {write: sys_write, time: sys_time}
+function syscall(name, arg):
+  if not (name in calls):
+    return -1
+  if arg == nothing:
+    return calls[name]()
+  return calls[name](arg)
+print(syscall("time", nothing))
+print(syscall("write", "hello"))
+print(syscall("fly", nothing))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A tiny syscall table", "src": "function sys_write(text_out):\n  print(text_out)\n  return length(text_out)\nfunction sys_time():\n  return 1700000000\ncalls = {write: sys_write, time: sys_time}\nfunction syscall(name, arg):\n  if not (name in calls):\n    return -1\n  if arg == nothing:\n    return calls[name]()\n  return calls[name](arg)\nprint(syscall(\"time\", nothing))\nprint(syscall(\"write\", \"hello\"))\nprint(syscall(\"fly\", nothing))"}]}} caption="The kernel keeps a table from numbers (here, names) to functions. An unknown request is refused with an error code and does not crash anything." />
+
+The kernel never **trusts** the arguments. If a program passes an address that does not belong to it, or a file name it has no right to open, the call fails. Most security work on kernels is about making sure that this door is checked everywhere.
+
+## You rarely call it directly
+
+When you write `print("hello")` in Python, or `console.log` in JavaScript, many layers run: the language runtime, the standard library, and finally a small wrapper that issues the `write` system call. In C, functions such as `printf`, `fopen` and `malloc` are **library functions**. Some of them make zero system calls (`strlen`), some make one (`write`), and some decide when to (`printf` waits until it has a line to send).
+
+| What you write | What the kernel is eventually asked |
+| --- | --- |
+| Reading a file | `open`, then `read`, then `close` |
+| Printing | `write` to the screen (file number 1) |
+| Starting another program | `fork` and `exec`, or the equivalent |
+| Waiting a second | `nanosleep` |
+| Asking for more memory | `mmap` or `brk` |
+| Connecting to a website | `socket`, `connect`, `send`, `recv` |
+
+This is also a real difference between systems. Linux documents its numbers and promises to keep them. On Windows and macOS programs go through a system library, and the numbers beneath it may change from one version to the next.
+
+On Linux, the tool **strace** prints every system call of a running program, which is a wonderful way to see what a program really does.
+
+## The price of the door
+
+A system call is much more expensive than a normal function call. The processor must change modes, save the program's place, switch to the kernel's stack, check the arguments, and then undo it all on the way back. It can cost hundreds or thousands of times a plain call. Some caches and prediction tables are also disturbed.
+
+So good programs **batch** their requests. Writing a thousand characters to a file one by one makes a thousand trips. Collecting them in a buffer in memory and writing 100 at a time makes ten.
+
+```text
+function slow(letters):
+  trips = 0
+  for c in letters:
+    trips = trips + 1
+  return trips
+function buffered(letters, size):
+  trips = 0
+  waiting = 0
+  for c in letters:
+    waiting = waiting + 1
+    if waiting == size:
+      trips = trips + 1
+      waiting = 0
+  if waiting > 0:
+    trips = trips + 1
+  return trips
+letters = range(0, 100)
+print(slow(letters))
+print(buffered(letters, 10))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A hundred letters", "src": "function slow(letters):\n  trips = 0\n  for c in letters:\n    trips = trips + 1\n  return trips\nfunction buffered(letters, size):\n  trips = 0\n  waiting = 0\n  for c in letters:\n    waiting = waiting + 1\n    if waiting == size:\n      trips = trips + 1\n      waiting = 0\n  if waiting > 0:\n    trips = trips + 1\n  return trips\nletters = range(0, 100)\nprint(slow(letters))\nprint(buffered(letters, 10))"}]}} caption="The slow way makes 100 trips to the kernel, and the buffered way 10. Standard libraries buffer for you, and this is why output that is not flushed may appear late, or be lost when a program crashes." />
+
+## When it goes wrong
+
+The kernel cannot throw an exception into your program the way a language does. The usual protocol is simpler: a system call returns a **number**. A normal result is zero or positive, and a **negative number is an error code** (on Linux it is the negated `errno`, such as −2 for "no such file"). The library or the language then turns it into an error that fits it, such as an exception in Python or a null in other languages.
+
+```text
+function open_file(name):
+  if name != "notes.txt":
+    return -2
+  return 3
+for name in ["notes.txt", "secret.txt"]:
+  fd = open_file(name)
+  if fd < 0:
+    print(name, "failed with code", fd)
+  else:
+    print(name, "opened as number", fd)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Numbers that mean files, and codes that mean errors", "src": "function open_file(name):\n  if name != \"notes.txt\":\n    return -2\n  return 3\nfor name in [\"notes.txt\", \"secret.txt\"]:\n  fd = open_file(name)\n  if fd < 0:\n    print(name, \"failed with code\", fd)\n  else:\n    print(name, \"opened as number\", fd)"}]}} caption="A successful `open` returns a small number, a **file descriptor**, which you give to later calls. A failure returns a negative code." />
+
+The **file descriptor** is a good example of the kernel's style. The program never receives a pointer into the kernel's data. It gets a small number, and the kernel looks it up in its own private table. The program cannot forge a file descriptor that points to someone else's file.
+
+## Going deeper: faster doors, and doors that are narrower
+
+### Making calls cheaper
+
+- **vDSO**: some "calls", such as reading the time, need no privilege. Linux maps a small piece of kernel-provided code into every program, so they run in user mode without a trap.
+- **Batching in the kernel**: newer interfaces such as `io_uring` let a program queue many requests in shared memory and ask the kernel to process them all with one trap.
+- **Shared memory**: two programs map the same memory, and there is no system call per message at all (the IPC lesson).
+
+### Making the door narrower
+
+A browser's page renderer does not need to open files or sockets. A mechanism such as **seccomp** lets a program permanently give up most system calls before it touches untrusted data. If an attacker takes it over, they find that nearly every request on the radio is refused. This is the principle of **least privilege**, applied to the door.
+
+### Traps are not only for system calls
+
+The same trap mechanism serves two other events. An **exception** is when the program does something wrong (dividing by zero, touching memory it does not own), and the processor jumps into the kernel to deal with it. An **interrupt** comes from outside, from a keyboard or a timer. All three lead into the kernel through a table of entry points that only the kernel can edit.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking a "function" like `printf` is a system call.** It is a library function that may or may not call the kernel.
+- **Writing one byte at a time.** A thousand tiny writes are slower than one big one by a large factor.
+- **Ignoring return codes.** A system call that failed does not stop your program. If you do not check, you carry on with a bad value.
+- **Believing a program can call anywhere in the kernel.** Only the listed entry points exist, and every argument is checked.
+
+</Note>
+
+<Note kind="life" title="System calls around you">
+
+- The window at a bank, the counter at a post office and a drive-through speaker: one fixed list of requests, with someone checking each one.
+- A hotel front desk: you may not walk into the kitchen, but you can order room service.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "How does a program ask the kernel to read a file?", o: ["By jumping into kernel memory", "By editing the kernel", "By executing a trap instruction with the request number and arguments", "By switching itself to kernel mode"], a: 2, why: "The trap is the one controlled way into the kernel, and the kernel checks everything." },
+  { q: "Why does writing a thousand single characters cost more than one write of a thousand characters?", o: ["The characters are bigger", "Every system call has a fixed cost for the mode switch", "The disk reads slower", "Letters are not allowed"], a: 1, why: "A thousand trips cost a thousand mode switches, and one trip costs one." },
+  { q: "A system call returns −2. What does it usually mean?", o: ["The result is two", "An error code, such as \"no such file\"", "The file has two bytes", "The program is in kernel mode"], a: 1, why: "Negative return values are the usual way to report failure." },
+  { q: "What is a file descriptor?", o: ["A pointer into kernel memory", "The file's name", "A small number that the kernel maps to an open file in its own table", "A copy of the file"], a: 2, why: "The program holds a number, and not a pointer, so it cannot forge access to files it never opened." }]} />
+
+<Exercise title="count the trips">
+
+A program writes 25 characters. With a buffer of size 10 how many system calls are needed? Use the lesson's `buffered` function to check your guess. Then find the buffer size that needs only 1 call.
+<Fragment slot="solution">
+
+```text
+function buffered(letters, size):
+  trips = 0
+  waiting = 0
+  for c in letters:
+    waiting = waiting + 1
+    if waiting == size:
+      trips = trips + 1
+      waiting = 0
+  if waiting > 0:
+    trips = trips + 1
+  return trips
+letters = range(0, 25)
+print(buffered(letters, 10))
+print(buffered(letters, 25))
+```
+
+With 10 per trip, two full buffers go out and the last 5 characters need a third trip, so **3 calls**. With a buffer of 25 there is exactly one. Bigger buffers mean fewer trips, but they hold data in memory longer. If the program crashes before flushing, the data in the buffer is lost.
+
+</Fragment>
+</Exercise>

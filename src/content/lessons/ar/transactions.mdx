@@ -1,0 +1,146 @@
+---
+summary: "فيه تغييرات مبتبقاش منطقية غير مع بعض: تاخد فلوس من حساب وتضيفها في حساب تاني. الـ transaction بتجمّع الخطوات عشان يا كلها تحصل يا ولا واحدة. هتتعلم وعود ACID، وBEGIN وCOMMIT وROLLBACK، وليه crash في نص الطريق لازم مايسيبش نص تحويل."
+mission: "عميل بيحوّل 30 جنيه بين حسابين. خطوتين: خد، وادّي. لو النور قطع بينهم، الفلوس اختفت من العالم. مكتب السجلات محتاج قاعدة: مجموعة خطوات مبتتحسبش غير لما تخلص بالكامل، وإلا كأنها مبدأتش."
+minutes: 30
+needs: ["sql-changes"]
+takeaways:
+  - "الـ transaction مجموعة جمل بتتعامل كوحدة واحدة: يا كلها تتنفّذ، يا ولا واحدة."
+  - "ACID: **A**tomic (كله أو مفيش)، **C**onsistent (القواعد دايمًا سليمة)، **I**solated (الشغل المتزامن مبيتداخلش)، **D**urable (لما تتعمل commit، بتنجو من crash)."
+  - "`BEGIN`، وبعدين جملك، وبعدين `COMMIT` عشان تحتفظ بيها أو `ROLLBACK` عشان تلغيها."
+  - "كل جملة أصلًا بتشتغل في transaction. من غير BEGIN، كل واحدة transaction صغيرة لوحدها (autocommit)."
+refs:
+  - { title: "PostgreSQL: Transactions tutorial", url: "https://www.postgresql.org/docs/current/tutorial-transactions.html", note: "مقدمة قصيرة لطيفة بمثال البنك." }
+  - { title: "SQLite: Atomic commit", url: "https://www.sqlite.org/atomiccommit.html", note: "إزاي database صغيرة بتخلّي الـ commit كله أو مفيش." }
+---
+
+## المشكلة
+
+```text
+accounts = {maya: 100, omar: 50}
+function transfer(frm, to, amount, fail):
+  accounts[frm] = accounts[frm] - amount
+  if fail:
+    throw "crash"
+  accounts[to] = accounts[to] + amount
+try:
+  transfer("maya", "omar", 30, true)
+catch e:
+  print("failed:", e)
+print(accounts, "total", accounts["maya"] + accounts["omar"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "نص تحويل", "src": "accounts = {maya: 100, omar: 50}\nfunction transfer(frm, to, amount, fail):\n  accounts[frm] = accounts[frm] - amount\n  if fail:\n    throw \"crash\"\n  accounts[to] = accounts[to] + amount\ntry:\n  transfer(\"maya\", \"omar\", 30, true)\ncatch e:\n  print(\"failed:\", e)\nprint(accounts, \"total\", accounts[\"maya\"] + accounts[\"omar\"])"}]}} caption="الفلوس اتاخدت من Maya وبعدين البرنامج وقع قبل ما يوصل لـ Omar. المجموع نزل من 150 لـ 120. التلاتين جنيه ببساطة مبقوش موجودين، ومفيش حاجة “غلط” من وجهة نظر الـ database، لأن كل خطوة لوحدها كانت سليمة." />
+
+## الحل: transaction
+
+```sql
+BEGIN;
+UPDATE accounts SET balance = balance - 30 WHERE owner = 'maya';
+UPDATE accounts SET balance = balance + 30 WHERE owner = 'omar';
+COMMIT;
+```
+
+لو أي حاجة غلط قبل الـ `COMMIT`، الـ database بتلغي **كل حاجة** من وقت الـ `BEGIN`. والمحاكاة تحت بتعمل نفس الشيء يدوي.
+
+```text
+accounts = {maya: 100, omar: 50}
+function transfer(frm, to, amount, fail):
+  accounts[frm] = accounts[frm] - amount
+  if fail:
+    throw "crash"
+  accounts[to] = accounts[to] + amount
+saved = {maya: accounts["maya"], omar: accounts["omar"]}
+try:
+  transfer("maya", "omar", 30, true)
+catch e:
+  print("failed:", e, "so rolling back")
+  accounts["maya"] = saved["maya"]
+  accounts["omar"] = saved["omar"]
+print(accounts, "total", accounts["maya"] + accounts["omar"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الرجوع", "src": "accounts = {maya: 100, omar: 50}\nfunction transfer(frm, to, amount, fail):\n  accounts[frm] = accounts[frm] - amount\n  if fail:\n    throw \"crash\"\n  accounts[to] = accounts[to] + amount\nsaved = {maya: accounts[\"maya\"], omar: accounts[\"omar\"]}\ntry:\n  transfer(\"maya\", \"omar\", 30, true)\ncatch e:\n  print(\"failed:\", e, \"so rolling back\")\n  accounts[\"maya\"] = saved[\"maya\"]\n  accounts[\"omar\"] = saved[\"omar\"]\nprint(accounts, \"total\", accounts[\"maya\"] + accounts[\"omar\"])"}]}} caption="الفشل حصل، والبرنامج لغى الخطوة الأولى، والمجموع رجع 150. العالم الخارجي بيشوف الحالة القديمة أو الجديدة، مش اللي في النص أبدًا. الـ databases الحقيقية بتعمل كده بالنيابة عنك بـ log (درس الـ recovery)." />
+
+## ACID، حرف حرف
+
+| الحرف | الوعد | مثال |
+| --- | --- | --- |
+| **A**tomicity | كله أو مفيش | crash في نص التحويل بيسيب الحسابين من غير تغيير |
+| **C**onsistency | القواعد (المفاتيح والـ checks والـ constraints) سليمة قبل وبعد | الرصيد مبينزلش تحت الصفر لو فيه CHECK |
+| **I**solation | الـ transactions المتزامنة بتتصرف كأنها واحدة ورا التانية | اتنين بيحجزوا آخر كرسي: واحد بس بينجح |
+| **D**urability | لما الـ COMMIT يرجع، البيانات بتنجو من قطع الكهربا | الـ ATM قال "تمت"، يبقى تمت |
+
+الـ Consistency جزء منها **شغلك**: الـ database بتنفّذ القواعد اللي إنت أعلنتها (constraints)، لكن مش هتعرف قاعدة محدّدتهاش.
+
+## قواعد عملية
+
+- **خلّي الـ transactions قصيرة.** الطويلة بتمسك locks وبتوقّف غيرها وبتكبّر الـ log.
+- **متستناش إنسان** (ضغطة زرار) جوّه transaction.
+- **اتعامل مع الفشل:** الـ commit ممكن يفشل (تعارض أو deadlock أو اتصال اتقطع)، فكودك لازم يبقى جاهز **يعيد المحاولة**.
+- **الـ Savepoints** بتخليك تلغي جزء من transaction: `SAVEPOINT a; ... ROLLBACK TO a;`.
+- **الـ Autocommit** هو الافتراضي في معظم الـ clients. اتأكد منه قبل ما تشغّل كذا جملة مع بعض.
+
+## منتجات حقيقية
+
+| | ملاحظات |
+| --- | --- |
+| **SQLite** | ACID بالكامل، رغم إنها ملف واحد. **كاتب واحد** بس في الوقت |
+| **PostgreSQL** | ACID، حتى الـ DDL (`CREATE TABLE` ممكن تترجّع) |
+| **MySQL (InnoDB)** | ACID مع InnoDB. الـ engine القديم MyISAM **مكانش فيه transactions**، مصدر مشهور لضياع بيانات |
+| **SQL Server / Oracle** | ACID بـ logs خاصة بيهم. Oracle بتبدأ transaction تلقائيًا عند أول تغيير |
+| **MongoDB** | تغييرات الـ document الواحد atomic. والـ transactions على كذا document جت في الإصدار 4.0 (2018) |
+| **NoSQL stores كتير** | غالبًا atomic لكل مفتاح بس، بتتنازل عن أكتر عشان الحجم (درس جاي) |
+
+**ليه مختلفين؟** الشغل المتعدد الخطوات الـ atomic بيكلّف تنسيق. الـ engines المبنية لحجم ضخم (أنظمة NoSQL كتير) شالته عشان تفضل سريعة ومتاحة، ورمت المشكلة على التطبيق. والـ engines المبنية للفلوس (عيلة SQL) احتفظت بيه، لأن البنوك مش قادرة تتنازل عن الصحة.
+
+## ندخل أعمق: distributed transactions
+
+لما الحسابين يبقوا على **سيرفرين مختلفين**، commit سيرفر واحد مش كفاية. البروتوكول الكلاسيكي هو **two-phase commit**: الأول الكل بيتسأل "تقدر تعمل commit؟"، ولو **الكل** قال أيوه بس، الكل بيتقاله "اعمل commit". هو صحيح لكن بطيء، وبيتوقف لو المنسّق مات. التصاميم الحديثة غالبًا بتتجنبه بـ **sagas**: سلسلة transactions محلية، كل واحدة ليها فعل **تعويضي** (استرداد) لو خطوة بعدها فشلت.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسى COMMIT.** التغيير مش باين للغير، وبيضيع عند قطع الاتصال.
+- **تمسك error وتكمّل** جوّه الـ transaction. بعد error هي غالبًا مبتفضلش صالحة لحد ما تترجّع.
+- **transactions ضخمة** ("حدّث كل حاجة") بتوقّف النظام كله.
+- **تفترض إن التطبيق والـ database متفقين** على فين الـ transaction بتبدأ. اعرف سلوك الـ library بتاعتك.
+
+</Note>
+
+<Note kind="life" title="الـ transactions حواليك">
+
+- شراء قهوة: الفلوس بتخرج والقهوة بتوصل، أو ولا واحدة.
+- بيع في محل: المخزون بينزل، والدرج بيزيد، والفاتورة بتتطبع، كلهم مع بعض.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ atomicity بتوعد بإيه؟", o: ["السرعة", "كل الخطوات تحصل، أو ولا واحدة", "التشفير", "صفوف مترتبة"], a: 1, why: "مفيش شغل نص نص." },
+  { q: "الـ ROLLBACK بتتعمل ليه؟", o: ["حفظ التغييرات", "إلغاء كل حاجة من وقت BEGIN", "عمل نسخة", "قفل الـ database"], a: 1, why: "بتلغي الـ transaction." },
+  { q: "الـ durability معناها إيه؟", o: ["البيانات مضغوطة", "البيانات المتعمل لها commit بتنجو من crash", "الـ disk مبيعطلش", "الـ queries رخيصة"], a: 1, why: "الـ COMMIT وعد." },
+  { q: "أنهي جملة صح عن autocommit؟", o: ["مبتتستخدمش", "كل جملة transaction لوحدها", "بترجّع تلقائيًا", "بتقفل الجدول"], a: 1, why: "استخدم BEGIN عشان تجمّع كذا جملة." }]} />
+
+<Exercise title="تحويل آمن">
+
+اكتب تحويل بياخد 40 من `a` ويديهم لـ `b`، لكن **بيرجّع** لو `a` هتنزل تحت الصفر. اطبع الرصيدين.
+<Fragment slot="solution">
+
+```text
+accounts = {a: 30, b: 10}
+saved = {a: accounts["a"], b: accounts["b"]}
+try:
+  accounts["a"] = accounts["a"] - 40
+  if accounts["a"] < 0:
+    throw "not enough money"
+  accounts["b"] = accounts["b"] + 40
+catch e:
+  print("rolled back:", e)
+  accounts["a"] = saved["a"]
+  accounts["b"] = saved["b"]
+print(accounts)
+```
+
+لأن 30 − 40 سالب، البرنامج بيعمل throw، وبيرجّع الرصيدين وبيطبع `{a: 30, b: 10}`: العالم زي ما كان.
+
+</Fragment>
+</Exercise>

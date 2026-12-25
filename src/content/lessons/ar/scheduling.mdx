@@ -1,0 +1,178 @@
+---
+summary: "لما يبقى فيه برامج جاهزة أكتر من الـ cores، لازم حد يختار مين يشتغل بعد كده، وقد إيه. الاختيار ده هو الـ scheduler. العدل والسرعة والاستجابة بيشدّوا في اتجاهات مختلفة، وLinux وmacOS وWindows كل واحد وصل لإجابة مختلفة."
+mission: "خمس طيارات عايزة المدرج وواحدة بس تقدر تستخدمه. لو البرج سيّب الأكبر يطلع الأول، الصغيرين هيستنوا كتير. ولو بدّل كتير، محدش هيقلّع. محتاج قاعدة لمين اللي بعده، وعايز أعرف ليه الأبراج الحقيقية اختارت قواعد مختلفة."
+minutes: 34
+needs: ["processes", "threads"]
+takeaways:
+  - "الـ scheduler بيقرر أنهي thread جاهزة تشتغل على أنهي core، وقد إيه (الـ time slice أو الـ quantum)."
+  - "الأهداف بتتعارض: انتظار قليل واستجابة سريعة وعدل وإنتاجية عالية."
+  - "الأول يجي الأول يخدم بسيط، لكن شغلانة طويلة بتخلّي الكل يستنى. الـ round robin بيدّي الكل أدوار قصيرة. والأولويات بتسيب المهم يمشي الأول، والـ aging بيمنع الصغيرين من التجويع."
+  - "Linux بتستخدم scheduler بتقسّم الوقت بعدل (EEVDF)، وWindows بأولويات ودفعات (boosts)، وmacOS بأولويات متجمّعة في classes جودة الخدمة."
+refs:
+  - { title: "OSTEP: Scheduling: Introduction", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf", note: "المقارنة الكلاسيكية بين FIFO وأقصر شغلانة أولًا وround robin." }
+  - { title: "Linux kernel: EEVDF scheduler", url: "https://docs.kernel.org/scheduler/sched-eevdf.html", note: "الـ scheduler اللي بدلت CFS في Linux 6.6." }
+---
+
+## مين الجاي؟
+
+كل ما المعالج يفضى (process خلصت أو بدأت تستنى أو وقتها خلص)، الـ kernel لازم تختار الـ thread **الجاهزة** الجاية. الجزء اللي بيختار هو الـ **scheduler**. مينفعش يبقى مثالي، لأننا عايزين حاجات كتير مع بعض:
+
+- **انتظار قليل:** محدش يستنى للأبد.
+- **استجابة:** الضغطة تاخد رد في غمضة عين.
+- **Throughput:** أكبر شغل ممكن في الثانية.
+- **عدل:** كل برنامج ياخد نصيب معقول.
+
+## الأول يجي الأول يخدم
+
+أبسط قاعدة طابور: اللي وصل الأول يشتغل لحد ما يخلص. سهل، لكن عنده **convoy effect**: شغلانة طويلة قدّام بتخلّي كل القصيرين يستنوا.
+
+```text
+function fcfs(bursts):
+  t = 0
+  total_wait = 0
+  for b in bursts:
+    total_wait = total_wait + t
+    t = t + b
+  return total_wait / length(bursts)
+print(fcfs([24, 3, 3]))
+print(fcfs([3, 3, 24]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "نفس الشغلانات بترتيب مختلف", "src": "function fcfs(bursts):\n  t = 0\n  total_wait = 0\n  for b in bursts:\n    total_wait = total_wait + t\n    t = t + b\n  return total_wait / length(bursts)\nprint(fcfs([24, 3, 3]))\nprint(fcfs([3, 3, 24]))"}]}} caption="شغلانات 24 و3 و3 وحدات بتستنى 17 في المتوسط لما الطويلة الأولى، و3 بس لما تبقى الأخيرة. الترتيب لوحده غيّر الانتظار خمس مرات." />
+
+ده بيقترح **أقصر شغلانة الأول**، وهي بتدّي أقل انتظار متوسط. المشكلة: الـ kernel مبتعرفش الشغلانة هتاخد قد إيه، وممكن تجوّع الطويلة للأبد.
+
+## Round robin
+
+إدّي كل thread جاهزة **time slice** صغيرة (الـ **quantum**) بالدور. لو متخلصتش بترجع آخر الطابور. محدش بيستنى كتير عشان ياخد **بعض** وقت المعالج.
+
+```text
+function round_robin(bursts, quantum):
+  left = bursts.copy()
+  finish = []
+  for i in range(0, length(bursts)):
+    finish.add(0)
+  t = 0
+  while true:
+    all_done = true
+    for i in range(0, length(left)):
+      if left[i] > 0:
+        all_done = false
+        run = quantum
+        if left[i] < quantum:
+          run = left[i]
+        t = t + run
+        left[i] = left[i] - run
+        if left[i] == 0:
+          finish[i] = t
+    if all_done:
+      return finish
+print(round_robin([5, 3, 1], 2))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "quantum بـ 2", "src": "function round_robin(bursts, quantum):\n  left = bursts.copy()\n  finish = []\n  for i in range(0, length(bursts)):\n    finish.add(0)\n  t = 0\n  while true:\n    all_done = true\n    for i in range(0, length(left)):\n      if left[i] > 0:\n        all_done = false\n        run = quantum\n        if left[i] < quantum:\n          run = left[i]\n        t = t + run\n        left[i] = left[i] - run\n        if left[i] == 0:\n          finish[i] = t\n    if all_done:\n      return finish\nprint(round_robin([5, 3, 1], 2))"}]}} caption="القصيرة (1) بتخلص في الوقت 5 مع إنها كانت آخر واحدة في الطابور. والأطول بتخلص آخر واحدة، في 9." />
+
+الـ quantum صفقة. لو طويل أوي بيبقى زي الأول يجي الأول يخدم. ولو قصير أوي، الـ context switches (اللي مش ببلاش) بتاكل الوقت. الأنظمة الحقيقية بتستخدم slices من كام ملّي ثانية لعشرات.
+
+## الأولويات والتجويع
+
+بعض الشغل أهم: مؤشر الماوس أهم من نسخ احتياطي. فكل thread بتاخد **أولوية**، والأعلى بتمشي الأول. الخطر هو **starvation** (التجويع): الشغل قليل الأولوية مبيشتغلش أبدًا. العلاج المعتاد هو **aging**: كل ما حاجة تستنى أكتر، أولويتها بتزيد.
+
+```text
+tasks = [{name: "video", prio: 1, waited: 0}, {name: "backup", prio: 5, waited: 0}]
+order = []
+for tick in range(0, 8):
+  best = tasks[0]
+  for t in tasks:
+    if t["prio"] - t["waited"] < best["prio"] - best["waited"]:
+      best = t
+  order.add(best["name"])
+  for t in tasks:
+    if t["name"] == best["name"]:
+      t["waited"] = 0
+    else:
+      t["waited"] = t["waited"] + 1
+print(order)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "النسخ الاحتياطي أخيرًا ياخد دوره", "src": "tasks = [{name: \"video\", prio: 1, waited: 0}, {name: \"backup\", prio: 5, waited: 0}]\norder = []\nfor tick in range(0, 8):\n  best = tasks[0]\n  for t in tasks:\n    if t[\"prio\"] - t[\"waited\"] < best[\"prio\"] - best[\"waited\"]:\n      best = t\n  order.add(best[\"name\"])\n  for t in tasks:\n    if t[\"name\"] == best[\"name\"]:\n      t[\"waited\"] = 0\n    else:\n      t[\"waited\"] = t[\"waited\"] + 1\nprint(order)"}]}} caption="الفيديو بيكسب في الأول. بعد فترة النسخ الاحتياطي المنتظر بيبقى ترتيبه أحسن من الفيديو، بيشتغل مرة، والدورة بتبدأ تاني." />
+
+## cores كتير، وI/O-bound ضد CPU-bound
+
+- الـ thread الـ **I/O-bound** (محرر نصوص) بتشتغل لحظة وبعدين تستنى. والـ **CPU-bound** (برنامج encode فيديو) عايزة كل الوقت اللي تقدر تاخده. الـ schedulers الكويسة بتفضّل الـ I/O-bound، لأن رد سريع على ضغطة زرار بيحسّسك إن الجهاز عايش.
+- على cores كتير غالبًا كل core عندها **طابورها الخاص**، والـ kernel بتوازن بينهم. وبتحاول تسيب الـ thread على نفس الـ core، لأن caches الـ core دي لسه فيها بياناتها (**affinity**).
+- الموبايلات واللابتوبات الجديدة فيها cores سريعة وبطيئة (**big.LITTLE**). والـ scheduler لازم يقرر أنهي نوع كل thread تستاهل.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| الفكرة | **تقسيم عادل**: كل thread جاهزة ليها شريحة وقت متساوية. CFS (لحد 2023) وبعدها **EEVDF** | **أولويات** جوّه classes بتاعة **جودة الخدمة** (تفاعل مستخدم، أداة، خلفية) | **أولويات مع preemption**، 32 مستوى، مع دفعات مؤقتة |
+| مين بيتفضّل | الـ threads اللي استخدمت أقل من نصيبها | الشغل اللي المستخدم مستنيه. والخلفية بتروح لـ cores الكفاءة | الشباك اللي قدّامك بياخد quantum أطول، والـ thread اللي بتصحى من I/O بتاخد دفعة |
+| Real-time | سياسات خاصة (`SCHED_FIFO` و`SCHED_RR`) فوق العادية | threads real-time بميزانية وقت | المستويات من 16 لـ 31 هي class الـ real-time |
+| متظبطة على | السيرفرات وكل حاجة من الموبايل للـ supercomputer | البطارية وواجهة ناعمة | الديسكتوب، والبرامج القديمة |
+
+**ليه؟** Linux بتخدم السيرفرات والديسكتوب بتصميم واحد، فاختارت فكرة عدل عامة. وApple بتشوف الجهاز كله، فالمبرمج بيقول الشغل ده *مهم قد إيه* والنظام يعمل الباقي. وWindows بتستهدف ديسكتوب فيه شباك واحد قدّام، فبتدّي دفعة للي بتبص عليه.
+
+## ندخل أعمق: الـ preemption وعكس الأولويات
+
+- الـ schedulers الـ **preemptive** تقدر تاخد المعالج لما الوقت يخلص أو thread أهم تصحى. الأنظمة **التعاونية** القديمة كانت بتستنى البرنامج يتنازل، فبرنامج واحد عالق كان بيجمّد كل حاجة.
+- **Priority inversion:** thread قليلة الأولوية ماسكة lock محتاجها thread عالية، وفي نفس الوقت thread متوسطة ماسكة المعالج. العالية بتستنى ورا المتوسطة! الـ bug ده كاد يضيّع مهمة Mars Pathfinder سنة 1997. العلاج **priority inheritance**: ماسك الـ lock ياخد مؤقتًا أولوية المستني.
+- **أنظمة real-time** (فرامل عربية، منظم ضربات القلب) محتاجة **ضمان** إن الشغلانة تخلص قبل الـ deadline، والسرعة تانية.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن أقصر شغلانة الأول هي الحل دايمًا.** هي الأمثل لمتوسط الانتظار، لكن الـ kernel مبتعرفش الطول والطويلة ممكن تتجوّع.
+- **تصغّر الـ quantum أوي عشان تحس بالاستجابة.** تكلفة التبديل بتزيد لحد ما تسيطر.
+- **تستخدم أولويات من غير aging.** مهمة عالية مشغولة ممكن تخلّي واحدة واطية تستنى للأبد.
+
+</Note>
+
+<Note kind="life" title="الـ scheduling حواليك">
+
+- كاشير واحد وطابور: الأول يجي الأول يخدم. ومحل عنده كاشير سريع للحاجات القليلة بيستخدم حاجة شبه أقصر شغلانة الأول.
+- مدرس بيدّي كل تلميذ دقيقتين يتكلم فيهم بالدور: round robin.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه هو الـ convoy effect؟", o: ["شغلانات كتير بتخلص مع بعض", "شغلانة طويلة في أول الطابور بتخلّي القصيرة تستنى", "شغلانات بنفس الأولوية", "التبديل الكتير"], a: 1, why: "ده أكبر ضعف في الأول يجي الأول يخدم." },
+  { q: "إيه اللي بيحصل لما الـ quantum يبقى صغير أوي؟", o: ["الشغلانات بتخلص أسرع", "العدل بيختفي", "تكلفة الـ context switch بتاخد نسبة متزايدة من الوقت", "الأولويات بتبطل تشتغل"], a: 2, why: "التبديل بياخد وقت، فمينفعش يحصل كتير." },
+  { q: "الـ aging بيصلّح إيه؟", o: ["الـ disks البطيئة", "الـ memory leaks", "تجويع الشغل قليل الأولوية", "حجم الـ quantum"], a: 2, why: "أولوية الـ thread المنتظرة بتزيد لحد ما تاخد دورها." },
+  { q: "أنهي وصف يناسب scheduler الحديثة في Linux؟", o: ["أولويات صارمة بس", "الأول يجي الأول يخدم", "نصيب عادل من الوقت، بتفضّل الـ threads اللي استخدمت أقل من نصيبها", "اختيار عشوائي"], a: 2, why: "CFS وبعدها EEVDF الاتنين هدفهم يدّوا كل thread جاهزة نصيبها العادل." }]} />
+
+<Exercise title="أوقات الانتهاء">
+
+شغّل `round_robin` على `[2, 2, 2]` بـ quantum يساوي 2. كل شغلانة بتخلص إمتى؟ وبعدين جرّب quantum يساوي 1 وقارن.
+<Fragment slot="solution">
+
+```text
+function round_robin(bursts, quantum):
+  left = bursts.copy()
+  finish = []
+  for i in range(0, length(bursts)):
+    finish.add(0)
+  t = 0
+  while true:
+    all_done = true
+    for i in range(0, length(left)):
+      if left[i] > 0:
+        all_done = false
+        run = quantum
+        if left[i] < quantum:
+          run = left[i]
+        t = t + run
+        left[i] = left[i] - run
+        if left[i] == 0:
+          finish[i] = t
+    if all_done:
+      return finish
+print(round_robin([2, 2, 2], 2))
+print(round_robin([2, 2, 2], 1))
+```
+
+بـ quantum يساوي 2 كل شغلانة بتشتغل مرة وبتخلص في 2 و4 و6. وبـ quantum يساوي 1 الشغلانات بتتشارك المعالج وبتخلص في 4 و5 و6. آخر شغلانة بتخلص في نفس الوقت، لكن أول شغلانة بتخلص **أتأخر**، وكان فيه تبديلات أكتر. الـ quantum الصغير مبيفيدش إلا لو الشغلانات أطوالها مختلفة أوي.
+
+</Fragment>
+</Exercise>

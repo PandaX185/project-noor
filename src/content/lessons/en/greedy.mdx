@@ -1,0 +1,213 @@
+---
+summary: "A greedy algorithm makes the choice that looks best right now and never takes it back: hand out the biggest coin that still fits, pick the talk that ends first, give the smallest cookie that satisfies the smallest need. It is short and fast, and on some problems it is provably right. On others it is confidently wrong: with coins 1, 3 and 4, greedy pays 6 as 4 + 1 + 1 while 3 + 3 needs only two coins. This lesson shows greedy on four problems, the counterexample that breaks it, and the question to ask before trusting it."
+mission: "This morning the vending machine by the door jammed mid-order, and a tray of coins is sitting on the counter: 25, 10, 5 and 1. I want to give change the way the cashier does without thinking: always hand out the biggest coin that still fits. It is fast and it looks right. But is it always right? I want to see when I can trust it, and catch it red-handed the moment it gives a wrong answer."
+minutes: 35
+needs: ["big-o", "simple-sorts"]
+takeaways:
+  - "Greedy = take the choice that looks best right now and never undo it. It needs a clear \"best for now\" rule (biggest coin, earliest finish, smallest cookie that fits) and the choices given in that order."
+  - "Greedy is right only when the greedy choice is safe: some best answer uses it, so taking it cannot spoil what is left. That is a proof, not a feeling; it holds for coins 1, 5, 10, 25 and fails for 1, 3, 4."
+  - "When greedy can fail, compare it with an exhaustive search on small inputs like `best` here, or replace it with dynamic programming, which remembers answers instead of trying branches again."
+  - "Greedy programs are cheap (usually one sort and one pass), while the exhaustive version blows up fast: Sahl's 1,500-step limit already stops `best(11, [1, 3, 4])`."
+refs:
+  - { title: "Greedy algorithm (Wikipedia)", url: "https://en.wikipedia.org/wiki/Greedy_algorithm", note: "The method, the coin example and where the proofs live." }
+  - { title: "Activity selection problem (Wikipedia)", url: "https://en.wikipedia.org/wiki/Activity_selection_problem", note: "Why choosing the talk that ends first gives the most talks." }
+  - { title: "Coin change problem (Wikipedia)", url: "https://en.wikipedia.org/wiki/Change-making_problem", note: "The [1, 3, 4] counterexample and the coin systems where greedy is always right." }
+---
+
+## Take the best thing that fits
+
+A cashier giving change does not think. On 63 they hand out a 25, then another 25, then a 10, look at what is left (3), skip the 5 because it does not fit, and drop three 1s on the counter. At every step they take the **biggest coin that still fits**, and they never take a coin back. That is a **greedy algorithm**: make the choice that looks best at this moment, commit to it, and move on.
+
+Greedy shows up everywhere once you notice it. Choosing the most talks for a single meeting room, feeding the most children with the cookies you have, wiring the cheapest network (the spanning-trees lesson), finding the shortest route (Dijkstra, later) — all of them are the same idea: pick the best-looking option now and never look back.
+
+A greedy algorithm needs three things: a list of choices, a rule that says which one is best right now, and the promise you will not change your mind. The interesting question is the second one, and the hard question is whether the promise is safe.
+
+## Handing out change
+
+`coins` is the list of coins, biggest first. For each coin c, the `while` loop hands it out as long as it still fits under what is left.
+
+```text
+function greedy_coins(amount, coins):
+  count = 0
+  left = amount
+  for c in coins:
+    while left >= c:
+      left = left - c
+      count = count + 1
+  return count
+print(greedy_coins(63, [25, 10, 5, 1]))
+print(greedy_coins(41, [25, 10, 5, 1]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Change for 63 and for 41", "src": "function greedy_coins(amount, coins):\n  count = 0\n  left = amount\n  for c in coins:\n    while left >= c:\n      left = left - c\n      count = count + 1\n  return count\nprint(greedy_coins(63, [25, 10, 5, 1]))\nprint(greedy_coins(41, [25, 10, 5, 1]))"}]}} caption="`greedy_coins(63, [25, 10, 5, 1])` prints 6: 25 + 25 + 10 + 1 + 1 + 1. `greedy_coins(41, [25, 10, 5, 1])` prints 4: 25 + 10 + 5 + 1. The loop does not know anything about the future of the amount; it only asks one question, over and over: does this coin fit in what is left? For these coins the answer is also the fewest possible number of coins, but the program has not checked that. It cannot; it just followed its rule." />
+
+The order of the list is part of the rule. Call `greedy_coins(6, [1, 3, 4])` and the loop starts with the 1, hands out six of them, and never gets to the 3 or the 4. Greedy does not sort its choices for you. If the input is not already "best first", sort it at the start of the function.
+
+## When greedy embarrasses itself
+
+Now the cash register runs out of 25s and 10s and only has coins of 1, 3 and 4. A customer needs 6. Greedy takes the 4 (the biggest that fits), then has 2 left, which cannot be paid with a 3 or a 4, so it hands out 1 + 1: three coins. But 3 + 3 pays the same 6 with only two coins. Greedy looked at the best coin for the first move and picked one that is, in the end, wrong.
+
+How do we know that two is the fewest? By trying everything. `best(amount, coins)` tries every coin that fits as the first coin, asks `best` how many coins the rest needs, and keeps the smallest total.
+
+```text
+function greedy_coins(amount, coins):
+  count = 0
+  left = amount
+  for c in coins:
+    while left >= c:
+      left = left - c
+      count = count + 1
+  return count
+function best(amount, coins):
+  if amount == 0:
+    return 0
+  result = 999
+  for c in coins:
+    if c <= amount:
+      used = 1 + best(amount - c, coins)
+      if used < result:
+        result = used
+  return result
+print(greedy_coins(6, [4, 3, 1]))
+print(best(6, [1, 3, 4]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The same 6, two answers", "src": "function greedy_coins(amount, coins):\n  count = 0\n  left = amount\n  for c in coins:\n    while left >= c:\n      left = left - c\n      count = count + 1\n  return count\nfunction best(amount, coins):\n  if amount == 0:\n    return 0\n  result = 999\n  for c in coins:\n    if c <= amount:\n      used = 1 + best(amount - c, coins)\n      if used < result:\n        result = used\n  return result\nprint(greedy_coins(6, [4, 3, 1]))\nprint(best(6, [1, 3, 4]))"}]}} caption="Greedy prints 3 (4 + 1 + 1) and `best` prints 2 (3 + 3). `best` is not clever; it is honest. At each step it tries every coin that is not too big, and it only stops when nothing is left to pay. `result = 999` is a starting value bigger than any real answer, a way of saying “I have not found anything yet”. The same coin list that gave greedy an easy win now shows its weakness: greedy is a strategy, not a guarantee." />
+
+And `best` has a price. With a 3-cent, 4-cent and 1-cent coin it branches three ways at every level, so it makes about 3 × 3 × 3 × ... calls, most of them solving the exact same small problem again. For 6 that is cheap. For 11 it is not: if you type `best(11, [1, 3, 4])` in Sahl, it stops after 1,500 steps. And the real answer for 11 is 3 anyway (4 + 4 + 3), the same as greedy. The counterexample to remember is 6, and also 10: greedy pays 4 + 4 + 1 + 1 (four coins), `best` pays 4 + 3 + 3 (three coins).
+
+So when is greedy safe? When we can prove that the greedy choice is part of some best answer: that taking the biggest coin that fits, or the cookie that is just big enough, never spoils the rest of the problem. For coins 1, 5, 10 and 25 that proof works for every amount, and the greedy answer is always the fewest coins. For a coin system like 1, 3 and 4 it breaks. The proof is the hard part of greedy; the program is ten lines.
+
+Making `best` fast instead of trusting greedy is the job of the next two lessons: write down each answer the first time you compute it, and read it afterwards. That is dynamic programming.
+
+## Choosing the most talks
+
+The warehouse break room is free all day and six clubs have asked for it. Each talk is a pair `[start, end]` in hours. Two talks cannot overlap, and the goal is to fit the most talks. The greedy key here is the **finishing time**: take the talk that ends earliest, cross out everything that overlaps it, and repeat.
+
+```text
+talks = [[1, 4], [3, 5], [0, 6]]
+talks.add([5, 7])
+talks.add([5, 9])
+talks.add([8, 9])
+function by_end(a):
+  b = a.copy()
+  n = length(b)
+  for i in range(1, n):
+    j = i
+    while j > 0 and b[j][1] < b[j - 1][1]:
+      temp = b[j]
+      b[j] = b[j - 1]
+      b[j - 1] = temp
+      j = j - 1
+  return b
+sorted = by_end(talks)
+print(sorted)
+last = -1
+picked = []
+for take in sorted:
+  if take[0] >= last:
+    picked.add(take)
+    last = take[1]
+print(picked)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three talks fit", "src": "talks = [[1, 4], [3, 5], [0, 6]]\ntalks.add([5, 7])\ntalks.add([5, 9])\ntalks.add([8, 9])\nfunction by_end(a):\n  b = a.copy()\n  n = length(b)\n  for i in range(1, n):\n    j = i\n    while j > 0 and b[j][1] < b[j - 1][1]:\n      temp = b[j]\n      b[j] = b[j - 1]\n      b[j - 1] = temp\n      j = j - 1\n  return b\nsorted = by_end(talks)\nprint(sorted)\nlast = -1\npicked = []\nfor take in sorted:\n  if take[0] >= last:\n    picked.add(take)\n    last = take[1]\nprint(picked)"}]}} caption="`by_end` copies the list and sorts it by the second value (the end time) using insertion sort: take the next talk, slide it left while its end is earlier than the end of the talk before it. The sorted order is `[1, 4]`, `[3, 5]`, `[0, 6]`, `[5, 7]`, `[5, 9]`, `[8, 9]`. Then `last = -1` says nothing has been booked yet. A talk is taken when `take[0] >= last`: it starts at or after the end of the last one picked. `[1, 4]`, `[5, 7]` and `[8, 9]` fit together, so the answer is three talks. `[3, 5]` is refused because it starts before 4; `[0, 6]` because it starts before 4; `[5, 9]` because it starts before 7." />
+
+Why earliest finish? The talk that ends first leaves the most free hours for everything after it. Whatever the best schedule does, its first talk ends at some time T; swapping that first talk for the one that ends earliest cannot make the rest harder, because the earliest one ends no later than T. So there is always a best schedule that starts with the greedy choice. That kind of argument ("take any best answer and turn its first choice into the greedy one") is the standard proof for greedy algorithms.
+
+Sorting by the wrong key fails. By start time, `[0, 6]` is picked first and blocks `[1, 4]`, `[3, 5]`, `[5, 7]` and `[5, 9]`, leaving only `[8, 9]`: two talks instead of three. By duration it fails too: a three-hour talk from 3 to 6 is the shortest around, but taking it blocks both `[0, 4]` and `[5, 9]`, which would have been two talks instead of one.
+
+## Cookies and needs
+
+Some children are waiting for cookies, and some cookies are in the jar. Each child has a minimum size they are happy with, and each cookie can go to one child. The goal is to make the most children happy. Greedy: sort both lists smallest first, and go through the children from the smallest need. For each child, skip the cookies that are too small, and hand over the first one that is big enough.
+
+```text
+function happy(needs, have):
+  needs.sort()
+  have.sort()
+  n = length(have)
+  j = 0
+  count = 0
+  for need in needs:
+    while j < n and have[j] < need:
+      j = j + 1
+    if j < n:
+      count = count + 1
+      j = j + 1
+  return count
+print(happy([7, 4, 6], [2, 3, 8, 6, 5]))
+print(happy([1, 2, 3], [1, 1]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three children, then one", "src": "function happy(needs, have):\n  needs.sort()\n  have.sort()\n  n = length(have)\n  j = 0\n  count = 0\n  for need in needs:\n    while j < n and have[j] < need:\n      j = j + 1\n    if j < n:\n      count = count + 1\n      j = j + 1\n  return count\nprint(happy([7, 4, 6], [2, 3, 8, 6, 5]))\nprint(happy([1, 2, 3], [1, 1]))"}]}} caption="`happy([7, 4, 6], [2, 3, 8, 6, 5])` prints 3. After sorting, the needs are 4, 6, 7 and the cookies are 2, 3, 5, 6, 8. The child who needs 4 skips 2 and 3 and gets the 5; the child who needs 6 gets the 6; the child who needs 7 gets the 8. With needs 1, 2, 3 and only cookies 1 and 1, the first child gets the first cookie, the second child gets the second, and the third goes without: the answer is 1." />
+
+The `j` pointer only moves forward through the sorted cookies, which is why the whole match takes one pass. The smallest need is the easiest child to please, and the smallest cookie that pleases them is the least we can spend: a bigger cookie would not make more children happy later. This is the same "smallest that fits" rule as the coins, and here it is provably right.
+
+## What greedy costs
+
+| Program | Greedy choice | Cost |
+| --- | --- | --- |
+| change from coins | biggest coin that fits | O(amount), at most one turn per unit, after the coins are given biggest first |
+| activity selection | talk that ends earliest | one pass after sorting: O(n log n) with a real sort, O(n squared) with the insertion sort shown |
+| cookies and needs | smallest cookie that fits the smallest need | two sorts plus one pass with two pointers: O(n log n) |
+| greedy against `best` | none, it tries everything | `best` makes about 3^amount calls without remembering answers |
+
+The pattern in the first three rows: greedy algorithms are fast because they never reconsider. They spend their time sorting the input once and then walk through it a single time. That is also why they are tempting to use everywhere; the only thing standing between a greedy program and a wrong answer is the proof.
+
+## Going deeper
+
+- **The proof is the real algorithm.** Writing the loop takes a minute; knowing it is right takes the rest of the day. The exchange argument from activity selection is the template: take any best answer, show it can start with the greedy choice without getting worse, then repeat for what is left.
+- **Greedy that is always right.** The most talks; the most happy children; Kruskal's and Prim's algorithms for the cheapest set of cables that connects every corner (the spanning-trees lesson); Dijkstra's shortest paths (also later). All greedy, all with proofs.
+- **Greedy that only looks right.** Change from arbitrary coins; the 0/1 knapsack (a thief cannot take half a television), where taking the item with the best value per kilo first can fail badly; the "go to the nearest unvisited city" tour for a travelling salesman, which can be far longer than the best tour.
+- **Fractions are greedy's friend.** If items can be split, taking the best value per kilo first is optimal. If they must be whole, it is not. That single difference fills a chapter of every algorithms book.
+- **Test the claim on small inputs.** `best` is slow, but for small amounts it gives the truth. Run it next to your greedy function on the first few hundred inputs and compare: a counterexample like 6 with coins 1, 3 and 4 shows up immediately.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Giving the coins in the wrong order.** `greedy_coins(6, [1, 3, 4])` hands out six 1s, because the loop starts with the 1 and takes as many as fit. "Best first" is your job: pass the coins biggest first or sort them at the top.
+- **Taking "it looks right" for a proof.** Greedy is right for every amount with 1, 5, 10 and 25, so it is easy to believe it is right for every coin list. 6 with 1, 3 and 4 says otherwise.
+- **Sorting by the wrong key.** Activity selection wants the earliest finishing time. Sorting by start time picks `[0, 6]` first and blocks three talks that would have fit, ending with two talks instead of three.
+- **Expecting greedy to undo.** Greedy never takes a choice back. If the problem wants "try it, and if it does not work out take it back", that is backtracking from the previous lesson, or dynamic programming when the branches overlap.
+- **Comparing against an exhaustive search for real.** `best` is fine on 6; on 41 Sahl stops at 1,500 steps. Use it to check small cases, not to solve big ones.
+
+<Note kind="life" title="Greedy around you">
+
+- A cashier giving change, or you paying: hand over the biggest note or coin that still fits.
+- Packing a car for a trip: heavy and big things first, then fill the gaps with the small ones.
+- A queue where every minute counts: serve the person who will be quickest first, so the average wait stays short (shortest job first).
+- A supermarket where you only care about price per kilo: pick the cheapest per kilo for each item separately.
+- Leaving a crowded station by the exit you can already see: sensible locally, not always the fastest way out overall.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a greedy algorithm do at each step?", o: ["Tries every possible choice and keeps the best one", "Takes the choice that looks best right now and never takes it back", "Splits the problem into two halves", "Picks a random choice and checks it afterwards"], a: 1, why: "That is the defining habit: look at what is best at this moment, commit to it, move on. No undo, no looking ahead." },
+  { q: "When is the greedy choice guaranteed to give the best answer?", o: ["Always, that is why it is so fast", "Only for very small inputs", "Only when we can prove the greedy choice is safe: some best answer uses it", "When the input list is already sorted"], a: 2, why: "Speed says nothing about correctness. Greedy is guaranteed only when a proof shows that taking the greedy choice never spoils the rest, as with activity selection." },
+  { q: "For coins 1, 3 and 4, greedy pays 6 as 4 + 1 + 1 (three coins), while 3 + 3 uses two. What does this show?", o: ["The program has a bug", "Greedy is a strategy, not a guarantee: it is fast and sometimes wrong", "Coins should always be used smallest first", "Trying every option is always fast"], a: 1, why: "The greedy program did exactly what it was told and still gave three coins where two were possible. Greedy needs a proof for each problem, or a check against an exhaustive search on small inputs." },
+  { q: "In activity selection, which value is the greedy key?", o: ["Start time, earliest first", "Duration, shortest first", "Finishing time, earliest first", "Number of people attending"], a: 2, why: "The talk that ends first leaves the most room for the talks after it. Earliest start picks [0, 6] first and ends with only two talks instead of three." },
+  { q: "What is the usual cost of a greedy algorithm that needs to sort its input once?", o: ["O(n log n), for the sort", "O(2^n), it tries every subset", "O(n!), it tries every ordering", "O(1), it never looks at the input"], a: 0, why: "It sorts once and then makes a single pass, so the sort is what costs: O(n log n) with a good sort, and a linear pass after it." }]} />
+
+<Exercise title="The vending machine's change">
+
+The machine by the door has to show which coins it is about to drop. Write `give_change(amount, coins)` that returns a list of the coins handed out, biggest first (the coins are passed biggest first too), instead of counting them. Print the list and then its length for 63 with `[25, 10, 5, 1]`. Expected output: `[25, 25, 10, 1, 1, 1]` and then `6`.
+<Fragment slot="solution">
+
+```text
+function give_change(amount, coins):
+  out = []
+  left = amount
+  for c in coins:
+    while left >= c:
+      out.add(c)
+      left = left - c
+  return out
+change = give_change(63, [25, 10, 5, 1])
+print(change)
+print(length(change))
+```
+The loop is the same as `greedy_coins`; instead of a counter it keeps a list and adds each coin it hands out. `out` starts empty, and for each coin from biggest to smallest it adds `c` as many times as it fits in `left`. So the list comes out `[25, 25, 10, 1, 1, 1]`, already in the order the machine drops them, and `length(change)` is 6. Two 25s leave 13; the 10 leaves 3; the 5 does not fit; three 1s finish the job.
+
+</Fragment>
+</Exercise>

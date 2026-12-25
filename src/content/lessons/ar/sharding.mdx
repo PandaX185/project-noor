@@ -1,0 +1,150 @@
+---
+summary: "سيرفر واحد يقدر يشيل بيانات محدودة ويقبل كتابات محدودة. الـ Sharding بيقسّم البيانات على سيرفرات، كل واحد شايل جزء. هتتعلم تختار shard key، وhash قدام range sharding، والـ hot spots، وصعوبة الـ queries عبر الـ shards، وإعادة التوزيع، وإزاي الأنظمة الحقيقية بتعمله."
+mission: "مكتب السجلات كبر على مبناه: مفيش رفوف تانية تدخل. الحل نقسّم الأرشيف على كذا مبنى، كل واحد فيه مدى من الملفات. الموظفين دلوقتي لازم يعرفوا أنهي مبنى شايل ملف معين، وأي سؤال بيمتد على مباني بيبقى بطيء ومكلكع. عايز أتعلم أقطّع إزاي كويس."
+minutes: 30
+needs: ["replication", "indexes"]
+takeaways:
+  - "الـ **Sharding** (horizontal partitioning) بيقسّم جدول كبير على كذا سيرفر، بـ **shard key**."
+  - "الـ **Hash sharding** بيوزّع الصفوف بالتساوي. والـ **Range sharding** بيحافظ على الجيران مع بعض، كويس للـ range queries، وسيّئ للـ hot spots."
+  - "الـ query اللي فيها الـ shard key بتروح **shard واحدة**. ومن غيره لازم تسأل **كلهم** (scatter-gather)."
+  - "اعمل shard لما تضطر بس: بيعقّد الـ joins والـ transactions والعمليات. جرّب الأول indexes وcaching وreplicas وجهاز أكبر."
+refs:
+  - { title: "Vitess: How sharding works", url: "https://vitess.io/docs/", note: "عمل sharding لـ MySQL بحجم YouTube." }
+  - { title: "Citus: Choosing a distribution column", url: "https://docs.citusdata.com", note: "عمل sharding لـ PostgreSQL عمليًا." }
+---
+
+## ليه نقسّم؟
+
+حدّين بيزقّوك:
+
+- **الحجم:** البيانات مبقتش تدخل على disks جهاز واحد.
+- **معدل الكتابة:** leader واحد مش قادر ياخد كل الكتابة (الـ replicas بتساعد القراية بس).
+
+**الـ Vertical scaling** (جهاز أكبر) هو الأبسط، وبينفع فترة طويلة. و**الـ Horizontal scaling** (أجهزة أكتر) مفيش سقف ليه، لكن بيكلّف تعقيد.
+
+## تختار كل صف يروح فين
+
+الـ **shard key** (مثلًا `user_id`) بيحدد الـ shard. طريقتين رئيسيتين:
+
+| | Hash | Range |
+| --- | --- | --- |
+| القاعدة | `hash(key) mod N` أو consistent hashing | `1-1M` للـ shard A، و`1M-2M` للـ shard B |
+| التوزيع | متساوي | ممكن يبقى مكتل |
+| Range queries ("الـ ids من 100 لـ 200") | اسأل كل shard | shard أو اتنين |
+| Hot spots | نادرة | شائعة: الصفوف الجديدة كلها بتنزل على آخر range |
+
+```text
+hash_count = [0, 0, 0]
+range_count = [0, 0, 0]
+for uid in range(9, 15):
+  h = uid - 3 * (uid // 3)
+  hash_count[h] = hash_count[h] + 1
+  if uid <= 4:
+    r = 0
+  else:
+    if uid <= 8:
+      r = 1
+    else:
+      r = 2
+  range_count[r] = range_count[r] + 1
+print("newest 6 users by hash:", hash_count, "| by range:", range_count)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "shard سخنة", "src": "hash_count = [0, 0, 0]\nrange_count = [0, 0, 0]\nfor uid in range(9, 15):\n  h = uid - 3 * (uid // 3)\n  hash_count[h] = hash_count[h] + 1\n  if uid <= 4:\n    r = 0\n  else:\n    if uid <= 8:\n      r = 1\n    else:\n      r = 2\n  range_count[r] = range_count[r] + 1\nprint(\"newest 6 users by hash:\", hash_count, \"| by range:\", range_count)"}]}} caption="أحدث ستة مستخدمين، بـ ids من 9 لـ 14، اتوزعوا 2 و2 و2 بالـ hash. وبالـ range **الستة كلهم** نزلوا على آخر shard، اللي بياخد كل كتابة جديدة والباقي مرتاح. ده **hot spot**، والـ hash (أو مفتاح مش بيزيد) بيتجنبه." />
+
+الـ shard keys الكويسة ليها **قيم مختلفة كتير**، و**توزيع متساوي** للـ traffic، وبتظهر في **معظم الـ queries**. المفتاح الوحش (الدولة، و90% من المستخدمين في واحدة) بيعمل shards عملاقة.
+
+## Queries عبر الـ shards
+
+```text
+shards = [[{uid: 3, city: "Cairo"}, {uid: 6, city: "Giza"}], [{uid: 1, city: "Cairo"}, {uid: 4, city: "Aswan"}], [{uid: 2, city: "Giza"}, {uid: 5, city: "Cairo"}]]
+function shard_for(uid):
+  return uid - 3 * (uid // 3)
+wanted = 5
+found = nothing
+for r in shards[shard_for(wanted)]:
+  if r["uid"] == wanted:
+    found = r
+print("by id: asked 1 shard ->", found)
+cairo = []
+asked = 0
+for s in shards:
+  asked = asked + 1
+  for r in s:
+    if r["city"] == "Cairo":
+      cairo.add(r["uid"])
+print("by city: asked", asked, "shards ->", cairo)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "shard واحدة، أو كلهم", "src": "shards = [[{uid: 3, city: \"Cairo\"}, {uid: 6, city: \"Giza\"}], [{uid: 1, city: \"Cairo\"}, {uid: 4, city: \"Aswan\"}], [{uid: 2, city: \"Giza\"}, {uid: 5, city: \"Cairo\"}]]\nfunction shard_for(uid):\n  return uid - 3 * (uid // 3)\nwanted = 5\nfound = nothing\nfor r in shards[shard_for(wanted)]:\n  if r[\"uid\"] == wanted:\n    found = r\nprint(\"by id: asked 1 shard ->\", found)\ncairo = []\nasked = 0\nfor s in shards:\n  asked = asked + 1\n  for r in s:\n    if r[\"city\"] == \"Cairo\":\n      cairo.add(r[\"uid\"])\nprint(\"by city: asked\", asked, \"shards ->\", cairo)"}]}} caption="طلب المستخدم 5 راح مباشرة لـ shard واحدة، لأن المفتاح بيقول هو فين. وطلب “كل المستخدمين في Cairo” اضطر يزور **التلات** shards وبيدمج الإجابات (**scatter-gather**). ومع مية shard، ده مية استدعاء لكل سؤال زي كده، وسرعته بسرعة أبطأ shard." />
+
+نفس المشكلة بتضرب حاجات تانية:
+
+- **الـ Joins** عبر shards غالية. المصممين بيعملوا **co-locate** للصفوف المرتبطة (المستخدم وطلباته بيشاركوا نفس الـ shard key).
+- **الـ Transactions** عبر shards محتاجة distributed commit (درس الـ transactions)، أو بتتجنب.
+- **قيود Unique** والـ ids الـ auto-increment صعبة: استخدم UUIDs أو مدى لكل shard.
+- **الترتيب والعدّ العام** محتاجين خطوة دمج.
+
+## إعادة التوزيع
+
+مع `hash mod N`، الانتقال من 3 shards لـ 4 **بينقل تقريبًا كل البيانات**. الأحسن: **consistent hashing** (حلقة، وإضافة node بتنقل جزء صغير بس)، أو **shards افتراضية** صغيرة كتير (مثلًا 1,024) متوزعة على سيرفرات قليلة، فنقل shard بينقل وحدة جاهزة.
+
+## أنظمة حقيقية
+
+| | الطريقة |
+| --- | --- |
+| **MongoDB** | sharded clusters جاهزة، بمفاتيح hashed أو ranged، وbalancer تلقائي |
+| **Cassandra وDynamoDB** | Hash partitioning من اليوم الأول: **لازم** تختار partition key |
+| **Vitess** (MySQL) | طبقة بتعمل sharding لـ MySQL، اتبنت في YouTube |
+| **Citus** (PostgreSQL) | extension بتوزّع الجداول على nodes |
+| **Spanner وCockroachDB وTiDB** | "NewSQL": **range** shards تلقائية بتتقسم وبتتحرك، مع distributed transactions |
+| **SQLite وPostgreSQL/MySQL/SQL Server العادية** | مفيش sharding تلقائي: التطبيق بيعمله، أو بطبقة مضافة |
+
+**ليه مختلفين؟** الأنظمة المولودة للحجم (Cassandra وDynamoDB) بتخليك تواجه الـ sharding **من الأول** وبتخلّي الـ queries بسيطة (بالمفتاح). وقواعد SQL الكلاسيكية اتبنت لجهاز واحد وجه لها الـ sharding كإضافة. وأنظمة NewSQL بتحاول تديك SQL وtransactions **و** sharding تلقائي، وبتدفع بتعقيد أكتر وlatency زيادة شوية.
+
+## ندخل أعمق: أنواع تقسيم تانية
+
+- **Partitioning** (جوّه سيرفر واحد): جدول متقسم بالتاريخ، فالـ partitions القديمة تتمسح فورًا، وquery على شهر واحد بتقرا partition واحدة. مش نفس الـ sharding، لكن نفس الفكرة.
+- **Functional sharding:** حط **مميزات** مختلفة على databases مختلفة (المستخدمين هنا، والطلبات هناك). بسيط وشائع جدًا، وخطوة أولى قبل تقسيم جدول.
+- **Geo sharding:** خلّي بيانات المستخدمين الأوروبيين في أوروبا، للسرعة وللقوانين عن مكان تخزين البيانات.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **Sharding بدري زيادة.** هو باب تكلفة وملوش رجوع.
+- **shard key وحش**، زي timestamp أو حقل قيمه قليلة.
+- **تتجاهل الـ queries عبر الـ shards** لحد ما الـ production يبطّأ.
+- **`hash mod N` من غير خطة للنمو.** تغيير الحجم بيبقى migration ضخمة.
+
+</Note>
+
+<Note kind="life" title="الـ sharding حواليك">
+
+- مكتبة بكذا مبنى حسب أول حرف من العنوان: سهل لو عارف العنوان، ومشوار طويل لو عايز "كل كتب المؤلف ده".
+- كاشيرات السوبر ماركت: العملاء متقسمين بين الحارات.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه الـ shard key؟", o: ["باسورد", "العمود اللي بيحدد أنهي shard شايلة الصف", "foreign key", "نوع index"], a: 1, why: "بيوجّه كل صف." },
+  { q: "ليه الـ range sharding ممكن يعمل hot spot؟", o: ["الـ ranges بطيئة", "الصفوف الجديدة بمفاتيح بتزيد كلها بتنزل على آخر shard", "بيستخدم hashes", "مش محتاج مفتاح"], a: 1, why: "shard واحدة بتاخد كل كتابة." },
+  { q: "إيه الـ scatter-gather؟", o: ["طريقة backup", "تسأل كل الـ shards وتدمج الإجابات", "دالة hash", "نوع join"], a: 1, why: "هو تكلفة query من غير المفتاح." },
+  { q: "إيه الترتيب المنطقي للتجربة؟", o: ["Shard الأول", "Indexes وcache وreplicas وجهاز أكبر، وبعدين sharding", "امسح بيانات", "اكتب كل حاجة تاني"], a: 1, why: "الـ sharding هو الحل الأخير." }]} />
+
+<Exercise title="وجّه الصفوف">
+
+بـ 4 shards و`uid mod 4`، عدّ كام id من 1 لـ 10 نزل على كل shard. (استخدم `uid - 4 * (uid // 4)`.)
+<Fragment slot="solution">
+
+```text
+counts = [0, 0, 0, 0]
+for uid in range(1, 11):
+  s = uid - 4 * (uid // 4)
+  counts[s] = counts[s] + 1
+print(counts)
+```
+
+بيطبع `[2, 3, 3, 2]`: الـ ids 4 و8 على shard 0، والـ ids 1 و5 و9 على shard 1، والـ ids 2 و6 و10 على shard 2، والـ ids 3 و7 على shard 3.
+
+</Fragment>
+</Exercise>

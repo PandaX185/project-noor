@@ -1,0 +1,159 @@
+---
+summary: "Under the SQL is a storage engine: the part that puts bytes on a disk, in pages, and gets them back. Learn why a database reads in whole pages, how rows are laid out, what a B-tree is for, and why row stores and column stores suit different jobs."
+mission: "Behind the records office is a vast archive of numbered boxes. Nobody fetches a single sheet of paper. A runner brings a whole box, because walking to the archive is the slow part. If I understand boxes, I understand why some questions are quick and others are slow."
+minutes: 30
+needs: ["normalization"]
+takeaways:
+  - "A database reads and writes in fixed-size **pages** (4 to 16 KB), because disks and SSDs are fast at blocks and slow at single bytes."
+  - "Rows live in pages. Fewer page reads means a faster query, and that single idea explains most of performance."
+  - "A **B-tree** keeps data sorted in pages so that finding one row takes a few page reads, not thousands."
+  - "**Row stores** keep whole rows together, which suits apps. **Column stores** keep each column together, which suits analytics."
+refs:
+  - { title: "Use The Index, Luke: a guide to database performance", url: "https://use-the-index-luke.com", note: "Free book on how databases find rows." }
+  - { title: "SQLite: file format", url: "https://www.sqlite.org/fileformat.html", note: "Pages and B-trees in one small, documented file." }
+  - { title: "CMU Database Systems (Andy Pavlo)", url: "https://15445.courses.cs.cmu.edu", note: "Free lectures on how databases work inside." }
+---
+
+## Why pages?
+
+A disk (or SSD) cannot hand you one byte. It hands you a **block**. And its speed is very uneven.
+
+| Memory | Rough time for one access |
+| --- | --- |
+| CPU cache | around 1 nanosecond |
+| RAM | around 100 nanoseconds |
+| SSD | around 100 microseconds (1,000 times slower than RAM) |
+| Spinning disk | around 10 milliseconds (100,000 times slower than RAM) |
+
+So a database organises everything in **pages**: fixed blocks, usually 4, 8 or 16 KB. Each page holds many rows. To read one row, you read its whole page. The central goal of an engine is to **touch as few pages as possible**. Pages that were read recently stay in a **buffer pool** in RAM, so a second request for the same row is much faster.
+
+## How a page looks
+
+A page has a small header, a table of where rows start (the **slots**), and the rows themselves. Rows of different sizes fit because the slot table points to each one. When a row grows, or is removed, the page rearranges itself. If a page overflows, it **splits** in two.
+
+```text
+pages = []
+page = []
+for n in range(1, 13):
+  page.add({id: n, name: "s" + text(n)})
+  if length(page) == 4:
+    pages.add(page)
+    page = []
+target = 10
+i = 0
+reads = 0
+found = false
+while not found:
+  reads = reads + 1
+  for r in pages[i]:
+    if r["id"] == target:
+      found = true
+  i = i + 1
+direct = pages[(target - 1) // 4]
+print("scan read", reads, "pages; direct read 1 page:", direct[1])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Scan against direct read", "src": "pages = []\npage = []\nfor n in range(1, 13):\n  page.add({id: n, name: \"s\" + text(n)})\n  if length(page) == 4:\n    pages.add(page)\n    page = []\ntarget = 10\ni = 0\nreads = 0\nfound = false\nwhile not found:\n  reads = reads + 1\n  for r in pages[i]:\n    if r[\"id\"] == target:\n      found = true\n  i = i + 1\ndirect = pages[(target - 1) // 4]\nprint(\"scan read\", reads, \"pages; direct read 1 page:\", direct[1])"}]}} caption="Twelve rows fit in three pages of four. To find row 10 by looking through the table, the engine read **3 pages**. If it already knew row 10 was in page 3 (from an index), it would read **1**. Same answer, a third of the work. With a billion rows the difference is millions of pages against about 4." />
+
+## The B-tree: sorted pages in a tree
+
+How does the engine know which page holds row 10? Through a **B-tree**. Picture a tree where each node **is a page**. The top page says: "ids below 500 are down this way, ids from 500 up are down that way". Each step narrows the search, and each node holds hundreds of pointers, so the tree is very **wide and short**. A table of a billion rows needs only about **4 levels**, so any row is found in 4 page reads (and the top levels stay cached in RAM).
+
+The leaves are chained in order, so a **range** ("ids 100 to 200") reads one place and then walks along. A B-tree stays balanced as rows come and go, by splitting and merging pages. The index lesson uses this idea fully. The trees in this lesson are the **storage** itself in some engines (see the table).
+
+## Row stores and column stores
+
+```text
+rows = [{name: "Maya", city: "Cairo", age: 20}, {name: "Omar", city: "Giza", age: 22}, {name: "Lina", city: "Cairo", age: 19}, {name: "Adam", city: "Aswan", age: 25}]
+ages = [20, 22, 19, 25]
+row_cost = 0
+total = 0
+for r in rows:
+  row_cost = row_cost + 3
+  total = total + r["age"]
+col_cost = 0
+total2 = 0
+for a in ages:
+  col_cost = col_cost + 1
+  total2 = total2 + a
+print(total, "reading", row_cost, "values from rows;", total2, "reading", col_cost, "from a column")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The same sum, two layouts", "src": "rows = [{name: \"Maya\", city: \"Cairo\", age: 20}, {name: \"Omar\", city: \"Giza\", age: 22}, {name: \"Lina\", city: \"Cairo\", age: 19}, {name: \"Adam\", city: \"Aswan\", age: 25}]\nages = [20, 22, 19, 25]\nrow_cost = 0\ntotal = 0\nfor r in rows:\n  row_cost = row_cost + 3\n  total = total + r[\"age\"]\ncol_cost = 0\ntotal2 = 0\nfor a in ages:\n  col_cost = col_cost + 1\n  total2 = total2 + a\nprint(total, \"reading\", row_cost, \"values from rows;\", total2, \"reading\", col_cost, \"from a column\")"}]}} caption="To total the ages, the row layout read 12 values, because each row carries city and name along. The column layout read only the 4 ages. Real tables have fifty columns and a billion rows, so the gap is enormous." />
+
+| | **Row store** (OLTP) | **Column store** (OLAP) |
+| --- | --- | --- |
+| Layout | A whole row together | A whole column together |
+| Good at | Read or change one record (a shop order) | Sum, average or count across millions of rows |
+| Compression | Fair | Excellent (similar values sit together) |
+| Examples | PostgreSQL, MySQL, SQL Server, SQLite | ClickHouse, DuckDB, BigQuery, Snowflake, Parquet files |
+
+## Real storage engines
+
+| | Layout | Page size | Notes |
+| --- | --- | --- | --- |
+| **SQLite** | One B-tree per table, in one file | 4 KB default | The whole database is one file. It runs in your phone, your browser, most devices |
+| **PostgreSQL** | **Heap** of unordered rows, plus separate indexes | 8 KB | Old row versions stay until `VACUUM` cleans them |
+| **MySQL (InnoDB)** | The table **is** a B-tree sorted by the primary key (a clustered index) | 16 KB | Looking up by primary key is very quick |
+| **SQL Server** | Heap or clustered index, your choice | 8 KB | Data in 8-page "extents" |
+| **LSM engines** (RocksDB, Cassandra) | Writes go to memory, then to sorted files merged in the background | n/a | Very fast writes, a little slower reads |
+
+**Why do they differ?** Each chose for a goal. SQLite wants **simplicity**: one file, nothing to run. InnoDB wants fast primary-key lookups, so it sorts the table by that key. PostgreSQL keeps old versions to let readers and writers avoid waiting each other (a later lesson). LSM engines pay with extra reading to get fast writing, which suits logging and huge streams of events.
+
+## Going deeper: the buffer pool and the write path
+
+The **buffer pool** is the engine's own cache of pages. It decides which to evict (usually the least recently used). Changed pages are called **dirty**, and are written to disk later, not at once. Writing them straight away would be slow, so durability is protected by a **log** instead (the recovery lesson). Operating systems also cache files, so some engines (PostgreSQL) lean on that, and others (InnoDB, SQL Server) use direct I/O and manage their own cache.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking a query reads "a row".** It reads pages. Select one column from a wide table and it still reads whole pages (in a row store).
+- **`SELECT *` everywhere.** It moves more data than needed, and stops some index-only plans.
+- **Analytics on a row store at scale.** Use a column engine for big aggregations.
+- **Guessing about speed.** Measure the page reads (a later lesson shows how).
+
+</Note>
+
+<Note kind="life" title="Storage around you">
+
+- A library: you borrow from a shelf, never one page from a book. The shelf (page) is the unit.
+- A phone photo library loads thumbnails together, not by single pixel.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Why do databases read whole pages?", o: ["They are lazy", "Storage is fast at blocks and slow at single bytes", "Rows are all the same size", "SQL requires it"], a: 1, why: "One block read serves many rows." },
+  { q: "What does a B-tree make possible?", o: ["Faster typing", "Finding one row in a few page reads", "Deleting tables", "Smaller disks"], a: 1, why: "It is wide and short." },
+  { q: "Which layout suits \"average age across millions of rows\"?", o: ["Row store", "Column store", "Neither", "Heap"], a: 1, why: "It reads only the needed column." },
+  { q: "What is special about InnoDB's table layout?", o: ["It has no pages", "The table is a B-tree sorted by the primary key", "It is a column store", "It is one file per row"], a: 1, why: "A clustered index." }]} />
+
+<Exercise title="count the reads">
+
+With 4 rows per page and 20 rows, how many pages does a scan read to find row 18 (in order)? And a direct page lookup? Compute it in code.
+<Fragment slot="solution">
+
+```text
+pages = []
+page = []
+for n in range(1, 21):
+  page.add(n)
+  if length(page) == 4:
+    pages.add(page)
+    page = []
+target = 18
+i = 0
+reads = 0
+found = false
+while not found:
+  reads = reads + 1
+  for r in pages[i]:
+    if r == target:
+      found = true
+  i = i + 1
+print(reads, 1)
+```
+
+The scan reads 5 pages (rows 17 to 20 are in page 5), and a direct lookup reads 1.
+
+</Fragment>
+</Exercise>

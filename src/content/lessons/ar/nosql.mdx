@@ -1,0 +1,139 @@
+---
+summary: "\"NoSQL\" عيلة، مش حاجة واحدة: key-value stores وdocument stores وwide-column stores وgraph databases. كل واحد بيتنازل عن جزء من الـ relational model عشان ياخد حاجة: حجم أو مرونة أو توافق أحسن. هتتعلم الأربع عيلات، وإمتى كل واحد بيكسب، وإمتى SQL العادية لسه هي الصح."
+mission: "بعض السجلات مش صفوف مرتبة. طلب العميل حزمة بتتقرا مع بعض. وخريطة مين يعرف مين أغلبها روابط. وتدفق أحداث ضخم لازم يتكتب أسرع من أي شباك واحد. المكتب بيضيف أنواع تانية من الدواليب للشغل ده، وأنا محتاج أعرف أنهي دولاب بيناسب أنهي ورق."
+minutes: 30
+needs: ["normalization", "sharding"]
+takeaways:
+  - "**Key-value:** قاموس عملاق. سريع وبسيط. (Redis وDynamoDB)"
+  - "**Document:** سجلات زي JSON مكتفية بنفسها، بشكل مرن. (MongoDB وFirestore)"
+  - "**Wide-column:** صفوف بأعمدة ضخمة ومتباعدة، متوزعة على سيرفرات كتير. (Cassandra وHBase)"
+  - "**Graph:** nodes وعلاقات كبيانات أساسية، لتمشي على الروابط. (Neo4j)"
+  - "الاختيار عن **access patterns**: إزاي بتقرا البيانات هو اللي بيحدد الـ store."
+refs:
+  - { title: "MongoDB: Data modelling", url: "https://www.mongodb.com/docs/manual/data-modeling/", note: "إمتى تعمل embed وإمتى تعمل reference." }
+  - { title: "Redis: Data types", url: "https://redis.io/docs/latest/develop/data-types/", note: "strings وlists وsets وhashes وغيرها." }
+  - { title: "Neo4j: What is a graph database?", url: "https://neo4j.com/docs/getting-started/", note: "الـ nodes والعلاقات كبيانات أساسية." }
+---
+
+## ليه "NoSQL" ظهرت
+
+حوالي 2005 لـ 2010، شركات الويب وصلت لحدود SQL على سيرفر واحد: حجم ضخم، وأشكال بيانات مرنة ومتغيّرة، وضرورة إنها تفضل شغالة عبر data centres. بنوا stores بتتنازل عن حاجات (joins وschemas صارمة وtransactions على كذا صف) عشان تاخد غيرها. اسم "NoSQL" معناه "مش SQL بس"، وكتير من الـ stores دي دلوقتي بتقدم queries شبه SQL وtransactions، وقواعد SQL كسبت أعمدة JSON. الخط مش واضح النهارده.
+
+## العيلة 1: key-value
+
+زي قاموس أو record في Sahl: `key → value`، والـ store مبيبصّش جوّه القيمة. العمليات `get` و`put` و`delete`، وسريعة جدًا وسهل توزّعها على سيرفرات.
+
+كويسة لـ: **الـ caches** والـ sessions وعربيات التسوق والعدّادات والـ leaderboards (Redis sorted sets) وfeature flags. مش كويسة لـ: "لاقي كل القيم اللي..." (هي بتعرف المفاتيح بس).
+
+## العيلة 2: document
+
+```text
+order = {id: 1, customer: {name: "Maya", city: "Cairo"}, items: [{name: "pen", price: 5}, {name: "book", price: 40}]}
+total = 0
+for it in order["items"]:
+  total = total + it["price"]
+print(order["customer"]["name"], "from", order["customer"]["city"], "owes", total, "- one read, no join")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "طلب كامل في قراية واحدة", "src": "order = {id: 1, customer: {name: \"Maya\", city: \"Cairo\"}, items: [{name: \"pen\", price: 5}, {name: \"book\", price: 40}]}\ntotal = 0\nfor it in order[\"items\"]:\n  total = total + it[\"price\"]\nprint(order[\"customer\"][\"name\"], \"from\", order[\"customer\"][\"city\"], \"owes\", total, \"- one read, no join\")"}]}} caption="الطلب شايل عميله وأصنافه جواه. قراية واحدة بتدّي كل اللازم، من غير join لتلات جداول. ده **embedding**. التمن: مدينة Maya **منسوخة** في كل طلب بتعمله (صفقة الـ denormalising)، وتغييرها معناه تحديث documents كتير." />
+
+```text
+products = [{name: "pen", price: 5}, {name: "shirt", price: 120, size: "M"}, {name: "phone", price: 9000, storage: 128}]
+for p in products:
+  extra = ""
+  if "size" in p:
+    extra = " size " + p["size"]
+  if "storage" in p:
+    extra = " storage " + text(p["storage"]) + " GB"
+  print(p["name"], p["price"], extra)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "شكل مرن", "src": "products = [{name: \"pen\", price: 5}, {name: \"shirt\", price: 120, size: \"M\"}, {name: \"phone\", price: 9000, storage: 128}]\nfor p in products:\n  extra = \"\"\n  if \"size\" in p:\n    extra = \" size \" + p[\"size\"]\n  if \"storage\" in p:\n    extra = \" storage \" + text(p[\"storage\"]) + \" GB\"\n  print(p[\"name\"], p[\"price\"], extra)"}]}} caption="المنتجات ممكن يبقى لها حقول مختلفة: القميص له مقاس، والموبايل له تخزين. مفيش `ALTER TABLE` ولا أعمدة فاضية. حرية الـ **schema-on-read** دي هي قوة الـ document store، وخطره: مفيش حاجة بتمنع غلطة إملائية في اسم حقل إلا لو ضفت validation." />
+
+كويس لـ: المحتوى والـ catalogues وprofiles المستخدمين، وبيانات شكلها بيتنوع أو بيتغير. أمثلة: **MongoDB** وFirestore وCouchDB. MongoDB بتخليك تعمل queries جوّه الـ documents، وتعمل لها indexes، و(من 4.0) تستخدم transactions على كذا document.
+
+## العيلة 3: wide-column
+
+الصفوف بتتلاقي بمفتاح، وشايلة مجموعة أعمدة كبيرة ومتباعدة، متجمّعة في families. البيانات بتتخزن **مترتبة** بالمفتاح، و**متوزعة على سيرفرات كتير** بـ engines محسّنة للكتابة (LSM trees). أمثلة: **Cassandra** وHBase وBigtable وScyllaDB.
+
+كويسة لـ: أحجام كتابة ضخمة، وtime series، وIoT، وصناديق الرسائل، وسجلات الأحداث. المصيدة: لازم **تصمم الجدول حوالين الـ query** (جدول لكل query)، من غير joins وبأسئلة ad hoc محدودة.
+
+## العيلة 4: graph
+
+```text
+friends = {maya: ["omar", "lina"], omar: ["maya", "adam"], lina: ["maya"], adam: ["omar"]}
+result = []
+for f in friends["maya"]:
+  for ff in friends[f]:
+    if ff != "maya" and not (ff in result) and not (ff in friends["maya"]):
+      result.add(ff)
+print("friends of friends of Maya:", result)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أصحاب الأصحاب", "src": "friends = {maya: [\"omar\", \"lina\"], omar: [\"maya\", \"adam\"], lina: [\"maya\"], adam: [\"omar\"]}\nresult = []\nfor f in friends[\"maya\"]:\n  for ff in friends[f]:\n    if ff != \"maya\" and not (ff in result) and not (ff in friends[\"maya\"]):\n      result.add(ff)\nprint(\"friends of friends of Maya:\", result)"}]}} caption="“أصحاب أصحاب Maya اللي مش أصحابها أصلًا” مشي على الروابط في خطوتين. في SQL كل خطوة self-join، والتكلفة بتكبر بسرعة مع العمق. الـ graph database بتخزّن **الروابط كبيانات**، فالمشي عليها رخيص. أمثلة: **Neo4j** وAmazon Neptune." />
+
+كويسة لـ: الشبكات الاجتماعية، والتوصيات، وحلقات الاحتيال، والخرائط والمسارات، وgraphs المعرفة.
+
+## أنهي واحد، وإمتى SQL العادية لسه الأحسن
+
+| الاحتياج | المناسب غالبًا |
+| --- | --- |
+| Cache وsession وعدّاد | Key-value (Redis) |
+| محتوى بحقول مرنة، قراية واحدة لكل كائن | Document (MongoDB) |
+| كتابة ضخمة وtime series وشغالة دايمًا | Wide-column (Cassandra) |
+| العلاقات هي السؤال | Graph (Neo4j) |
+| تقارير وjoins كتير وقواعد صارمة وفلوس | **SQL العلائقية** (PostgreSQL وMySQL وSQL Server) |
+| بحث نصي كامل | محرك بحث (Elasticsearch وOpenSearch) أو full-text بتاع PostgreSQL |
+| تحليلات كبيرة | Column store (ClickHouse وBigQuery) |
+
+**ليه مختلفين؟** كل store اختار **data model** بيخلّي نوع سؤال رخيص ونوع تاني غالي. قاعدة بيانات علائقية هي أحسن اختيار عام لأن الـ model بتاعها يقدر يجاوب أسئلة **لسه مفكرتش فيها**. والـ store المتخصص أسرع للسؤال **الواحد** اللي اتصمم له.
+
+**Polyglot persistence** معناها تستخدم أكتر من واحد: PostgreSQL للسجلات الأساسية، وRedis للـ caching، وElasticsearch للبحث، وwarehouse للتقارير. وكل نظام مضاف بيكلّف عمليات وصداع consistency كمان، فضيف واحد بس لاحتياج واضح.
+
+## ندخل أعمق: النمذجة بالـ queries
+
+تصميم العلائقية بيبدأ من **الحقائق** (normalise وبعدين query). وتصميم الـ document والـ wide-column بيبدأ من **الأسئلة** (اعمل ليستة بـ queries بتاعتك، وبعدين شكّل البيانات فكل واحدة قراية واحدة). اعمل embed للي **بيتقرا مع بعض** وبيتغير مع بعض؛ واعمل reference للي مشترك أو كبير أو بيتغير لوحده. تغيير الـ queries بعدين ممكن يعني إعادة كتابة البيانات، فاتفكر الأول.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تختار NoSQL "لأنها بتكبر"** لتطبيق صغير داخل في PostgreSQL واحدة.
+- **بيانات many-to-many في document store**، وبعدين تعيد اختراع الـ joins بإيدك في التطبيق.
+- **من غير validation** في store "من غير schema": الـ schema موجودة، في دماغك وكودك.
+- **تفترض transactions وconsistency** الـ store ممكن مياخدش بيها. اقرا الضمانات.
+
+</Note>
+
+<Note kind="life" title="الـ NoSQL حواليك">
+
+- باب التلاجة (key-value): حط حاجات، وخد بالاسم، ومفيش ترتيب.
+- ملف طبي (document): كل حاجة عن مريض واحد مع بعض، مهما كانت.
+- خريطة المترو (graph): الاتصالات هي الأساس.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "أنهي عيلة بتخزّن nodes وروابط كبيانات أساسية؟", o: ["Key-value", "Document", "Wide-column", "Graph"], a: 3, why: "المشي على العلاقات رخيص." },
+  { q: "إيه تمن عمل embed للعميل جوّه كل طلب؟", o: ["ولا حاجة", "النسخ لازم تتحدّث لما العميل يتغير", "قراية أبطأ", "مفتاح مكسور"], a: 1, why: "هو denormalised." },
+  { q: "أنهي store بيناسب session cache؟", o: ["graph database", "key-value store", "column store", "محرك بحث"], a: 1, why: "get وput بالمفتاح، سريع." },
+  { q: "إمتى SQL العلائقية غالبًا هي الـ default الأحسن؟", o: ["أبدًا", "تقارير وjoins كتير وقواعد صارمة وأسئلة مستقبلية مجهولة", "تطبيقات صغيرة بس", "للـ logs بس"], a: 1, why: "الـ model بتاعها بيجاوب أسئلة غير مخططة." }]} />
+
+<Exercise title="أصحاب الأصحاب">
+
+باستخدام record الأصحاب، اطبع أصحاب أصحاب Omar اللي مش Omar ومش أصحابه أصلًا.
+<Fragment slot="solution">
+
+```text
+friends = {maya: ["omar", "lina"], omar: ["maya", "adam"], lina: ["maya"], adam: ["omar"]}
+result = []
+for f in friends["omar"]:
+  for ff in friends[f]:
+    if ff != "omar" and not (ff in result) and not (ff in friends["omar"]):
+      result.add(ff)
+print(result)
+```
+
+أصحاب Omar هم Maya وAdam. Maya تعرف Omar وLina، وAdam يعرف Omar بس، فالإجابة `["lina"]`.
+
+</Fragment>
+</Exercise>

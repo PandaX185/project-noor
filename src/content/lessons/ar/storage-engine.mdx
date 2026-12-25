@@ -1,0 +1,159 @@
+---
+summary: "تحت الـ SQL فيه storage engine: الجزء اللي بيحط البايتات على disk، في pages، وبيرجّعها. هتتعلم ليه الـ database بتقرا pages كاملة، والصفوف بتتحط إزاي، والـ B-tree بيعمل إيه، وليه row stores وcolumn stores بيناسبوا شغل مختلف."
+mission: "ورا مكتب السجلات فيه أرشيف ضخم من صناديق مرقّمة. محدش بيجيب ورقة واحدة. العامل بيجيب صندوق كامل، لأن المشي للأرشيف هو الحاجة البطيئة. لو فهمت الصناديق، هفهم ليه أسئلة سريعة وأسئلة بطيئة."
+minutes: 30
+needs: ["normalization"]
+takeaways:
+  - "الـ database بتقرا وتكتب في **pages** بحجم ثابت (من 4 لـ 16 KB)، لأن الـ disks والـ SSDs سريعة في الـ blocks وبطيئة في البايت الواحد."
+  - "الصفوف عايشة في pages. قراءات pages أقل معناها query أسرع، والفكرة دي لوحدها بتفسّر معظم الأداء."
+  - "الـ **B-tree** بيخلّي البيانات مترتبة في pages عشان لقاء صف واحد ياخد كام قراءة page، مش آلاف."
+  - "**Row stores** بتحط الصف كله مع بعض، وده بيناسب التطبيقات. **Column stores** بتحط كل عمود مع بعضه، وده بيناسب التحليلات."
+refs:
+  - { title: "Use The Index, Luke: a guide to database performance", url: "https://use-the-index-luke.com", note: "كتاب مجاني عن إزاي الـ databases بتلاقي الصفوف." }
+  - { title: "SQLite: file format", url: "https://www.sqlite.org/fileformat.html", note: "pages وB-trees في ملف واحد صغير وموثّق." }
+  - { title: "CMU Database Systems (Andy Pavlo)", url: "https://15445.courses.cs.cmu.edu", note: "محاضرات مجانية عن شغل الـ databases من جوّه." }
+---
+
+## ليه pages؟
+
+الـ disk (أو الـ SSD) مبيديكش بايت واحد. بيديك **block**. وسرعته مش متساوية خالص.
+
+| الذاكرة | الوقت التقريبي لوصول واحد |
+| --- | --- |
+| CPU cache | حوالي 1 nanosecond |
+| RAM | حوالي 100 nanosecond |
+| SSD | حوالي 100 microsecond (أبطأ من RAM بـ 1,000 مرة) |
+| Disk بيلف | حوالي 10 millisecond (أبطأ من RAM بـ 100,000 مرة) |
+
+فالـ database بتنظّم كل حاجة في **pages**: blocks ثابتة، عادةً 4 أو 8 أو 16 KB. كل page فيها صفوف كتير. عشان تقرا صف واحد، بتقرا الـ page بتاعته كلها. الهدف المركزي لأي engine إنه **يلمس أقل pages ممكن**. الـ pages اللي اتقرت قريب بتفضل في **buffer pool** في الـ RAM، فطلب تاني لنفس الصف أسرع بكتير.
+
+## الـ page شكلها إيه
+
+الـ page فيها header صغير، وجدول بيقول الصفوف بتبدأ منين (الـ **slots**)، والصفوف نفسها. الصفوف بأحجام مختلفة بتتحط لأن جدول الـ slots بيشاور على كل واحد. لما صف بيكبر أو بيتشال، الـ page بترتّب نفسها. ولو page امتلت، بتتـ**split** لاتنين.
+
+```text
+pages = []
+page = []
+for n in range(1, 13):
+  page.add({id: n, name: "s" + text(n)})
+  if length(page) == 4:
+    pages.add(page)
+    page = []
+target = 10
+i = 0
+reads = 0
+found = false
+while not found:
+  reads = reads + 1
+  for r in pages[i]:
+    if r["id"] == target:
+      found = true
+  i = i + 1
+direct = pages[(target - 1) // 4]
+print("scan read", reads, "pages; direct read 1 page:", direct[1])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "scan قدام قراءة مباشرة", "src": "pages = []\npage = []\nfor n in range(1, 13):\n  page.add({id: n, name: \"s\" + text(n)})\n  if length(page) == 4:\n    pages.add(page)\n    page = []\ntarget = 10\ni = 0\nreads = 0\nfound = false\nwhile not found:\n  reads = reads + 1\n  for r in pages[i]:\n    if r[\"id\"] == target:\n      found = true\n  i = i + 1\ndirect = pages[(target - 1) // 4]\nprint(\"scan read\", reads, \"pages; direct read 1 page:\", direct[1])"}]}} caption="اتناشر صف دخلوا في تلات pages، كل واحدة أربعة. عشان تلاقي الصف 10 بتفتيش الجدول، الـ engine قرا **3 pages**. ولو كان عارف إن الصف 10 في page 3 (من index)، كان هيقرا **1**. نفس الإجابة، تلت الشغل. ومع مليار صف الفرق ملايين pages قدام حوالي 4." />
+
+## الـ B-tree: pages مترتبة في شجرة
+
+الـ engine بيعرف إزاي أنهي page فيها الصف 10؟ بـ **B-tree**. تخيل شجرة كل node فيها **هو page**. الـ page اللي فوق بتقول: "الـ ids أقل من 500 من الناحية دي، والـ ids من 500 وفوق من الناحية دي". كل خطوة بتضيّق البحث، وكل node فيه مئات المؤشرات، فالشجرة **عريضة وقصيرة** جدًا. جدول بمليار صف محتاج حوالي **4 مستويات** بس، فأي صف بيتلاقي في 4 قراءات page (والمستويات اللي فوق بتفضل في الـ RAM).
+
+الأوراق (leaves) متوصلة بالترتيب، فـ**range** ("الـ ids من 100 لـ 200") بتقرا مكان واحد وبعدين بتمشي جنبه. والـ B-tree بيفضل متوازن مع دخول الصفوف وخروجها، بـ split ودمج pages. درس الـ indexes بيستخدم الفكرة دي كاملة. والأشجار في الدرس ده هي **التخزين** نفسه في بعض الـ engines (شوف الجدول).
+
+## Row stores وcolumn stores
+
+```text
+rows = [{name: "Maya", city: "Cairo", age: 20}, {name: "Omar", city: "Giza", age: 22}, {name: "Lina", city: "Cairo", age: 19}, {name: "Adam", city: "Aswan", age: 25}]
+ages = [20, 22, 19, 25]
+row_cost = 0
+total = 0
+for r in rows:
+  row_cost = row_cost + 3
+  total = total + r["age"]
+col_cost = 0
+total2 = 0
+for a in ages:
+  col_cost = col_cost + 1
+  total2 = total2 + a
+print(total, "reading", row_cost, "values from rows;", total2, "reading", col_cost, "from a column")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "نفس المجموع، تخطيطين", "src": "rows = [{name: \"Maya\", city: \"Cairo\", age: 20}, {name: \"Omar\", city: \"Giza\", age: 22}, {name: \"Lina\", city: \"Cairo\", age: 19}, {name: \"Adam\", city: \"Aswan\", age: 25}]\nages = [20, 22, 19, 25]\nrow_cost = 0\ntotal = 0\nfor r in rows:\n  row_cost = row_cost + 3\n  total = total + r[\"age\"]\ncol_cost = 0\ntotal2 = 0\nfor a in ages:\n  col_cost = col_cost + 1\n  total2 = total2 + a\nprint(total, \"reading\", row_cost, \"values from rows;\", total2, \"reading\", col_cost, \"from a column\")"}]}} caption="عشان تجمع الأعمار، تخطيط الصفوف قرا 12 قيمة، لأن كل صف شايل المدينة والاسم معاه. وتخطيط الأعمدة قرا الـ 4 أعمار بس. الجداول الحقيقية فيها خمسين عمود ومليار صف، فالفرق ضخم." />
+
+| | **Row store** (OLTP) | **Column store** (OLAP) |
+| --- | --- | --- |
+| التخطيط | الصف كله مع بعض | العمود كله مع بعضه |
+| شاطر في | تقرا أو تغيّر سجل واحد (طلب في محل) | تجمع أو تحسب متوسط أو تعدّ عبر ملايين الصفوف |
+| الضغط | مقبول | ممتاز (القيم المتشابهة جنب بعض) |
+| أمثلة | PostgreSQL وMySQL وSQL Server وSQLite | ClickHouse وDuckDB وBigQuery وSnowflake وملفات Parquet |
+
+## storage engines حقيقية
+
+| | التخطيط | حجم الـ page | ملاحظات |
+| --- | --- | --- | --- |
+| **SQLite** | B-tree لكل جدول، في ملف واحد | 4 KB افتراضي | الـ database كلها ملف واحد. بتشتغل في موبايلك ومتصفحك ومعظم الأجهزة |
+| **PostgreSQL** | **Heap** من صفوف مش مترتبة، وindexes منفصلة | 8 KB | نسخ الصفوف القديمة بتفضل لحد ما `VACUUM` ينضّفها |
+| **MySQL (InnoDB)** | الجدول **هو** B-tree مترتب بالـ primary key (clustered index) | 16 KB | البحث بالـ primary key سريع جدًا |
+| **SQL Server** | Heap أو clustered index، إنت بتختار | 8 KB | بيانات في "extents" من 8 pages |
+| **LSM engines** (RocksDB وCassandra) | الكتابة بتروح للذاكرة، وبعدين لملفات مترتبة بتتدمج في الخلفية | مش مهم | كتابة سريعة جدًا، وقراية أبطأ شوية |
+
+**ليه مختلفين؟** كل واحد اختار لهدف. SQLite عايز **البساطة**: ملف واحد ومفيش حاجة تشغّلها. InnoDB عايز بحث سريع بالـ primary key، فبيرتّب الجدول بيه. PostgreSQL بيحتفظ بنسخ قديمة عشان القرّاء والكتّاب ميستناوش بعض (درس جاي). وLSM بتدفع قراية زيادة عشان تاخد كتابة سريعة، وده بيناسب الـ logging وتدفقات الأحداث الضخمة.
+
+## ندخل أعمق: الـ buffer pool ومسار الكتابة
+
+الـ **buffer pool** هو cache الـ engine الخاص من الـ pages. هو بيقرر أنهي يطرد (غالبًا الأقل استخدامًا مؤخرًا). والـ pages المتغيّرة اسمها **dirty**، وبتتكتب على الـ disk بعدين، مش على طول. كتابتها فورًا بطيئة، فالـ durability بتتحمي بـ **log** بدالها (درس الـ recovery). ونظم التشغيل كمان بتعمل cache للملفات، فبعض الـ engines (PostgreSQL) بتعتمد عليه، وغيرها (InnoDB وSQL Server) بتستخدم direct I/O وبتدير الـ cache بتاعها.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تفتكر إن الـ query بتقرا "صف".** هي بتقرا pages. اختار عمود واحد من جدول عريض وهي لسه بتقرا pages كاملة (في row store).
+- **`SELECT *` في كل حتة.** بتنقل بيانات أكتر من اللازم، وبتمنع بعض الخطط الـ index-only.
+- **تحليلات على row store بحجم كبير.** استخدم column engine للـ aggregations الكبيرة.
+- **تخمّن في السرعة.** قِس قراءات الـ pages (درس جاي بيوريك إزاي).
+
+</Note>
+
+<Note kind="life" title="التخزين حواليك">
+
+- مكتبة: بتستعير من رف، مش صفحة واحدة من كتاب. الرف (page) هو الوحدة.
+- مكتبة صور الموبايل بتحمّل الـ thumbnails مع بعض، مش pixel pixel.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "ليه الـ databases بتقرا pages كاملة؟", o: ["كسلانة", "التخزين سريع في الـ blocks وبطيء في البايت الواحد", "الصفوف كلها بنفس الحجم", "SQL بتطلب كده"], a: 1, why: "قراءة block واحدة بتخدم صفوف كتير." },
+  { q: "الـ B-tree بيخلّي إيه ممكن؟", o: ["كتابة أسرع", "لقاء صف في كام قراءة page", "مسح الجداول", "disks أصغر"], a: 1, why: "هو عريض وقصير." },
+  { q: "أنهي تخطيط بيناسب \"متوسط العمر عبر ملايين الصفوف\"؟", o: ["Row store", "Column store", "ولا واحد", "Heap"], a: 1, why: "بيقرا العمود المطلوب بس." },
+  { q: "إيه الخاص في تخطيط جدول InnoDB؟", o: ["مفيهوش pages", "الجدول هو B-tree مترتب بالـ primary key", "هو column store", "ملف لكل صف"], a: 1, why: "clustered index." }]} />
+
+<Exercise title="عدّ القراءات">
+
+بـ 4 صفوف في الـ page و20 صف، كام page بتقراها scan عشان تلاقي الصف 18 (بالترتيب)؟ وبحث page مباشر؟ احسبها بالكود.
+<Fragment slot="solution">
+
+```text
+pages = []
+page = []
+for n in range(1, 21):
+  page.add(n)
+  if length(page) == 4:
+    pages.add(page)
+    page = []
+target = 18
+i = 0
+reads = 0
+found = false
+while not found:
+  reads = reads + 1
+  for r in pages[i]:
+    if r == target:
+      found = true
+  i = i + 1
+print(reads, 1)
+```
+
+الـ scan بتقرا 5 pages (الصفوف 17 لـ 20 في page 5)، والبحث المباشر بيقرا 1.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,238 @@
+---
+summary: "Two sorts break the n² barrier by splitting the work. Merge sort cuts the list in half, sorts each half the same way, and merges the two sorted halves in one pass; it is O(n log n) in every case. Quicksort picks a pivot, sends smaller values to one side and bigger ones to the other, and sorts each side; it is O(n log n) on average and often the fastest in practice, but bad pivots can drag it down to O(n²). When you just need the job done, the built-in `a.sort()` is already one of these, written and tuned by experts."
+mission: "The warehouse is moving to a new shelving system and I have 50,000 codes to put in order. Bubble sort would be about a billion comparisons; I would still be there next week. I need a way to sort a big list by breaking it into smaller pieces, and I want to see why that is so much faster. Show me merge sort and quicksort, and tell me when I should simply press the built-in sort."
+minutes: 45
+needs: ["simple-sorts", "recursion"]
+takeaways:
+  - "Merge sort: split the list into two halves, sort each half with the same function, then merge the two sorted halves by repeatedly taking the smaller front value. O(n log n) always, O(n) extra memory, and stable when ties take the left value."
+  - "Quicksort: choose a pivot, partition the list so smaller values end up left of it and bigger values right of it, then sort both sides. Average O(n log n), worst O(n²) when the pivot is always the smallest or largest value, O(log n) extra space for the recursion."
+  - "The log n comes from halving: n values can be cut in half about log₂ n times before only one is left. Every level of the recursion does O(n) work in total, so the whole job is O(n log n)."
+  - "The built-in `a.sort()` in Sahl, Python, JavaScript and every real language is fast and tested. Use it for real jobs; write merge sort and quicksort by hand so you understand what it is doing."
+refs:
+  - { title: "Merge sort (Wikipedia)", url: "https://en.wikipedia.org/wiki/Merge_sort", note: "The algorithm, its history and the variants." }
+  - { title: "Quicksort (Wikipedia)", url: "https://en.wikipedia.org/wiki/Quicksort", note: "Pivot choice, Hoare versus Lomuto, and the worst case." }
+  - { title: "VisuAlgo: sorting", url: "https://visualgo.net/en/sorting", note: "Run merge sort and quicksort on your own numbers and compare the counters." }
+---
+
+## Why n² is not enough
+
+Bubble sort and insertion sort compare neighbours again and again: on 50,000 codes that is over a billion comparisons. The two sorts in this lesson never do that. They share one idea: cut the problem into smaller problems, solve those the same way, and put the answers back together. That idea is called **divide and conquer**, and it is the first time sorting stops being quadratic.
+
+Watch the two of them first, then we will read the code.
+
+<Sim name="sortviz" opts={{"algos": ["merge", "quick"], "start": [5, 1, 4, 2, 8, 3]}} caption="Press Merge sort: single bars merge into sorted runs of 2, then 4, then all 6. The message line names the two runs being merged each time. Then press Quicksort: the last bar is the pivot, and it lands where it belongs with smaller values on its left. Compare the two counters at the end." />
+
+## Merge sort: split, sort, merge
+
+The whole algorithm is three sentences: a list of 0 or 1 value is already sorted; otherwise split the list in half, sort each half, and merge the two sorted halves into one.
+
+The magic is in the **merge**. Two lists that are already sorted can be merged in one pass: compare their front values, take the smaller one, and move on to the next. When one list runs out, copy what is left of the other. Every value is touched once, so merging costs O(n).
+
+```text
+function merge(left, right):
+  out = []
+  i = 0
+  j = 0
+  nl = length(left)
+  nr = length(right)
+  while i < nl and j < nr:
+    if left[i] <= right[j]:
+      out.add(left[i])
+      i = i + 1
+    else:
+      out.add(right[j])
+      j = j + 1
+  while i < nl:
+    out.add(left[i])
+    i = i + 1
+  while j < nr:
+    out.add(right[j])
+    j = j + 1
+  return out
+print(merge([1, 4, 7, 10], [2, 3, 9]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Merging two sorted lists", "src": "function merge(left, right):\n  out = []\n  i = 0\n  j = 0\n  nl = length(left)\n  nr = length(right)\n  while i < nl and j < nr:\n    if left[i] <= right[j]:\n      out.add(left[i])\n      i = i + 1\n    else:\n      out.add(right[j])\n      j = j + 1\n  while i < nl:\n    out.add(left[i])\n    i = i + 1\n  while j < nr:\n    out.add(right[j])\n    j = j + 1\n  return out\nprint(merge([1, 4, 7, 10], [2, 3, 9]))"}]}} caption="Left holds 1, 4, 7, 10 and right holds 2, 3, 9. Fronts compare: 1 and 2, take 1; 4 and 2, take 2; 4 and 3, take 3; 4 and 9, take 4; 7 and 9, take 7; 10 and 9, take 9. Now the right list is empty, so the second `while` copies the leftover 10. Result: 1, 2, 3, 4, 7, 9, 10. Six comparisons for seven values, not twenty-one." />
+
+Three loops, three jobs: the first compares fronts while both lists have values, the second and third copy whatever is left over. The `<=` takes the left value when two fronts are equal, so equal values keep their original order: merge sort is **stable**.
+
+## Sorting the halves: the function calls itself
+
+Sorting the halves is the same problem on a shorter list, so `merge_sort` calls itself. Sahl has no slicing, so a small helper `half(a, start, end)` copies the positions from `start` up to `end` into a new list. Then:
+
+- `n = length(a)`. If `n <= 1` that is the base case: one value or none is already sorted, return it.
+- `mid = n // 2` splits the list into a left half `half(a, 0, mid)` and a right half `half(a, mid, n)`.
+- Each half is sorted by calling `merge_sort` again, and `merge` puts the two results together.
+
+```text
+function half(a, start, end):
+  out = []
+  i = start
+  while i < end:
+    out.add(a[i])
+    i = i + 1
+  return out
+function merge(left, right):
+  out = []
+  i = 0
+  j = 0
+  nl = length(left)
+  nr = length(right)
+  while i < nl and j < nr:
+    if left[i] <= right[j]:
+      out.add(left[i])
+      i = i + 1
+    else:
+      out.add(right[j])
+      j = j + 1
+  while i < nl:
+    out.add(left[i])
+    i = i + 1
+  while j < nr:
+    out.add(right[j])
+    j = j + 1
+  return out
+function merge_sort(a):
+  n = length(a)
+  if n <= 1:
+    return a
+  mid = n // 2
+  left = merge_sort(half(a, 0, mid))
+  right = merge_sort(half(a, mid, n))
+  return merge(left, right)
+print(merge_sort([5, 1, 4, 2, 8, 3]))
+print(merge_sort([]))
+print(merge_sort([7]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Same function, smaller lists", "src": "function half(a, start, end):\n  out = []\n  i = start\n  while i < end:\n    out.add(a[i])\n    i = i + 1\n  return out\nfunction merge(left, right):\n  out = []\n  i = 0\n  j = 0\n  nl = length(left)\n  nr = length(right)\n  while i < nl and j < nr:\n    if left[i] <= right[j]:\n      out.add(left[i])\n      i = i + 1\n    else:\n      out.add(right[j])\n      j = j + 1\n  while i < nl:\n    out.add(left[i])\n    i = i + 1\n  while j < nr:\n    out.add(right[j])\n    j = j + 1\n  return out\nfunction merge_sort(a):\n  n = length(a)\n  if n <= 1:\n    return a\n  mid = n // 2\n  left = merge_sort(half(a, 0, mid))\n  right = merge_sort(half(a, mid, n))\n  return merge(left, right)\nprint(merge_sort([5, 1, 4, 2, 8, 3]))\nprint(merge_sort([]))\nprint(merge_sort([7]))"}]}} caption="5, 1, 4, 2, 8, 3 splits into 5, 1, 4 and 2, 8, 3, and each of those splits again until every piece has one value. On the way back up, 5 and 1, 4 merge into 1, 4, 5, and 2 and 8, 3 merge into 2, 3, 8. The last merge gives 1, 2, 3, 4, 5, 8. The empty list and the one-value list come straight back unchanged: those are the base cases." />
+
+Why is this fast? A list of n values can be halved about log₂ n times before it has one value, so the recursion has about log₂ n levels. On each level the merges together touch every value once, which is O(n) work. Multiply: O(n log n). This holds for every input, sorted or backwards or random, because the split is always by position.
+
+## Quicksort: pick a pivot and divide
+
+Quicksort does the work on the way down instead of on the way up. Pick one value as the **pivot** (here always the last value of the range). Walk through the range; every value smaller than the pivot goes to the left part, every value bigger stays on the right. At the end, put the pivot between the two parts. It is now in its final position: everything to its left is smaller, everything to its right is bigger. Then sort the left part and the right part the same way. No merge step is needed at the end.
+
+```text
+function partition(a, lo, hi):
+  pivot = a[hi]
+  i = lo
+  for j in range(lo, hi):
+    if a[j] < pivot:
+      temp = a[i]
+      a[i] = a[j]
+      a[j] = temp
+      i = i + 1
+  temp = a[i]
+  a[i] = a[hi]
+  a[hi] = temp
+  return i
+function quick(a, lo, hi):
+  if lo < hi:
+    p = partition(a, lo, hi)
+    quick(a, lo, p - 1)
+    quick(a, p + 1, hi)
+  return a
+a = [5, 1, 4, 2, 8, 3]
+print(quick(a, 0, length(a) - 1))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Partition around 3, then around 4 and 5", "src": "function partition(a, lo, hi):\n  pivot = a[hi]\n  i = lo\n  for j in range(lo, hi):\n    if a[j] < pivot:\n      temp = a[i]\n      a[i] = a[j]\n      a[j] = temp\n      i = i + 1\n  temp = a[i]\n  a[i] = a[hi]\n  a[hi] = temp\n  return i\nfunction quick(a, lo, hi):\n  if lo < hi:\n    p = partition(a, lo, hi)\n    quick(a, lo, p - 1)\n    quick(a, p + 1, hi)\n  return a\na = [5, 1, 4, 2, 8, 3]\nprint(quick(a, 0, length(a) - 1))"}]}} caption="The first pivot is 3, the last value. 1 and 2 move to its left, 5, 8 and 4 stay on its right, and 3 lands at position 2: 1, 2, 3, 5, 8, 4. The left part 1, 2 is finished with one more partition. The right part 5, 8, 4 picks pivot 4, which leaves 4, 8, 5; then 8, 5 picks pivot 5 and becomes 5, 8. Sorted: 1, 2, 3, 4, 5, 8. There was no merge at the end: every pivot was already home." />
+
+`partition` keeps `i` as the first position of the big-values part. Every `a[j]` that is smaller than the pivot is swapped back to position `i`, and `i` moves one step right. When the loop ends, positions before `i` are all smaller and positions from `i` on are all bigger; one last swap puts the pivot at `i`. The function returns `i`, and `quick` calls itself on `lo` to `p - 1` and on `p + 1` to `hi`: the pivot itself is skipped because it is already in place.
+
+## The built-in sort: when not to write it yourself
+
+In real programs you rarely type quicksort. You call the built-in sort, which has been written, tested and tuned by people who did nothing else for years. In Sahl, `a.sort()` sorts numbers and words, in place.
+
+```text
+numbers = [5, 1, 4, 2, 8, 3]
+numbers.sort()
+print(numbers)
+words = ["pear", "apple", "fig"]
+words.sort()
+print(words)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Numbers and words", "src": "numbers = [5, 1, 4, 2, 8, 3]\nnumbers.sort()\nprint(numbers)\nwords = [\"pear\", \"apple\", \"fig\"]\nwords.sort()\nprint(words)"}]}} caption="The numbers come out as 1, 2, 3, 4, 5, 8 and the words as apple, fig, pear in alphabetical order. `sort()` returns nothing: it changes the list itself, the same way Python's `list.sort()` does. In Python and JavaScript the built-in sort is Timsort, a tuned merge sort that notices runs that are already in order. Write merge sort and quicksort on small lists until their shapes feel natural, then let the library do the heavy lifting." />
+
+## What it costs
+
+| | Merge sort | Quicksort |
+| --- | --- | --- |
+| Idea | split in half, sort halves, merge | pivot, partition, sort both sides |
+| Best case | O(n log n) | O(n log n) |
+| Average | O(n log n) | O(n log n) |
+| Worst case | O(n log n) | O(n²) |
+| Extra memory | O(n) for the merges | O(log n) on the call stack |
+| Stable | yes | no |
+| Speed in practice | steady | usually the fastest |
+
+Compare with the simple sorts: n = 1,000,000 gives about 20 million steps for O(n log n) against about 500 billion for O(n²). That is the difference between a second and a day.
+
+## Going deeper: when quicksort trips
+
+- **The worst case.** If the pivot is always the smallest or the largest value, `partition` puts everything on one side and nothing on the other. The range shrinks by one value per call: n + (n - 1) + ... = O(n²), and the recursion goes n levels deep, which can overflow the call stack on a big list.
+- **How the worst case happens by accident.** An already sorted list with pivot = last value is exactly that case. The fix is to choose a better pivot: swap a random value with `a[hi]` before partitioning, or take the median of the first, middle and last values. With a random pivot the bad case becomes vanishingly unlikely.
+- **Why quicksort is still popular.** It partitions in place with no extra list, has small constants, and is cache-friendly, so on average data it often beats merge sort.
+- **The lower bound.** Any sort that learns about the data only by comparing pairs needs at least about n log₂ n comparisons in the worst case. So O(n log n) is as good as comparison sorting gets; the next lesson, counting sort, gets past it by not comparing at all.
+- **Stability matters more than it looks.** To sort a list of people by score and keep equal scores in name order: first sort by name, then sort by score with a stable sort. Merge sort keeps that promise; plain quicksort does not.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the leftover loops in merge.** When the first `while` ends, one list still holds values. Without the two cleanup loops those values silently vanish and the output is too short.
+- **Wrong half boundaries.** `half(a, 0, mid)` and `half(a, mid, length(a))` together cover every position exactly once. Overlap repeats a value; a gap loses one; passing the whole list back to itself recurses forever.
+- **Picking the last value as pivot on sorted data.** That is the O(n²) worst case. Use a random or middle pivot, or shuffle first.
+- **Using `<=` in the quicksort test.** With `a[j] <= pivot` all the equal values go to the left, and on a list of identical values every partition is as lopsided as possible: O(n²). Keep the strict `<`.
+- **Writing a quadratic sort for real data.** If a library sort exists, use it. Save the hand-written versions for learning and interviews.
+
+<Note kind="life" title="Fast sorts around you">
+
+- Every contact list, shop's cheapest-first page and search result is ordered by a built-in sort, which is a divide-and-conquer sort under the hood (Timsort is merge sort plus insertion sort).
+- Databases sorting a file bigger than memory use **external merge sort**: sort chunks that fit in RAM, then merge them two at a time.
+- A leaderboard sorted by score, then by name, leans on stability: sort by name first, then by score, and ties come out alphabetical.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is the running time of merge sort in the worst case?", o: ["O(n²)", "O(n log n)", "O(n)", "O(log n)"], a: 1, why: "Merge sort always splits the list in half by position, so the recursion has about log₂ n levels and each level merges every value once: O(n log n) on every input." },
+  { q: "What does `merge(left, right)` do when `left[i]` equals `right[j]` and why?", o: ["Takes the left value, so equal values keep their original order", "Takes the right value, because it is smaller", "Takes both at once", "Skips both because they are duplicates"], a: 0, why: "With `<=` the left front wins a tie. Since the left half comes earlier in the original list, equal values stay in their original order and the sort is stable." },
+  { q: "Which situation makes quicksort as slow as O(n²)?", o: ["The list has many duplicate values", "The pivot is the smallest or largest value on every call", "The list has an even length", "The list is stored in a list instead of an array"], a: 1, why: "Then one side of the partition gets everything and the other gets nothing, so the range shrinks by only one value per call: n + (n - 1) + ... steps." },
+  { q: "In quicksort, what is true about the pivot after `partition` returns its position `p`?", o: ["It is in its final sorted position", "It is always at the start of the list", "It still has to be merged with the other values", "It is removed from the list"], a: 0, why: "Everything before `p` is smaller than the pivot and everything after `p` is bigger, so the pivot will not move again. Only the two sides still need sorting." },
+  { q: "Why is merge sort stable while the quicksort in this lesson is not?", o: ["Merge sort never compares equal values", "Merge takes the left value on a tie, while quicksort swaps values across long distances", "Quicksort works only on numbers", "Merge sort uses the built-in sort inside"], a: 1, why: "Merge sort builds the result left to right and keeps ties in their original order. Quicksort's swaps move values past their equals, so their order is lost." }]} />
+
+<Exercise title="Merge three sorted deliveries">
+
+Three sorted lists arrive: `[1, 4, 9]`, `[2, 3, 10]` and `[0, 7]`. Write `merge(left, right)` once, merge the first two lists, then merge that result with the third, and print the final list. Try to predict the output before you run it.
+<Fragment slot="solution">
+
+```text
+function merge(left, right):
+  out = []
+  i = 0
+  j = 0
+  nl = length(left)
+  nr = length(right)
+  while i < nl and j < nr:
+    if left[i] <= right[j]:
+      out.add(left[i])
+      i = i + 1
+    else:
+      out.add(right[j])
+      j = j + 1
+  while i < nl:
+    out.add(left[i])
+    i = i + 1
+  while j < nr:
+    out.add(right[j])
+    j = j + 1
+  return out
+first = merge([1, 4, 9], [2, 3, 10])
+print(merge(first, [0, 7]))
+```
+The first merge gives `[1, 2, 3, 4, 9, 10]`. Merging that with `[0, 7]`: 0 from the right, then 1, 2, 3, 4 from the left, then 7 from the right, then the leftover 9 and 10. The output is `[0, 1, 2, 3, 4, 7, 9, 10]`. This is exactly how external merge sort combines many sorted chunks: two at a time.
+
+</Fragment>
+</Exercise>

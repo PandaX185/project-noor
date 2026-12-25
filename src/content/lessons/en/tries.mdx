@@ -1,0 +1,270 @@
+---
+summary: "A hash table finds a word in a blink. Ask it for every word that starts with \"ca\", though, and it has to read everything. A trie shares the beginnings of words, so both questions are quick. It is the tree behind autocomplete, and small enough to draw on paper."
+mission: "Customers at the warehouse search by the first letters of what they want, and the old list of names takes forever. I want a cabinet where every beginning of a word has its own box, so \"show me everything that starts with ca\" is instant. Lay it out for me?"
+minutes: 40
+needs: ["trees", "hash-tables"]
+takeaways:
+  - "A trie is a tree of prefixes: the path from the top box to a box spells that box's prefix. The top box is the empty prefix."
+  - "A dot on a box marks the end of a word. One word can be the start of another, like car and cart, so the dot is what makes a word a word."
+  - "Insert and lookup walk down one box per letter: O(L) for a word of L letters, whether the trie holds ten words or ten million. Listing the words with a prefix costs O(L + k), where k is the letters in the answers."
+  - "Memory is about one box per distinct prefix, roughly the size of the words themselves. Compressed tries, suffix trees and Aho–Corasick are built on the same idea."
+refs:
+  - { title: "Trie (Wikipedia)", url: "https://en.wikipedia.org/wiki/Trie", note: "History, pictures and the many kinds of trie." }
+  - { title: "NIST Dictionary of Algorithms: trie", url: "https://xlinux.nist.gov/dads/HTML/trie.html", note: "A short, precise definition you can check yourself against." }
+  - { title: "LeetCode 208: Implement Trie", url: "https://leetcode.com/problems/implement-trie-prefix-tree/", note: "Write insert and search yourself, now that you know how." }
+---
+
+## The problem: "show me what starts with ca"
+
+You type two letters into a search box and a list drops down: cat, car, cart. You have seen it a thousand times. How does it answer before you even finish typing?
+
+Ask the structures you already know, and each one stumbles on the same word: *start*.
+
+- **A hash table** finds a whole key in one step. But "ca" is not a key, it is only the beginning of keys. To list the words that start with "ca", it has to look at every word.
+- **A sorted list** can jump near "ca" with binary search. But adding one new word means shifting everything after it: O(n).
+- **A balanced tree** could do it, but it compares whole words at every step, which is far more than this question needs.
+
+So store the words in a way that makes the **beginning** of a word the easy part to reach: share the beginnings between words.
+
+## A tree of prefixes
+
+Put cat, car, cart and dog together, and write each word once, as a path from a single top box. Where two words begin the same way, they share the boxes until they part.
+
+The result is called a **trie**, from reTRIEval. Most people say "try" to rhyme with "tree", and some say "tree". Either way, two marks carry the whole idea:
+
+- Every **box** is a prefix. The letters on the path from the top to the box spell it. The first box at the top is the empty prefix, where every word starts.
+- A small **dot** on a box means "a word ends here".
+
+Why the dot? Because a word is allowed to be the start of another one. Both car and cart end inside the same branch, and without the dot you could not tell whether car itself is a word or only a step towards cart.
+
+> From a box, every outgoing edge takes one letter. A box has at most one child per letter, and a dot says that the prefix spelled so far is a complete word.
+
+Try it. Add a word, press Find, or press any box.
+
+<Sim name="trieviz" opts={{"words": ["cat", "car", "cart", "dog"]}} caption="Press a box to see which words sit below it. Add a word like cow or dare and watch how many new boxes it needs. Then type ca in the second field and press Find." />
+
+## Insert: walk, and make what is missing
+
+To put a word in, start at the top box and read the word one letter at a time:
+
+1. If there is a child with this letter, go to it.
+2. If there is not, make a new box for it and go there.
+3. After the last letter, put a dot on the box you are standing on.
+
+In Sahl a box is a record: its keys are letters and its values are the boxes below. The dot is a key called `"end"`.
+
+```text
+root = {}
+node = root
+for ch in "cart":
+  if ch in node:
+    node = node[ch]
+  else:
+    node[ch] = {}
+    node = node[ch]
+node["end"] = true
+print(root)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One word, three new boxes", "src": "root = {}\nnode = root\nfor ch in \"cart\":\n  if ch in node:\n    node = node[ch]\n  else:\n    node[ch] = {}\n    node = node[ch]\nnode[\"end\"] = true\nprint(root)"}]}} caption="root is the top box. Only c, a and t had to be made; there was nothing to share with yet." />
+
+## Look up a word
+
+It is the same walk, with a question at the end:
+
+1. Go down the letters. If a letter has no box, the answer is **no**, and you can stop right there.
+2. After the last letter, the answer is **yes** only if the box has a dot.
+
+```text
+function insert(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      node[ch] = {}
+    node = node[ch]
+  node["end"] = true
+function find(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      return false
+    node = node[ch]
+  return "end" in node
+root = {}
+for word in ["cat", "car", "cart", "dog"]:
+  insert(root, word)
+print(find(root, "car"))
+print(find(root, "ca"))
+print(find(root, "cow"))
+print(find(root, "dog"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Four questions", "src": "function insert(root, word):\n  node = root\n  for ch in word:\n    if not (ch in node):\n      node[ch] = {}\n    node = node[ch]\n  node[\"end\"] = true\nfunction find(root, word):\n  node = root\n  for ch in word:\n    if not (ch in node):\n      return false\n    node = node[ch]\n  return \"end\" in node\nroot = {}\nfor word in [\"cat\", \"car\", \"cart\", \"dog\"]:\n  insert(root, word)\nprint(find(root, \"car\"))\nprint(find(root, \"ca\"))\nprint(find(root, \"cow\"))\nprint(find(root, \"dog\"))"}]}} caption="cow stops at the missing o. ca finds every box but fails at the end, because the box for a has no dot. And car is found, although longer words continue below it." />
+
+A lookup does at most one step per letter. That is why it takes O(L), where L is the length of the word, whatever the size of the trie. The hash table is just as fast for a whole word. The difference is that a trie can also answer the next question.
+
+## All words with a prefix
+
+This is the job a hash table cannot do. There are two stages:
+
+1. **Walk down the prefix**, exactly as in a lookup. If a letter is missing, no word starts like this: return an empty list.
+2. **Stand on that box and visit everything below it**, collecting the boxes that have a dot. That is a depth-first walk, the same one you met on trees: go down each branch, come back up, try the next.
+
+```text
+function insert(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      node[ch] = {}
+    node = node[ch]
+  node["end"] = true
+function collect(node, prefix, out):
+  if "end" in node:
+    out.add(prefix)
+  for ch in node:
+    if ch != "end":
+      collect(node[ch], prefix + ch, out)
+function under(root, prefix):
+  node = root
+  for ch in prefix:
+    if not (ch in node):
+      return []
+    node = node[ch]
+  out = []
+  collect(node, prefix, out)
+  return out
+root = {}
+for word in ["cat", "car", "cart", "dog"]:
+  insert(root, word)
+print(under(root, "ca"))
+print(under(root, "car"))
+print(under(root, "do"))
+print(under(root, "z"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "What starts with ca", "src": "function insert(root, word):\n  node = root\n  for ch in word:\n    if not (ch in node):\n      node[ch] = {}\n    node = node[ch]\n  node[\"end\"] = true\nfunction collect(node, prefix, out):\n  if \"end\" in node:\n    out.add(prefix)\n  for ch in node:\n    if ch != \"end\":\n      collect(node[ch], prefix + ch, out)\nfunction under(root, prefix):\n  node = root\n  for ch in prefix:\n    if not (ch in node):\n      return []\n    node = node[ch]\n  out = []\n  collect(node, prefix, out)\n  return out\nroot = {}\nfor word in [\"cat\", \"car\", \"cart\", \"dog\"]:\n  insert(root, word)\nprint(under(root, \"ca\"))\nprint(under(root, \"car\"))\nprint(under(root, \"do\"))\nprint(under(root, \"z\"))"}]}} caption="Three words: cat, car, cart. Look at the answer for car: the box itself is a word and it still has a child, so car comes before cart. And z returns an empty list at once." />
+
+The program never looks at the dog side of the trie. It reads the prefix once, then only the part of the tree that holds answers. That is why search boxes can suggest words after two letters without reading a whole dictionary.
+
+## What it costs
+
+Let L be the number of letters in the word or prefix, and k the total letters in the words you get back.
+
+| Job | Cost | Why |
+| --- | --- | --- |
+| Insert a word | O(L) | one box per letter, never a step sideways |
+| Look up a word | O(L) | the same walk; a missing letter ends it early |
+| List the words with a prefix | O(L + k) | down the prefix, then only the subtree under it |
+| Check whether any word starts with a prefix | O(L) | the walk either arrives or fails |
+
+Notice what is missing from these costs: the number of words. "cat" takes three steps in a trie with four words and in a trie with four million.
+
+Memory is one box per distinct prefix. Sharing makes it less than the words laid out end to end, and at worst it is about the same: every box belongs to at least one word. Compare that with a hash table, which stores each word once too. So the trie is not a memory trick. It is a way to keep the words available *in alphabetical neighbourhoods*.
+
+```text
+function insert(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      node[ch] = {}
+    node = node[ch]
+  node["end"] = true
+function count(node):
+  n = 1
+  for ch in node:
+    if ch != "end":
+      n = n + count(node[ch])
+  return n
+words = ["tea", "ten", "to", "in", "inn"]
+root = {}
+letters = 0
+for word in words:
+  insert(root, word)
+  letters = letters + length(word)
+print("letters typed:", letters)
+print("boxes in the trie:", count(root))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Thirteen letters, nine boxes", "src": "function insert(root, word):\n  node = root\n  for ch in word:\n    if not (ch in node):\n      node[ch] = {}\n    node = node[ch]\n  node[\"end\"] = true\nfunction count(node):\n  n = 1\n  for ch in node:\n    if ch != \"end\":\n      n = n + count(node[ch])\n  return n\nwords = [\"tea\", \"ten\", \"to\", \"in\", \"inn\"]\nroot = {}\nletters = 0\nfor word in words:\n  insert(root, word)\n  letters = letters + length(word)\nprint(\"letters typed:\", letters)\nprint(\"boxes in the trie:\", count(root))"}]}} caption="tea and ten share te, in and inn share in. The top box is counted too, so 8 boxes below it. Shorter words placed early share more." />
+
+## Going deeper: tries that think bigger
+
+### Compressed tries
+
+A word like "rhythm" with no neighbours makes a long chain of boxes with one child each, and that is wasted space. A **compressed trie** (also called a radix tree) keeps only the boxes where the path branches or a word ends, and writes the skipped letters along the edge: one edge labelled "hythm". Internet routers store their route tables this way, and so do some file systems, because "which of these network prefixes is the longest match for this address?" is a trie question.
+
+### Suffix trees
+
+Insert every suffix of a text into a trie and you get a **suffix tree**. "banana" gives banana, anana, nana, ana, na, a. Now any substring you like is a prefix of one of those suffixes, so "is nana in here, and where?" is a prefix walk followed by reading the positions stored below. That is how huge genomes are searched for a gene in seconds. Real suffix trees are compressed, for the reason above.
+
+### Aho–Corasick
+
+What if you have a thousand words to look for in one long text: a list of banned words, or virus signatures? Aho–Corasick builds one trie from all the words, then reads the text once, following failure links when a letter does not fit. Every match is reported in time proportional to the text, not to the text times the words. Spam filters, intrusion detectors and "find all" buttons use it.
+
+### Autocomplete with counts
+
+In an ordinary trie, one box may have thousands of words below it, and a search box wants only the five most popular. Store in each box a short list of the best completions below it (or just a count of words), and update those lists while inserting. Then a suggestion is one walk down the prefix plus a quick read: no subtree walk at all. The costs we calculated are for the basic trie; real systems add these small extras on top.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the end dot.** Then ca looks like a word, because a path exists. A path is a prefix; the dot is a word.
+- **Thinking that words live only at the leaves.** cat and car both end at boxes that still have children.
+- **Using the trie to compare whole keys.** It does not sort or hash anything. It groups keys by their first letters, one letter per level.
+- **Expecting a prefix listing to always be O(L).** It is O(L + k), and k can be as large as the whole dictionary if the prefix is empty.
+- **Inserting a word twice and expecting a second copy.** Nothing is added: the boxes and the dot are already there.
+
+</Note>
+
+<Note kind="life" title="Tries around you">
+
+- The search box on your phone: contacts and apps are filtered by prefix with every letter you type.
+- The address bar of a browser, offering the sites you visit most that start with what you typed.
+- Autocorrect dictionaries and T9 keypads, finding the words that fit a pattern of letters.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a dot on a box mean?", o: ["The box is the newest one", "A word ends at this box", "The box has no children", "The box is the top of the trie"], a: 1, why: "A dot marks a complete word. Boxes without one are only prefixes on the way to longer words." },
+  { q: "Which question does a hash table answer slowly but a trie answers fast?", o: ["Is the word cat stored?", "How many words are stored?", "Which words start with ca?", "Is there any word at all?"], a: 2, why: "A hash table works on whole keys, so a prefix means checking every word. A trie walks to ca and reads the subtree." },
+  { q: "A trie holds four million words. About how many steps does looking up cat take?", o: ["Four million", "About four", "Three, one per letter", "It depends on where cat sits"], a: 2, why: "One box down per letter: c, a, t. The number of words never enters the cost." },
+  { q: "You insert a word that is already in the trie. What happens?", o: ["A second copy is added", "The word is moved to the front", "Every box is rebuilt", "Nothing new is made, the path and the dot are already there"], a: 3, why: "Insert only creates boxes that are missing. An existing path is left as it is." }]} />
+
+<Exercise title="Two prefixes">
+
+A list of words is `["tea", "ten", "to", "in", "inn"]`. Put them all in a trie, then print the words that start with `"te"`, and then print how many words start with `"in"`. Reuse `insert`, `collect` and `under` from the lesson.
+<Fragment slot="solution">
+
+```text
+function insert(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      node[ch] = {}
+    node = node[ch]
+  node["end"] = true
+function collect(node, prefix, out):
+  if "end" in node:
+    out.add(prefix)
+  for ch in node:
+    if ch != "end":
+      collect(node[ch], prefix + ch, out)
+function under(root, prefix):
+  node = root
+  for ch in prefix:
+    if not (ch in node):
+      return []
+    node = node[ch]
+  out = []
+  collect(node, prefix, out)
+  return out
+root = {}
+for word in ["tea", "ten", "to", "in", "inn"]:
+  insert(root, word)
+print(under(root, "te"))
+print(length(under(root, "in")))
+```
+Each `under` call walks two or three boxes and then reads one small subtree, so the whole program works in time proportional to the words it prints. Inserting all five words walks 13 letters and leaves 9 boxes: the 8 below the top one, plus the top one.
+
+</Fragment>
+</Exercise>

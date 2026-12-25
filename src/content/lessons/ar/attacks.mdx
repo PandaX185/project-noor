@@ -1,0 +1,168 @@
+---
+summary: "كل حاجة على الشبكة هدف لحد. الدرس ده عن الدفاع: الـ firewall بيعمل إيه فعلًا، والهجمات الشائعة (phishing وتخمين الباسوردات وDDoS وman-in-the-middle وSQL injection وXSS)، والعادات اللي بتوقّف معظمها. بيسمّي الهجمات عشان تدافع ضدها، ومبيشرحش أبدًا إزاي تنفّذ واحدة."
+mission: "البوسطة مؤتمنة على جوابات الكل، فهي كمان هدف: طوابع مزورة، وطرود بعناوين راجعة كاذبة، وزحمة برّا بس عشان تسد الباب، وغريب بيجرّب كل مفتاح في سلسلة. الحراس مش هيقدروا يوقفوا كل حاجة، لكن مجموعة عادات صغيرة بتوقّف معظمها. عايز أتعلم الأخطار بالاسم، والدفاع عن كل واحد."
+minutes: 34
+needs: ["tls", "cdn"]
+takeaways:
+  - "الـ **Security** عن **الناس** و**الأخطاء** أكتر من الاختراق الذكي: معظم الاختراقات بتبدأ بـ phishing أو باسوردات ضعيفة أو متكررة أو software من غير patch أو إعداد غلط."
+  - "الـ **firewall** بيسمح أو بيحجب traffic بقواعد (عنوان وport وحالة). الـ **deny** افتراضي، واسمح بالمطلوب بس."
+  - "اعرف الهجمات الرئيسية: **phishing** وbrute force وDDoS وman-in-the-middle وinjection (SQL وXSS) وmalware. كل واحدة ليها دفاع قياسي."
+  - "المبادئ: **least privilege** و**defence in depth** (طبقات كتير) والـ **patching** والـ **two-factor authentication** والـ **backups** والـ **encryption**."
+refs:
+  - { title: "OWASP Top 10", url: "https://owasp.org/www-project-top-ten/", note: "أشهر مخاطر أمان الويب، بتتحدّث باستمرار." }
+  - { title: "Have I Been Pwned", url: "https://haveibeenpwned.com", note: "اتأكد لو إيميلك ظهر في تسريب بيانات." }
+  - { title: "CISA: Cybersecurity basics", url: "https://www.cisa.gov/topics/cybersecurity-best-practices", note: "إرشادات عملية غير تقنية للكل." }
+---
+
+## الـ Firewalls
+
+الـ **firewall** بيقعد بين شبكات (أو على جهاز واحد) وبيقرر أنهي traffic يعدّي، بـ **قواعد**: المصدر والوجهة وport وprotocol.
+
+```text
+rules = [[443, "allow"], [80, "allow"], [22, "deny"]]
+function check(port):
+  for r in rules:
+    if r[0] == port:
+      return r[1]
+  return "deny (the default)"
+for port in [443, 22, 3306, 80]:
+  print("port", port, "->", check(port))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "الـ deny الافتراضي", "src": "rules = [[443, \"allow\"], [80, \"allow\"], [22, \"deny\"]]\nfunction check(port):\n  for r in rules:\n    if r[0] == port:\n      return r[1]\n  return \"deny (the default)\"\nfor port in [443, 22, 3306, 80]:\n  print(\"port\", port, \"->\", check(port))"}]}} caption="بوابات الويب (443 وـ80) اتسمح بيها، وSSH (22) اتحجب صراحةً، وport الـ database (3306)، اللي مفيش قاعدة اتكلمت عنه، اترفض **بالـ default**. ده أأمن موقف: كل حاجة ممنوعة إلا لو قاعدة قالت غير كده، فخدمة منسية بتفضل مخفية." />
+
+| النوع | بيعمل إيه |
+| --- | --- |
+| **Packet filter (stateless)** | بيبص على كل packet لوحدها: عناوين وports |
+| **Stateful** | بيفتكر الاتصالات: رد على حاجة **إنت** بدأتها بيتسمح بيه، وpacket داخلة محدش طلبها لأ (زي جدول NAT) |
+| **Application / next-generation (NGFW)، WAF** | بيفهم protocols: بيحجب أنماط SQL injection في HTTP وتطبيقات معينة وmalware |
+| **Host firewall** | بيشتغل على كل جهاز، فاختراق جهاز مبيتنشرش بحرية |
+
+الحقيقيين: **Linux** `nftables`/`iptables` (مع `ufw` أو `firewalld` كواجهات ودودة)، و**Windows Defender Firewall**، و**macOS** `pf` وApplication Firewall بتاعه، وكمان **security groups** في الـ cloud (AWS وAzure وGoogle)، و**WAFs** (Cloudflare وAWS WAF وModSecurity). **الفكرة** متطابقة، والـ **tooling** مختلف: Linux بتدّي أكبر تحكم، وWindows بيتكامل مع المستخدمين والتطبيقات، وmacOS بتسأل لكل تطبيق.
+
+**الـ firewall مش كفاية**: مبيقدرش يعرف لو request ويب مسموحة شايلة هجوم، ومبيساعدش لما حد يبقى جوّه أصلًا.
+
+## هجمات شائعة، والدفاع عن كل واحدة
+
+### Phishing والهندسة الاجتماعية
+
+إيميل أو رسالة أو موقع مزيّف بيخدع شخص عشان يدّي باسورد أو يدفع فلوس. أضعف حلقة هي إنسان تحت ضغط، فالمهاجمين بيخترعوا استعجال ("حسابك هيتقفل"). **الدفاع:** افحص المرسل والـ **domain** (مش القفل)، وعمرك ما تسجّل دخول من رابط في رسالة، واستخدم **two-factor authentication** (باسورد مسروق وقتها مش كفاية)، وفضّل **passkeys** أو مفاتيح أمان، اللي مينفعش تتكتب في موقع مزيّف.
+
+### هجمات الباسوردات
+
+الـ **Brute force** بيجرّب تخمينات كتير. والـ **Credential stuffing** بيجرّب باسوردات اتسربت من موقع على مواقع تانية، لأن الناس بتكرر الباسوردات.
+
+```text
+limit = 3
+counts = {}
+for ip in ["1.1.1.1", "1.1.1.1", "2.2.2.2", "1.1.1.1", "1.1.1.1", "2.2.2.2"]:
+  if ip in counts:
+    counts[ip] = counts[ip] + 1
+  else:
+    counts[ip] = 1
+  if counts[ip] > limit:
+    print(ip, "attempt", counts[ip], "-> blocked")
+  else:
+    print(ip, "attempt", counts[ip], "-> allowed")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "بطّأهم", "src": "limit = 3\ncounts = {}\nfor ip in [\"1.1.1.1\", \"1.1.1.1\", \"2.2.2.2\", \"1.1.1.1\", \"1.1.1.1\", \"2.2.2.2\"]:\n  if ip in counts:\n    counts[ip] = counts[ip] + 1\n  else:\n    counts[ip] = 1\n  if counts[ip] > limit:\n    print(ip, \"attempt\", counts[ip], \"-> blocked\")\n  else:\n    print(ip, \"attempt\", counts[ip], \"-> allowed\")"}]}} caption="أول تلات محاولات من `1.1.1.1` اتسمح بيهم، والرابعة اتحجبت، بينما `2.2.2.2`، اللي جرّب مرتين بس، متأثرش. تحديد المحاولات اسمه **rate limiting**، وبيخلّي تخمين ملايين الباسوردات مش عملي. **الدفاع:** باسوردات طويلة و**فريدة** من **password manager**، وrate limits وlockouts، وtwo-factor authentication، وتخزين الباسوردات على السيرفرات كـ **hashes بطيئة مع salt** (bcrypt وArgon2)، عمرها نص عادي." />
+
+### DDoS: إغراق الباب
+
+هجوم **distributed denial of service** بيغرّق هدف بـ traffic من آلاف أجهزة مخطوفة (**botnet**) فالمستخدمين الحقيقيين مبيقدروش يدخلوا. أنواع: **volumetric** (املا الـ bandwidth) وprotocol (SYN floods، اللي بتخلّص جداول الاتصالات) وapplication (requests غالية كتير). والـ **Amplification** بيستغل خدمات UDP بترد ببيانات أكتر من اللي اتبعتلها (درس الـ UDP)، بعنوان مصدر مزيّف. **الدفاع:** امتصه في **CDN / خدمة تنضيف** كبيرة (الدرس اللي فات)، وrate limit، وSYN cookies، وقفل خدمات UDP المفتوحة، وفلترة المصادر المزيّفة على حافة الشبكة.
+
+### Man-in-the-middle والـ spoofing
+
+مهاجم في الطريق بيقرا أو بيغيّر traffic: على Wi-Fi مفتوح، أو بـ **ARP spoofing**، أو إجابة **DNS** مزيّفة، أو access point مخادع. **الدفاع:** **TLS** بفحص شهادات سليم (الدرس اللي فات)، وHSTS، وDNSSEC أو DNS over HTTPS، وWi-Fi بـ WPA3، وVPN على الشبكات غير الموثوقة.
+
+### Injection: لما المدخل يبقى كود
+
+```text
+function unsafe(name):
+  return "SELECT * FROM users WHERE name = '" + name + "'"
+function safe(name):
+  return "SELECT * FROM users WHERE name = '" + name.replace("'", "''") + "'"
+trick = "x' OR '1'='1"
+print("unsafe:", unsafe(trick))
+print("safe:  ", safe(trick))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "نفس المدخل، نتيجتين", "src": "function unsafe(name):\n  return \"SELECT * FROM users WHERE name = '\" + name + \"'\"\nfunction safe(name):\n  return \"SELECT * FROM users WHERE name = '\" + name.replace(\"'\", \"''\") + \"'\"\ntrick = \"x' OR '1'='1\"\nprint(\"unsafe:\", unsafe(trick))\nprint(\"safe:  \", safe(trick))"}]}} caption="بدمج النص مباشرة في query، النسخة الـ **unsafe** خلّت مدخل الزائر يغيّر معنى الـ query: الشرط `'1'='1'` دايمًا صح، فكان هيرجّع كل المستخدمين. والنسخة الـ **safe** عاملت الـ quote كبيانات عادية. الكود الحقيقي بيتجنب دمج النصوص خالص: **الـ queries المعمّمة بـ parameters** (prepared statements) بتفصل **الكود عن البيانات**." />
+
+- **SQL injection:** اللي فوق، ضد الـ database (قصة الـ databases).
+- **Cross-site scripting (XSS):** script المهاجم بيدخل صفحة ويب وبيشتغل في متصفحات مستخدمين تانيين، وممكن يسرق sessions. **الدفاع:** escape للـ output، وـ**Content Security Policy**، وcookies بـ `HttpOnly`.
+- **CSRF** (cross-site request forgery): صفحة خبيثة بتخلّي متصفحك المسجّل دخول يبعت request مش مرغوبة. **الدفاع:** cookies بـ `SameSite` وtokens ضد التزوير.
+
+كلهم من غلطة واحدة: **الثقة في المدخلات**. اعتبر كل حاجة من برّا عدائية، و**اتحقق** منها، و**اعمل escape أو parameterise** لها.
+
+### Malware والـ ransomware
+
+برمجيات خبيثة: **viruses** وtrojans وspyware، و**ransomware**، اللي بيشفّر ملفاتك وبيطلب فلوس. **الدفاع:** تحديثات، وتنصيب software موثوق بس، وصلاحيات مستخدم محدودة، و**backups offline متجرّبة** (درس الـ recovery)، لأن الـ backups بتحوّل كارثة لإزعاج.
+
+## المبادئ الأهم
+
+| المبدأ | المعنى |
+| --- | --- |
+| **Least privilege** | كل شخص وبرنامج بياخد الوصول اللي محتاجه بس (درس صلاحيات الـ OS) |
+| **Defence in depth** | طبقات مستقلة كتير (firewall وTLS وlogins ومراقبة وbackups): فشل واحد مش قاتل |
+| **Patch بسرعة** | معظم الهجمات بتستخدم ثغرات معروفة اتصلّحت أصلًا |
+| **Two-factor / passkeys** | الباسورد لوحده أضعف حلقة |
+| **Encrypt** | أثناء النقل (TLS) وفي التخزين (تشفير disk) |
+| **Log وmonitor** | مينفعش تتصرف في اللي مش شايفه |
+| **افترض الاختراق** | صمم بحيث اختراق واحد ميبقاش خسارة كاملة |
+
+**ليه الأنظمة مختلفة؟** Windows وmacOS وLinux كل واحد جاي بـ defaults مختلفة: Windows هي الهدف الأكبر (فعندها مدافعين مبنية وpatches متكررة)، وmacOS بتسأل عن إذن لكل تطبيق (الـ "sandbox")، وLinux بتدّي الخبراء تحكم كامل، لكن سيرفر مظبوط غلط مكشوف بنفس القدر. الأمان بيعتمد على **الإعداد والعادات** أكتر بكتير من الماركة.
+
+## ندخل أعمق: شغل الأمان المسؤول
+
+تعلّم الهجمات هو إزاي المدافعين بيبقوا شاطرين، لكن على أنظمة **إنت بتملكها أو معاك إذن مكتوب تختبرها**. اختراق أنظمة غيرك غير قانوني تقريبًا في كل مكان. أماكن آمنة للتمرين: lab خاص بيك، ومسابقات capture-the-flag، ومنصات زي **TryHackMe** وHack The Box وOWASP Juice Shop (تطبيق ضعيف عمدًا). المهن: security engineer وpenetration tester وincident responder، وغيرهم كتير. ولو لاقيت ثغرة في نظام حد، بلّغ عنها عبر سياسة **responsible disclosure** بتاعتهم، وعمرك ما تستخدمها.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تكرر الباسوردات.** تسريب واحد بيفتح كل الحسابات.
+- **تتخطى التحديثات** لأنها مزعجة.
+- **تثق في أي مدخل،** من form أو URL أو API أو ملف.
+- **تفتح كل حاجة "للتجربة بس"** (port database مفتوح للعالم بالباسورد الافتراضي).
+- **backups على نفس الجهاز** اللي الـ ransomware بيشفّره.
+- **تفتكر إنك أصغر من إنك تكون هدف.** الهجمات آلية وبتمسح كل حاجة.
+
+</Note>
+
+<Note kind="life" title="الأمان حواليك">
+
+- باب بيتك: قفل (باسورد)، ومفتاح احتياطي مع حد موثوق (recovery)، وكاميرا جرس (مراقبة)، ومتفتحش للغرباء (الوعي بالـ phishing).
+- بنك: حراس وخزن وكاميرات وإجراءات، لأن مفيش حاجة لوحدها كفاية.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ firewall المفروض يعمل إيه في traffic مفيش قاعدة بتذكره؟", o: ["يسمح بيه", "يرفضه (default deny)", "يسجّله بس", "يشفّره"], a: 1, why: "ممنوع إلا لو اتسمح." },
+  { q: "إيه السبب الجذري لـ SQL injection؟", o: ["سيرفرات بطيئة", "معاملة مدخل المستخدم كجزء من الكود", "Wi-Fi ضعيف", "routers قديمة"], a: 1, why: "استخدم parameters." },
+  { q: "أنهي عادة واحدة بتمنع معظم سرقات الحسابات؟", o: ["اسم مستخدم سري", "two-factor authentication وباسوردات فريدة", "إخفاء الـ SSID", "تغيير الـ IP"], a: 1, why: "باسورد مسروق مش كفاية." },
+  { q: "إيه أحسن حاجة بتحدّ من ضرر الـ ransomware؟", o: ["إنذار أعلى", "backups offline متجرّبة", "CPU أسرع", "disks أكبر"], a: 1, why: "ترجّع بدل ما تدفع." }]} />
+
+<Exercise title="rate limit">
+
+اسمح بـ 2 محاولة بالكتير لكل عنوان. للمحاولات `["9.9.9.9", "9.9.9.9", "9.9.9.9"]`، اطبع "allowed" أو "blocked" لكل واحدة.
+<Fragment slot="solution">
+
+```text
+limit = 2
+counts = {}
+for ip in ["9.9.9.9", "9.9.9.9", "9.9.9.9"]:
+  if ip in counts:
+    counts[ip] = counts[ip] + 1
+  else:
+    counts[ip] = 1
+  if counts[ip] > limit:
+    print("blocked")
+  else:
+    print("allowed")
+```
+
+بيطبع `allowed` وـ`allowed` وـ`blocked`: المحاولة التالتة بتتخطى الحد.
+
+</Fragment>
+</Exercise>

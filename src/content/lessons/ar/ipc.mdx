@@ -1,0 +1,158 @@
+---
+summary: "الـ processes معزولة عن بعض قصدًا، لكن الشغل الحقيقي محتاجها تتكلم. الـ kernel بتديك كام باب آمن في الحيطة: pipes وmessages وذاكرة مشتركة وsignals وsockets. هتشوف كل واحد بيكلّف قد إيه ومتى تستخدمه، وLinux وmacOS وWindows بيسمّوها إزاي."
+mission: "كل طيارة في مجالي الجوي مقفولة. مفيش طيار يقدر يفتح كابينة التاني، وده كويس. لكن الطيارات لسه محتاجة تتكلم، تسلّم رحلة، تحذّر من خطر. محتاج قنوات رسمية بتعدّي من البرج، ومحتاج أعرف أنهي قناة تناسب أنهي رسالة."
+minutes: 30
+needs: ["processes", "threads"]
+takeaways:
+  - "الـ Inter-process communication (IPC) بتخلّي الـ processes المعزولة تتبادل بيانات، والـ kernel بتخليه آمن."
+  - "الـ message passing بينسخ البيانات عن طريق الـ kernel: بسيط وآمن وأبطأ شوية. والذاكرة المشتركة بتعمل map لنفس الذاكرة في process-ين: سريعة جدًا لكن محتاجة locks."
+  - "الـ pipe بيوصّل مخرجات برنامج بمدخلات اللي بعده، وده اللي بيخلّي أوامر الـ shell تتجمّع."
+  - "الـ signals إشعارات صغيرة، والـ sockets بتشتغل بين processes على جهاز واحد أو عبر شبكة."
+refs:
+  - { title: "Beej's Guide to Unix IPC", url: "https://beej.us/guide/bgipc/", note: "جولة لطيفة في الـ pipes وFIFOs وmessage queues والذاكرة المشتركة." }
+  - { title: "Apple: XPC", url: "https://developer.apple.com/documentation/xpc", note: "إزاي برامج macOS بتكلّم الخدمات المساعدة بتاعتها." }
+---
+
+## حيطان فيها أبواب
+
+الـ processes ذاكرتها منفصلة، فواحدة مبتقدرش تقرا متغيرات التانية. ده بيحميها، وبيعزلها كمان. process التاب في المتصفح لازم تبعت الصفحة لـ process العرض. والـ shell لازم يدّي `ls` لـ `grep`. عشان كده الـ kernel بتدّي كام آلية **IPC**.
+
+## Message passing
+
+process **بتبعت** رسالة وواحدة تانية **بتستلمها**. الـ kernel بتحتفظ بالرسالة في **queue** بينهم وبـ**تنسخها**. مفيش حاجة مشتركة، فمفيش حاجة تتقفل، والمرسل مبيقدرش يبوّظ المستقبل.
+
+```text
+mailbox = []
+function send(msg):
+  mailbox.add(msg)
+function receive():
+  if length(mailbox) == 0:
+    return nothing
+  return mailbox.pop(0)
+send("hello")
+send("how are you")
+print(receive())
+print(receive())
+print(receive())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "صندوق بريد", "src": "mailbox = []\nfunction send(msg):\n  mailbox.add(msg)\nfunction receive():\n  if length(mailbox) == 0:\n    return nothing\n  return mailbox.pop(0)\nsend(\"hello\")\nsend(\"how are you\")\nprint(receive())\nprint(receive())\nprint(receive())"}]}} caption="الرسايل بتخرج بنفس ترتيب دخولها. الاستلام من صندوق فاضي بيدّي nothing (النداء الحقيقي كان هينام لحد ما رسالة توصل)." />
+
+## Pipes
+
+الـ **pipe** قناة في اتجاه واحد. مخرجات برنامج بتجري لمدخلات اللي بعده، والـ kernel بتحتفظ بـ buffer صغير في النص. لما بيمتلي الكاتب بينام، ولما يفضى القارئ بينام (المنتج والمستهلك من درس الـ semaphores). في الـ shell الرمز `|` بيعمل ده.
+
+```text
+function upper_stage(lines):
+  out = []
+  for l in lines:
+    out.add(l.upper())
+  return out
+function keep_long(lines):
+  out = []
+  for l in lines:
+    if length(l) > 3:
+      out.add(l)
+  return out
+data = ["ok", "hello", "nour", "yes"]
+print(keep_long(upper_stage(data)))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "pipeline من مراحل", "src": "function upper_stage(lines):\n  out = []\n  for l in lines:\n    out.add(l.upper())\n  return out\nfunction keep_long(lines):\n  out = []\n  for l in lines:\n    if length(l) > 3:\n      out.add(l)\n  return out\ndata = [\"ok\", \"hello\", \"nour\", \"yes\"]\nprint(keep_long(upper_stage(data)))"}]}} caption="البيانات بتعدّي على تحويل لحروف كبيرة، وبعدين على فلتر. كل مرحلة مبتعرفش حاجة عن الباقي، وعشان كده الأدوات الصغيرة بتتجمّع كويس." />
+
+الـ **named pipe** (FIFO) ليه اسم ملف، فبرامج مش متعارفة تقدر تلاقيه.
+
+## الذاكرة المشتركة
+
+الـ message passing بينسخ كل بايت. للبيانات الضخمة (frames فيديو) ده بطيء أوي. بدل كده الـ kernel تقدر تعمل map **لنفس الذاكرة الفعلية في** الـ address spaces الاتنين. كتابة واحدة بتبان للتانية فورًا، من غير نسخ ومن غير system call.
+
+```text
+message = {value: 1}
+copy_of = {value: message["value"]}
+copy_of["value"] = 99
+print(message["value"])
+shared = {value: 1}
+alias = shared
+alias["value"] = 99
+print(shared["value"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "نسخة ولا نفس الحاجة", "src": "message = {value: 1}\ncopy_of = {value: message[\"value\"]}\ncopy_of[\"value\"] = 99\nprint(message[\"value\"])\nshared = {value: 1}\nalias = shared\nalias[\"value\"] = 99\nprint(shared[\"value\"])"}]}} caption="الرسالة المنسوخة خاصة، فتغيير النسخة مش بيغيّر الأصل. والمنطقة المشتركة object واحد، فالتغيير بيبان من الجهتين." />
+
+التمن إن الذاكرة المشتركة بترجّع **الـ races**: الطرفين لازم ينسّقوا بـ locks أو semaphores.
+
+## Signals وsockets
+
+- الـ **Signals** إشعارات صغيرة غير متزامنة زي "اقفل" أو "الـ child خلصت". Ctrl+C بيبعت واحدة. وبتشيل بيانات قليلة جدًا.
+- الـ **Sockets** بتعامل التواصل كاتصال. الـ **Unix domain socket** بيوصّل process-ين على جهاز واحد، وsocket الشبكة (قصة الـ networking) تقدر توصّل أجهزة. استخدام نفس الـ API للاتنين فكرة أنيقة جدًا.
+
+## Linux وmacOS وWindows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Pipes | pipes عادية وFIFOs | زي كده | pipes عادية و**named pipes** (`\\.\pipe\name`) |
+| Messages | POSIX message queues وـ**Unix sockets** وD-Bus | **Mach ports** (الطريقة الأصلية) وـ**XPC** للخدمات | **Window messages** وـ**COM/RPC** وـ**ALPC** جوّه النظام |
+| الذاكرة المشتركة | `shm_open` و`mmap` | `shm_open` و`mmap` | **File mappings** (`CreateFileMapping`) |
+| Signals | مجموعة كاملة (`SIGINT` و`SIGTERM`...) | زي كده | قليلة: **console events** وexceptions |
+
+**ليه؟** Unix خلّت كل حاجة file descriptor، فالـ pipes والـ sockets شبه الملفات وبتتجمّع مع الـ shell. وMach اتصممت حوالين **ports**، queues رسايل الـ processes بتملكها وبتمررها زي المفاتيح، فـ macOS بتبني خدماتها على الرسايل. وWindows مبنية حوالين **objects وhandles**، فالـ IPC برضه objects ليها أسامي (pipes وmappings وevents) بتفتحها بالاسم.
+
+## ندخل أعمق: الاختيار وzero-copy
+
+- **اختار حسب حجم البيانات وشكلها:** كام أمر صغير، رسايل. تدفق، pipe. بيانات ضخمة، ذاكرة مشتركة مع lock. أجهزة بعيدة، sockets.
+- حيل **Zero-copy** (`sendfile` و`splice`) بتخلّي الـ kernel تنقل بيانات من ملف لـ socket من غير ما تنسخها في البرنامج أبدًا.
+- **صيغة الرسايل** مهمة. البرامج بتتفق على تشفير البيانات (JSON أو protocol buffers)، لأن process-ين ممكن حد مختلف بناهم.
+- **الأمان:** الـ IPC باب، واللي على الناحية التانية ممكن يبقى مهاجم. افحص اللي بيوصل، واستخدم permissions على الـ pipes والـ sockets.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تستخدم ذاكرة مشتركة من غير lock.** هي سريعة لأن مفيش حاجة بتحميها.
+- **تقرا من pipe محدش بيكتب فيها.** القارئ بينام للأبد.
+- **تثق في اللي بيوصل.** process تانية ممكن تكون عندها bug أو عدائية.
+
+</Note>
+
+<Note kind="life" title="الـ IPC حواليك">
+
+- شباك الدرايف ثرو: عالمين منفصلين بيتكلموا من فتحة.
+- سبورة في أوضة اجتماعات: ذاكرة مشتركة، والكل لازم ياخد دوره في القلم.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "أنهي نوع IPC بينسخ البيانات عن طريق الـ kernel؟", o: ["الذاكرة المشتركة", "Message passing", "مفيش حاجة بتنسخ", "Signals بس"], a: 1, why: "الـ kernel بتخزّن الرسالة في queue وبتسلّم نسخة." },
+  { q: "ليه الذاكرة المشتركة هي الأسرع؟", o: ["بتستخدم RAM أقل", "بتتخطى الـ CPU", "الـ processes الاتنين بيشوفوا نفس الذاكرة، من غير نسخ ومن غير system call لكل رسالة", "الـ kernel أسرع"], a: 2, why: "التمن إنك لازم تضيف تنسيقك بنفسك." },
+  { q: "الـ `|` في أمر shell بتعمل إيه؟", o: ["بتقسم أرقام", "بتوصّل مخرجات برنامج بمدخلات اللي بعده بـ pipe", "بتبدأ thread", "بتفتح socket"], a: 1, why: "بتعمل pipe بين process-ين." },
+  { q: "إيه الطريقة الأصلية عند Apple للـ processes تتبادل رسايل؟", o: ["Named pipes", "Registry", "Mach ports", "Window messages"], a: 2, why: "الـ XPC مبني فوقها." }]} />
+
+<Exercise title="pipeline من تلات مراحل">
+
+زوّد مرحلة `exclaim` بتضيف "!" لكل سطر، وشغّل البيانات على upper_stage وبعدين keep_long وبعدين exclaim.
+<Fragment slot="solution">
+
+```text
+function upper_stage(lines):
+  out = []
+  for l in lines:
+    out.add(l.upper())
+  return out
+function keep_long(lines):
+  out = []
+  for l in lines:
+    if length(l) > 3:
+      out.add(l)
+  return out
+function exclaim(lines):
+  out = []
+  for l in lines:
+    out.add(l + "!")
+  return out
+data = ["ok", "hello", "nour", "yes"]
+print(exclaim(keep_long(upper_stage(data))))
+```
+
+كل مرحلة بتاخد ليستة وبترجّع ليستة، فأي عدد منهم يتسلسل. وده فكرة pipes الـ shell: برامج صغيرة كل واحد له شغلانة، متوصّلين بقناة.
+
+</Fragment>
+</Exercise>

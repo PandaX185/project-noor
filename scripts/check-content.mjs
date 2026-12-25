@@ -23,7 +23,7 @@ const guides = new Set(readdirSync(new URL('../src/guides/scenes/', import.meta.
 const parts = [...readFileSync(new URL('../src/data/build.ts', import.meta.url), 'utf8').matchAll(/^  '?([a-z-]+)'?: \{ name/gm)].map((m) => m[1]);
 for (const p of parts) if (en.includes(`${p}.mdx`) && !guides.has(p)) errors.push(`${p}: missing guided steps`);
 for (const g of guides) if (!en.includes(`${g}.mdx`)) errors.push(`${g}: guided steps without a lesson`);
-if (parts.length !== 65) errors.push(`expected 65 parts, found ${parts.length}`);
+if (parts.length !== 119) errors.push(`expected 119 parts, found ${parts.length}`);
 for (const f of new Set([...en, ...ar])) {
   if (!known.has(f.replace('.mdx', ''))) errors.push(`${f}: not in the curriculum`);
   if (!en.includes(f) || !ar.includes(f)) { errors.push(`${f}: missing a language`); continue; }

@@ -1,0 +1,168 @@
+---
+summary: "A program is a recipe sitting on the disk. A process is that recipe being cooked right now, with its own memory, its own place in the code and its own file of facts kept by the kernel. See what a process is made of, how it lives and dies, and how Linux, macOS and Windows each create one."
+mission: "The tower's radar shows dozens of blips. Each blip is a program that is alive right now. Before I can direct them I need to know what exactly the tower keeps about each one, so that it can be paused and woken up without forgetting anything."
+minutes: 34
+needs: ["kernel", "system-calls"]
+takeaways:
+  - "A program is a file. A process is a running instance of it, and one program can have many processes."
+  - "The kernel keeps a process control block for each process: its id, state, saved registers, memory map and open files."
+  - "A process moves between ready, running and waiting, and a context switch saves one process and loads another."
+  - "Unix systems create processes by copying (fork) then replacing (exec). Windows builds a new one directly (CreateProcess)."
+refs:
+  - { title: "OSTEP: The Abstraction: The Process", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-intro.pdf", note: "The textbook chapter on what a process is and how it changes state." }
+  - { title: "Windows Internals: Processes and Jobs", url: "https://learn.microsoft.com/en-us/windows/win32/procthread/processes-and-threads", note: "How Windows describes processes and threads to programs." }
+---
+
+## Recipe and cooking
+
+A **program** is a file: instructions and data sitting on the disk, doing nothing. A **process** is a program that is **running**. The difference is the same as a recipe in a book and a meal on the stove. You can cook one recipe three times at once, and then you have three processes from one program: three browser windows, each with its own pages and its own memory.
+
+Every process has:
+
+- its own **address space**, a private view of memory (the paging lesson explains how)
+- its own **place in the code** (the program counter) and its own registers
+- a list of **open files** and connections
+- an **owner** (the user it runs as), which decides what it is allowed to do
+
+## The tower's file card
+
+The kernel needs a card for each process, so that it can stop it and later continue exactly where it stopped. This record is the **process control block** (**PCB**). On Linux it is a big structure called `task_struct`, and the other systems have the same thing under different names. It holds the **pid** (process id), the **state**, the saved registers, the memory map, the open files and the parent.
+
+```text
+table = []
+function spawn(name):
+  p = {pid: length(table) + 1, name: name, state: "ready"}
+  table.add(p)
+  return p
+a = spawn("music")
+b = spawn("mail")
+a["state"] = "running"
+for p in table:
+  print(p["pid"], p["name"], p["state"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A tiny process table", "src": "table = []\nfunction spawn(name):\n  p = {pid: length(table) + 1, name: name, state: \"ready\"}\n  table.add(p)\n  return p\na = spawn(\"music\")\nb = spawn(\"mail\")\na[\"state\"] = \"running\"\nfor p in table:\n  print(p[\"pid\"], p[\"name\"], p[\"state\"])"}]}} caption="Every spawn adds one card. Only one is `running` here, because we have one core, and the other waits." />
+
+## The life of a process
+
+A process is always in one of a few **states**:
+
+| State | Meaning |
+| --- | --- |
+| **New** | Being created |
+| **Ready** | Could run right now, and is waiting for a processor |
+| **Running** | Using the processor |
+| **Waiting** (blocked) | Cannot go on until something happens, such as a disk read or a key press |
+| **Terminated** | Finished. The kernel still keeps a small record until the parent collects the result (a "zombie" until then) |
+
+The scheduler (next lesson) picks who goes from ready to running. A process goes to waiting when it asks for something slow, so the processor does not sit idle, and back to ready when the answer arrives.
+
+## The context switch
+
+To pause a process, the kernel **saves** the processor's registers (including the program counter) into its card, then **loads** the registers saved in the next card. This is a **context switch**. After it, the new process continues as if it had never been interrupted.
+
+```text
+saved = {}
+cpu = {pc: 12, acc: 3}
+function switch_to(old, new):
+  saved[old] = {pc: cpu["pc"], acc: cpu["acc"]}
+  s = saved[new]
+  cpu["pc"] = s["pc"]
+  cpu["acc"] = s["acc"]
+saved["mail"] = {pc: 40, acc: 7}
+switch_to("music", "mail")
+print("cpu now", cpu["pc"], cpu["acc"])
+switch_to("mail", "music")
+print("cpu now", cpu["pc"], cpu["acc"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two cards, one processor", "src": "saved = {}\ncpu = {pc: 12, acc: 3}\nfunction switch_to(old, new):\n  saved[old] = {pc: cpu[\"pc\"], acc: cpu[\"acc\"]}\n  s = saved[new]\n  cpu[\"pc\"] = s[\"pc\"]\n  cpu[\"acc\"] = s[\"acc\"]\nsaved[\"mail\"] = {pc: 40, acc: 7}\nswitch_to(\"music\", \"mail\")\nprint(\"cpu now\", cpu[\"pc\"], cpu[\"acc\"])\nswitch_to(\"mail\", \"music\")\nprint(\"cpu now\", cpu[\"pc\"], cpu[\"acc\"])"}]}} caption="The registers of `music` are stored, and those of `mail` are loaded. Switching back restores music exactly." />
+
+A switch is **pure overhead**: nothing useful is computed while it happens, and the caches go cold. So the kernel does not switch too often (the next lesson is about how often).
+
+## How a process is born
+
+On **Unix-like systems** (Linux, macOS) a new process is created in two steps. **`fork`** makes a copy of the calling process, with a new pid and the same memory contents. Then the child calls **`exec`** to replace itself with a different program. A shell does this every time you type a command.
+
+```text
+function fork(parent):
+  return {pid: parent["pid"] + 100, memory: parent["memory"].copy(), parent: parent["pid"]}
+shell = {pid: 1, memory: ["a", "b"], parent: 0}
+kid = fork(shell)
+kid["memory"].add("c")
+print(shell["memory"])
+print(kid["memory"])
+print(kid["pid"], kid["parent"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A copy that goes its own way", "src": "function fork(parent):\n  return {pid: parent[\"pid\"] + 100, memory: parent[\"memory\"].copy(), parent: parent[\"pid\"]}\nshell = {pid: 1, memory: [\"a\", \"b\"], parent: 0}\nkid = fork(shell)\nkid[\"memory\"].add(\"c\")\nprint(shell[\"memory\"])\nprint(kid[\"memory\"])\nprint(kid[\"pid\"], kid[\"parent\"])"}]}} caption="The child starts with the same memory as the parent but has its own copy: adding to the child's list leaves the parent's list unchanged." />
+
+Real systems do not copy all the memory at once. They use **copy-on-write**: parent and child share the memory pages until one of them writes, and only that page gets copied.
+
+On **Windows** there is no fork. `CreateProcess` builds a fresh process for a named program in one call. That is simpler to reason about but cannot do the "copy myself" trick.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Creating | `fork` / `clone`, then `exec` | `fork` and `exec`, plus `posix_spawn`, which is faster | `CreateProcess` |
+| What the kernel keeps | `task_struct` | A BSD process on top of a Mach **task** | An `EPROCESS` object, reached by handles |
+| Process and thread | Both are "tasks". A thread is a task that shares memory | A task owns memory, and threads run inside it | A process is a container. Threads are what get scheduled |
+| After it ends | A zombie stays until the parent calls `wait` | The same | The kernel object lives while anyone holds a handle to it |
+| First process | `init` / `systemd` (pid 1) | `launchd` (pid 1) | The Session Manager (`smss.exe`), then others |
+
+**Why the differences?** Unix was built to make small programs that start other programs cheaply, so `fork` and `exec` are tiny and combine freely. Windows NT was designed around objects and handles, and around starting graphical applications with many settings in one call. Linux later made threads and processes almost the same thing, because that was simple and fast. Windows kept the two ideas strictly apart.
+
+## Going deeper: zombies, orphans and daemons
+
+- **Zombie:** a child that has ended, and whose parent has not yet asked for its exit code. It uses no memory except its card. Too many of them means a parent that does not `wait`.
+- **Orphan:** a child whose parent died first. The first process adopts it, so somebody always collects it.
+- **Daemon** (a **service** on Windows): a process that runs in the background with no window, such as a web server or the printer manager.
+- **Process groups and sessions:** the kernel groups processes so that pressing Ctrl+C in a terminal stops everything that belongs to the same job.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking a program and a process are the same.** Open the same program twice and you have two processes.
+- **Thinking a context switch is free.** It costs time, so switching a thousand times a second for no reason slows everything.
+- **Expecting a forked child to share variables with the parent.** It gets a copy. Changes in one are invisible to the other.
+
+</Note>
+
+<Note kind="life" title="Processes around you">
+
+- One recipe cooked in three kitchens at the same time: same instructions, separate ingredients.
+- A librarian who puts a bookmark in your book to serve someone else, and then opens it at your page.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which is true about a program and a process?", o: ["They are the same thing", "A process is a file on the disk", "One program can have many processes", "A program has one state, and a process has none"], a: 2, why: "A program is the recipe, a process is one cooking of it." },
+  { q: "What does the kernel save in a context switch?", o: ["The disk", "The user's password", "The registers, including the program counter, in the process control block", "Nothing"], a: 2, why: "Without the saved registers the process could not continue where it stopped." },
+  { q: "What does `fork` do on Linux and macOS?", o: ["Starts a new program from a file", "Makes a copy of the calling process", "Kills the process", "Switches to kernel mode only"], a: 1, why: "Usually followed by exec, which replaces the copy with another program." },
+  { q: "Why does a process go to the waiting state when it reads from the disk?", o: ["It is being punished", "The disk needs a process", "So the processor can run another process while it waits", "The kernel is full"], a: 2, why: "Waiting is how a slow action avoids wasting the processor." }]} />
+
+<Exercise title="a three-process table">
+
+Use `spawn` from the first example to create three processes: "music", "mail" and "game". Set "game" to running and "music" to waiting. Print all three cards.
+<Fragment slot="solution">
+
+```text
+table = []
+function spawn(name):
+  p = {pid: length(table) + 1, name: name, state: "ready"}
+  table.add(p)
+  return p
+a = spawn("music")
+b = spawn("mail")
+c = spawn("game")
+c["state"] = "running"
+a["state"] = "waiting"
+for p in table:
+  print(p["pid"], p["name"], p["state"])
+```
+
+The cards are records held in a table. Changing the state means changing one field. The kernel's scheduler does exactly this, only with many more fields.
+
+</Fragment>
+</Exercise>

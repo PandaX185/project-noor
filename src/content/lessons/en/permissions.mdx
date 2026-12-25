@@ -1,0 +1,149 @@
+---
+summary: "The kernel has to decide, on every file open and every system call, who is asking and whether they may. Learn identities, owners, groups, the read-write-execute bits, access lists, and the special powers of root and Administrator, and how Linux, macOS and Windows protect the system from the people and programs on it."
+mission: "Not every pilot may enter every hangar. A pilot shows a badge at the door. The guard checks it against the list for that hangar, and the guard does not care who the pilot says they are. I need the badge system and the list, and I need to be careful with the one master key."
+minutes: 30
+needs: ["processes", "files"]
+takeaways:
+  - "Every process runs as a user (and groups). Every file has an owner, a group, and permissions for owner, group and others."
+  - "On Unix the permissions are read, write and execute bits for three classes, often written as three octal digits like 754."
+  - "Windows uses access control lists (ACLs): a list of allow and deny entries per object, checked in order."
+  - "Least privilege: give each program and user only what is needed. The all-powerful account (root, Administrator) should be used rarely."
+refs:
+  - { title: "Linux man page: chmod(1)", url: "https://man7.org/linux/man-pages/man1/chmod.1.html", note: "How file modes are set with letters and numbers." }
+  - { title: "Microsoft: Access control lists", url: "https://learn.microsoft.com/en-us/windows/win32/secauthz/access-control-lists", note: "How Windows decides who may do what to an object." }
+---
+
+## Who is asking?
+
+Every process carries an **identity**: the **user** it runs as, and the **groups** the user belongs to (as numbers, a **uid** and **gids**). When a process makes a system call, the kernel looks at that identity, **not at what the program claims**. The identity cannot be changed freely by the process: only privileged programs may switch users (that is what logging in does).
+
+## Unix permissions
+
+Every file has an **owner**, a **group**, and three sets of **permission bits**, for the **owner**, the **group**, and **others**. Each set has:
+
+- **r** (read), worth **4**
+- **w** (write), worth **2**
+- **x** (execute, or enter a directory), worth **1**
+
+```text
+function allowed(file, user, action):
+  if user == file["owner"]:
+    return action in file["owner_perms"]
+  return action in file["other_perms"]
+notes = {owner: "nour", owner_perms: "rw", other_perms: "r"}
+print(allowed(notes, "nour", "w"))
+print(allowed(notes, "sam", "w"))
+print(allowed(notes, "sam", "r"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Who may do what", "src": "function allowed(file, user, action):\n  if user == file[\"owner\"]:\n    return action in file[\"owner_perms\"]\n  return action in file[\"other_perms\"]\nnotes = {owner: \"nour\", owner_perms: \"rw\", other_perms: \"r\"}\nprint(allowed(notes, \"nour\", \"w\"))\nprint(allowed(notes, \"sam\", \"w\"))\nprint(allowed(notes, \"sam\", \"r\"))"}]}} caption="The owner may read and write. Others may only read. The kernel chooses the owner's rule when the user is the owner, and the others' rule otherwise." />
+
+Adding the values gives one digit per class, so `rw-` is 6 and `r--` is 4. A file with mode **640** is read-write for the owner, read-only for the group, nothing for others.
+
+```text
+function mode_digit(r, w, x):
+  d = 0
+  if r:
+    d = d + 4
+  if w:
+    d = d + 2
+  if x:
+    d = d + 1
+  return d
+print(mode_digit(true, true, false))
+print(mode_digit(true, false, false))
+print(mode_digit(true, true, true))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Turning bits into digits", "src": "function mode_digit(r, w, x):\n  d = 0\n  if r:\n    d = d + 4\n  if w:\n    d = d + 2\n  if x:\n    d = d + 1\n  return d\nprint(mode_digit(true, true, false))\nprint(mode_digit(true, false, false))\nprint(mode_digit(true, true, true))"}]}} caption="rw is 6, r alone is 4, rwx is 7. Three digits, like 754, describe the owner, group and others." />
+
+For a **directory**, "read" means list the names, "write" means add or remove names, and "execute" means pass through it to reach things inside.
+
+## Access control lists
+
+Three classes are sometimes too coarse. "Everyone in staff, except Sam." An **access control list** (ACL) is a list of entries, each saying **who** and **allow or deny**. The system checks them **in order** and uses the first that matches.
+
+```text
+acl = [{who: "sam", allow: false}, {who: "staff", allow: true}]
+function check(user, groups):
+  for entry in acl:
+    if entry["who"] == user or entry["who"] in groups:
+      return entry["allow"]
+  return false
+print(check("sam", ["staff"]))
+print(check("amy", ["staff"]))
+print(check("bob", []))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The first match wins", "src": "acl = [{who: \"sam\", allow: false}, {who: \"staff\", allow: true}]\nfunction check(user, groups):\n  for entry in acl:\n    if entry[\"who\"] == user or entry[\"who\"] in groups:\n      return entry[\"allow\"]\n  return false\nprint(check(\"sam\", [\"staff\"]))\nprint(check(\"amy\", [\"staff\"]))\nprint(check(\"bob\", []))"}]}} caption="Sam is also in staff, but his deny entry comes first, so he is refused. Amy matches staff and is allowed. Bob matches nothing, so the default is no." />
+
+## The all-powerful account
+
+Some actions need to override the rules: installing software, opening low port numbers, changing other users' files. The account that bypasses most checks is **root** (uid 0) on Unix, and **Administrator** or **SYSTEM** on Windows. A program running as root that is tricked or buggy can do anything, so the rule is **least privilege**: use the strong account for the shortest time, and for the smallest job.
+
+- **sudo** runs one command as root, after asking for your password.
+- **setuid** programs run with their owner's power, so they must be written extremely carefully.
+- **UAC** on Windows asks a user to confirm before a program uses administrator power.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Basic model | Owner, group, others with `rwx`, plus optional **ACLs** | The same, plus **ACLs** | **ACLs** on every object, with **SIDs** (security identifiers) for users and groups |
+| Powerful account | **root**, and finer **capabilities** (split root's powers into small pieces) | root (disabled by default, use `sudo`), limited by **SIP** | **Administrator**, **SYSTEM**, and **UAC** prompts |
+| Extra layers | **SELinux** and **AppArmor** (mandatory access control), **seccomp** | **System Integrity Protection** protects system files even from root, **sandbox**, **TCC** (permission prompts for camera, files) | **Integrity levels**, **AppContainer**, **Defender**, signed code |
+| Apps asking | Mostly trust the user | Apps ask permission for camera, files, location | UAC, and app permissions for camera and files |
+
+**Why?** Unix started on shared computers with simple needs, so three classes were enough, and its simplicity is still its strength. Windows NT was designed for businesses with departments, so it used lists with deny rules from the start. Apple builds its own security on the idea that **even the user's own programs should not be trusted blindly**, so a downloaded app asks before touching the camera. And since attacks found that a single root account is too strong, all three have added finer pieces: capabilities, integrity levels and SIP.
+
+## Going deeper: sandboxes, namespaces and secure design
+
+- A **sandbox** restricts a program beyond the user's own rights. The browser's page renderer may not open files.
+- **Capabilities** (the Linux kind) break "root" into about forty separate powers, such as binding a low port.
+- **Mandatory access control** (SELinux) applies rules set by an administrator, which even the file's owner cannot relax.
+- **Never trust input:** a privileged program that takes a file name must make sure the user is really allowed to open it.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Running everything as root or Administrator.** One bug becomes total control.
+- **`chmod 777`.** It lets everyone read, write and run. It is rarely the right fix.
+- **Hiding something by a hard-to-guess name.** Permissions, not secrecy of names, are protection.
+
+</Note>
+
+<Note kind="life" title="Permissions around you">
+
+- A hotel key card: it opens your room and the gym, and not the other floors.
+- An office where only managers may open the safe, and everyone may read the notice board.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is the mode of a file readable and writable by the owner, and readable by everyone else?", o: ["777", "444", "644", "600"], a: 2, why: "Owner 4+2=6, group 4, others 4." },
+  { q: "Who decides a process's identity?", o: ["The program itself", "The kernel, based on how it was started", "The file", "The user, by typing"], a: 1, why: "A program cannot freely change who it is." },
+  { q: "What does an ACL check first?", o: ["The last entry", "The entries in order, using the first match", "The owner", "Only deny entries"], a: 1, why: "The order matters: a deny before an allow wins." },
+  { q: "What is least privilege?", o: ["Fast programs", "Weak passwords", "Giving each user and program only the power it needs", "No users"], a: 2, why: "It limits the harm of mistakes and attacks." }]} />
+
+<Exercise title="a group rule">
+
+Extend the first example: add a `group` field with the value "staff" and `group_perms` "r". Allow a user whose group is "staff" to read, but not to write.
+<Fragment slot="solution">
+
+```text
+function allowed(file, user, groups, action):
+  if user == file["owner"]:
+    return action in file["owner_perms"]
+  if file["group"] in groups:
+    return action in file["group_perms"]
+  return action in file["other_perms"]
+notes = {owner: "nour", owner_perms: "rw", group: "staff", group_perms: "r", other_perms: ""}
+print(allowed(notes, "sam", ["staff"], "r"))
+print(allowed(notes, "sam", ["staff"], "w"))
+print(allowed(notes, "bob", [], "r"))
+```
+
+Unix checks owner first, then group, then others, and **stops at the first class that applies**. Sam is in the group, so the group rule decides: he can read, but not write. Bob falls to others, who have no permissions here.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,158 @@
+---
+summary: "Processes are walled off from each other on purpose, but real work needs them to talk. The kernel offers a few safe doors through the wall: pipes, messages, shared memory, signals and sockets. See what each costs and when to use it, and how Linux, macOS and Windows name them."
+mission: "Each plane in my airspace is sealed. No pilot can open another's cockpit, and that is good. But the planes still need to talk, to hand over a flight, to warn of danger. I need official channels that go through the tower, and I need to know which channel suits which message."
+minutes: 30
+needs: ["processes", "threads"]
+takeaways:
+  - "Inter-process communication (IPC) lets isolated processes exchange data, and the kernel makes it safe."
+  - "Message passing copies data through the kernel: simple and safe, a little slower. Shared memory maps the same memory into two processes: very fast, but needs locks."
+  - "A pipe connects the output of one program to the input of the next, which is how shell commands combine."
+  - "Signals are tiny notifications, and sockets work between processes on one machine or across a network."
+refs:
+  - { title: "Beej's Guide to Unix IPC", url: "https://beej.us/guide/bgipc/", note: "A friendly tour of pipes, FIFOs, message queues and shared memory." }
+  - { title: "Apple: XPC", url: "https://developer.apple.com/documentation/xpc", note: "How macOS programs talk to their helper services." }
+---
+
+## Walls with doors
+
+Processes have separate memory, so one cannot read another's variables. That protects them, and it also isolates them. A browser's tab process must send the page to the display process. A shell must feed `ls` into `grep`. For this the kernel gives a few **IPC** mechanisms.
+
+## Message passing
+
+One process **sends** a message and another **receives** it. The kernel keeps the message in a **queue** between them and **copies** it. Nothing is shared, so there is nothing to lock, and the sender cannot corrupt the receiver.
+
+```text
+mailbox = []
+function send(msg):
+  mailbox.add(msg)
+function receive():
+  if length(mailbox) == 0:
+    return nothing
+  return mailbox.pop(0)
+send("hello")
+send("how are you")
+print(receive())
+print(receive())
+print(receive())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A mailbox", "src": "mailbox = []\nfunction send(msg):\n  mailbox.add(msg)\nfunction receive():\n  if length(mailbox) == 0:\n    return nothing\n  return mailbox.pop(0)\nsend(\"hello\")\nsend(\"how are you\")\nprint(receive())\nprint(receive())\nprint(receive())"}]}} caption="Messages come out in the order they went in. Receiving from an empty mailbox gives nothing (a real call would sleep until a message arrives)." />
+
+## Pipes
+
+A **pipe** is a one-way channel. The output of one program flows into the input of the next, and the kernel keeps a small buffer in between. When it is full the writer sleeps, and when empty the reader sleeps (the producer and consumer from the semaphore lesson). In a shell, `|` does this.
+
+```text
+function upper_stage(lines):
+  out = []
+  for l in lines:
+    out.add(l.upper())
+  return out
+function keep_long(lines):
+  out = []
+  for l in lines:
+    if length(l) > 3:
+      out.add(l)
+  return out
+data = ["ok", "hello", "nour", "yes"]
+print(keep_long(upper_stage(data)))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A pipeline of stages", "src": "function upper_stage(lines):\n  out = []\n  for l in lines:\n    out.add(l.upper())\n  return out\nfunction keep_long(lines):\n  out = []\n  for l in lines:\n    if length(l) > 3:\n      out.add(l)\n  return out\ndata = [\"ok\", \"hello\", \"nour\", \"yes\"]\nprint(keep_long(upper_stage(data)))"}]}} caption="Data goes through upper-casing, and then through a filter. Each stage knows nothing about the others, which is why small tools combine so well." />
+
+A **named pipe** (FIFO) has a file name, so unrelated programs can find it.
+
+## Shared memory
+
+Message passing copies every byte. For huge data (video frames) that is too slow. Instead, the kernel can map **the same physical memory into both** address spaces. Writes by one are seen at once by the other, with no copy and no system call.
+
+```text
+message = {value: 1}
+copy_of = {value: message["value"]}
+copy_of["value"] = 99
+print(message["value"])
+shared = {value: 1}
+alias = shared
+alias["value"] = 99
+print(shared["value"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Copy or alias", "src": "message = {value: 1}\ncopy_of = {value: message[\"value\"]}\ncopy_of[\"value\"] = 99\nprint(message[\"value\"])\nshared = {value: 1}\nalias = shared\nalias[\"value\"] = 99\nprint(shared[\"value\"])"}]}} caption="A copied message is private, so changing the copy leaves the original alone. A shared region is one object, so a change shows on both sides." />
+
+The price is that shared memory brings back **races**: the two sides must coordinate with locks or semaphores.
+
+## Signals and sockets
+
+- **Signals** are small, asynchronous notifications such as "terminate" or "your child exited". Ctrl+C sends one. They carry almost no data.
+- **Sockets** treat communication as a connection. A **Unix domain socket** connects two processes on one machine, and a network socket (the networking story) can connect machines. Using the same API for both is a very elegant idea.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Pipes | Anonymous pipes and FIFOs | The same | Anonymous pipes and **named pipes** (`\\.\pipe\name`) |
+| Messages | POSIX message queues, **Unix sockets**, D-Bus | **Mach ports** (the native way), **XPC** for services | **Window messages**, **COM/RPC**, **ALPC** inside the system |
+| Shared memory | `shm_open`, `mmap` | `shm_open`, `mmap` | **File mappings** (`CreateFileMapping`) |
+| Signals | A full set (`SIGINT`, `SIGTERM`...) | The same | Few: **console events**, and exceptions |
+
+**Why?** Unix gave everything a file descriptor, so pipes and sockets look like files and combine with the shell. Mach was designed around **ports**, message queues that processes own and pass around like keys, so macOS builds its services on messages. Windows is built around **objects and handles**, so IPC is also named objects (pipes, mappings, events) that you open by name.
+
+## Going deeper: choosing, and zero-copy
+
+- **Choose by data size and shape:** a few small commands, use messages. A stream, a pipe. Huge data, shared memory with a lock. Machines apart, sockets.
+- **Zero-copy** tricks (`sendfile`, `splice`) let the kernel move data from a file to a socket without ever copying it into the program.
+- **Message formats** matter. Programs agree on how to encode data (JSON, protocol buffers), since two processes may be built by different people.
+- **Security:** IPC is a door, and whoever is on the other side may be an attacker. Check what arrives, and use permissions on pipes and sockets.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using shared memory without a lock.** It is fast because nothing protects it.
+- **Reading from a pipe nobody writes to.** The reader sleeps for ever.
+- **Trusting what arrives.** Another process may be buggy or hostile.
+
+</Note>
+
+<Note kind="life" title="IPC around you">
+
+- A drive-through window: two separate worlds talking through a hatch.
+- A whiteboard in a meeting room: shared memory, and everybody has to take turns with the pen.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which IPC style copies data through the kernel?", o: ["Shared memory", "Message passing", "Nothing copies", "Signals only"], a: 1, why: "The kernel stores the message in a queue and delivers a copy." },
+  { q: "Why is shared memory the fastest?", o: ["It uses less RAM", "It skips the CPU", "Both processes see the same memory, with no copy and no system call per message", "The kernel is faster"], a: 2, why: "The price is that you must add your own synchronisation." },
+  { q: "What does the `|` in a shell command do?", o: ["Divides numbers", "Connects the output of one program to the input of the next with a pipe", "Starts a thread", "Opens a socket"], a: 1, why: "It creates a pipe between two processes." },
+  { q: "What is the native Apple way for processes to exchange messages?", o: ["Named pipes", "Registry", "Mach ports", "Window messages"], a: 2, why: "XPC builds on top of them." }]} />
+
+<Exercise title="a three-stage pipeline">
+
+Add a stage `exclaim` that adds "!" to every line, and run the data through upper_stage, keep_long and then exclaim.
+<Fragment slot="solution">
+
+```text
+function upper_stage(lines):
+  out = []
+  for l in lines:
+    out.add(l.upper())
+  return out
+function keep_long(lines):
+  out = []
+  for l in lines:
+    if length(l) > 3:
+      out.add(l)
+  return out
+function exclaim(lines):
+  out = []
+  for l in lines:
+    out.add(l + "!")
+  return out
+data = ["ok", "hello", "nour", "yes"]
+print(exclaim(keep_long(upper_stage(data))))
+```
+
+Each stage takes a list and returns a list, so any number of them can be chained. That is the idea behind shell pipes: small programs with one job, joined by a channel.
+
+</Fragment>
+</Exercise>

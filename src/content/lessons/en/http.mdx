@@ -1,0 +1,188 @@
+---
+summary: "HTTP is the language of the web: a browser sends a request, a server sends a response. It is plain text, simple, and runs on top of TCP (and now QUIC). Learn the request and response format, methods, status codes, headers, cookies and caching, why it is stateless, and how HTTP/1.1, HTTP/2 and HTTP/3 differ."
+mission: "A visitor at the counter does not say \"open port 443\". They say, \"I would like the page called /about, please\", and the clerk answers \"here it is\" or \"no such page\" or \"that is on another counter now\". It is a polite, formal conversation with a fixed shape. I want to learn the shape well, since every web page, app and API I will ever meet speaks it."
+minutes: 32
+needs: ["dns", "tcp"]
+takeaways:
+  - "A **request**: a method (GET, POST...), a path, headers, and sometimes a body. A **response**: a status code, headers, and a body."
+  - "It is **text-based** (up to HTTP/1.1) and **stateless**: each request stands alone. Cookies add memory."
+  - "**Status codes**: 2xx success, 3xx redirect, 4xx the client's fault, 5xx the server's fault."
+  - "**HTTP/2** and **HTTP/3** keep the same meaning but send it more efficiently (multiplexing, QUIC)."
+refs:
+  - { title: "MDN Web Docs: HTTP", url: "https://developer.mozilla.org/en-US/docs/Web/HTTP", note: "The best reference for methods, headers and status codes." }
+  - { title: "RFC 9110: HTTP Semantics", url: "https://www.rfc-editor.org/rfc/rfc9110", note: "The current official definition." }
+  - { title: "HTTP Cats", url: "https://http.cat", note: "Every status code, with a cat." }
+---
+
+## A conversation in text
+
+Open a connection to a web server and type this (it is real):
+
+```text
+GET /index.html HTTP/1.1
+Host: example.com
+Accept: text/html
+```
+
+followed by an empty line. The server answers:
+
+```text
+HTTP/1.1 200 OK
+Content-Type: text/html
+Content-Length: 1256
+
+<html>...the page...</html>
+```
+
+That is the whole idea: a **start line**, **headers** (name: value, one per line), an **empty line**, then an optional **body**.
+
+```text
+raw = "GET /index.html HTTP/1.1\nHost: example.com\nAccept: text/html"
+lines = raw.split("\n")
+first = lines[0].split(" ")
+print("method:", first[0], "| path:", first[1], "| version:", first[2])
+headers = {}
+for i in range(1, length(lines)):
+  pair = lines[i].split(": ")
+  headers[pair[0]] = pair[1]
+print("headers:", headers)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Taking a request apart", "src": "raw = \"GET /index.html HTTP/1.1\\nHost: example.com\\nAccept: text/html\"\nlines = raw.split(\"\\n\")\nfirst = lines[0].split(\" \")\nprint(\"method:\", first[0], \"| path:\", first[1], \"| version:\", first[2])\nheaders = {}\nfor i in range(1, length(lines)):\n  pair = lines[i].split(\": \")\n  headers[pair[0]] = pair[1]\nprint(\"headers:\", headers)"}]}} caption="The first line says what is wanted: the method GET, the path `/index.html` and the version. Each following line is a header, a name and a value. A web server does exactly this parsing for every request, thousands per second." />
+
+## Methods: the verbs
+
+| Method | Meaning | Safe? | Has body? |
+| --- | --- | --- | --- |
+| **GET** | Read something | Yes (changes nothing) | No |
+| **POST** | Create something, or run an action | No | Yes |
+| **PUT** | Replace something | No (but repeatable) | Yes |
+| **PATCH** | Change part of something | No | Yes |
+| **DELETE** | Remove something | No (but repeatable) | Rarely |
+| **HEAD** | Like GET, without the body | Yes | No |
+
+**Safe** means no side effects, so browsers and caches may repeat or prefetch it. **Idempotent** means repeating it has the same effect as doing it once (PUT, DELETE), which matters when a request is retried after a timeout. POST is not, so a repeated "pay" button can charge twice, and "do not refresh this page" warnings exist for that reason.
+
+## Status codes
+
+```text
+pages = {}
+pages["/"] = "home"
+pages["/about"] = "about us"
+function handle(method, path):
+  if method != "GET":
+    return {status: 405, body: "method not allowed"}
+  if path in pages:
+    return {status: 200, body: pages[path]}
+  return {status: 404, body: "not found"}
+for request in [["GET", "/"], ["GET", "/missing"], ["DELETE", "/"]]:
+  response = handle(request[0], request[1])
+  print(request[0], request[1], "->", response["status"], response["body"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three kinds of answer", "src": "pages = {}\npages[\"/\"] = \"home\"\npages[\"/about\"] = \"about us\"\nfunction handle(method, path):\n  if method != \"GET\":\n    return {status: 405, body: \"method not allowed\"}\n  if path in pages:\n    return {status: 200, body: pages[path]}\n  return {status: 404, body: \"not found\"}\nfor request in [[\"GET\", \"/\"], [\"GET\", \"/missing\"], [\"DELETE\", \"/\"]]:\n  response = handle(request[0], request[1])\n  print(request[0], request[1], \"->\", response[\"status\"], response[\"body\"])"}]}} caption="`/` was found, `/missing` was not, and a DELETE was refused since the tiny server allows only reading. The status code is the first thing a program checks." />
+
+| Class | Meaning | Common ones |
+| --- | --- | --- |
+| **1xx** | Information | 101 Switching Protocols (WebSocket) |
+| **2xx** | Success | **200** OK, 201 Created, 204 No Content |
+| **3xx** | Go elsewhere | 301 Moved Permanently, **302** Found (temporary), **304** Not Modified |
+| **4xx** | Your mistake | **400** Bad Request, **401** Unauthorized (log in), **403** Forbidden, **404** Not Found, 429 Too Many Requests |
+| **5xx** | Server's mistake | **500** Internal Error, **502** Bad Gateway, **503** Unavailable, 504 Gateway Timeout |
+
+## Headers that matter
+
+| Header | Direction | What for |
+| --- | --- | --- |
+| `Host` | request | Which site (one server can host many) |
+| `User-Agent` | request | Which browser or program |
+| `Accept`, `Content-Type` | both | What format is wanted, and what format this is |
+| `Authorization` | request | Credentials (a token) |
+| `Cookie` / `Set-Cookie` | both | Remember the visitor |
+| `Cache-Control`, `ETag` | response | How long to reuse this, and a fingerprint for re-checking |
+| `Location` | response | Where to go (with 3xx) |
+
+## Stateless, and cookies
+
+HTTP forgets you between requests: each one stands alone, which makes servers simple and easy to multiply. But a shop must know "this is Maya, with these things in her basket". A server sends `Set-Cookie: session=abc123`, and the browser attaches `Cookie: session=abc123` to every later request to that site. The cookie is only a **key**: the real data lives on the server. Flags such as `HttpOnly`, `Secure` and `SameSite` limit who can read or send it.
+
+## Caching
+
+The fastest request is the one never made. A response can carry `Cache-Control: max-age=3600` (reuse for an hour). After that the browser asks again with `If-None-Match: <ETag>`; if nothing changed, the server replies **304 Not Modified** with no body, saving the transfer. CDNs (a later lesson) use the same rules.
+
+## HTTP versions
+
+| | HTTP/1.1 (1997) | HTTP/2 (2015) | HTTP/3 (2022) |
+| --- | --- | --- | --- |
+| Format | Text | **Binary** frames | Binary frames |
+| Requests per connection | One at a time (so browsers open ~6 connections) | **Many at once** (multiplexing) over one | Many at once |
+| Header cost | Repeated in full | **Compressed** (HPACK) | Compressed (QPACK) |
+| Transport | TCP | TCP | **QUIC** (on UDP) |
+| Weakness | **Head-of-line blocking** between requests | One lost TCP packet stalls every stream | Solved: a loss only stalls its own stream |
+
+The **meaning** (methods, status codes, headers) is the same in all three, so websites rarely change when they upgrade. The browser and server negotiate the best version they both support.
+
+## REST and APIs
+
+Most apps today talk **HTTP + JSON** to servers. A **REST** style API uses URLs as **nouns** and methods as **verbs**: `GET /users/42` reads a user, `POST /users` creates one, `DELETE /users/42` removes it. Alternatives: **GraphQL** (one URL, the client asks for exactly the fields it needs), **gRPC** (HTTP/2 with binary messages, for service-to-service calls), **WebSocket** (a long-lived two-way channel started with an HTTP request).
+
+## Real systems
+
+| | Notes |
+| --- | --- |
+| **Web servers** | **nginx**, **Apache**, **Caddy**, IIS (Windows), and language servers (Node.js, Go, Python/Gunicorn) |
+| **Browsers** | Chrome, Edge (Chromium), Firefox, Safari. Each has its own network stack and its own limits (connections per host, cache rules) |
+| **Command line** | `curl -v https://example.com` shows the whole conversation on every operating system |
+
+**Why do servers differ?** nginx uses an event loop (the sockets lesson) and is excellent for static files and proxying. Apache can run each request in its own process or thread, with a huge range of modules. IIS integrates with Windows security. Each suits a style of site, while all speak the same protocol.
+
+## Going deeper: why the web needed HTTP/2 and 3
+
+A page may need **a hundred** files. In HTTP/1.1, requests queue on each connection, so sites used tricks (merging files, spreading assets across hostnames). HTTP/2 allowed all the requests at once on one connection and made those tricks unnecessary. But TCP still sees one ordered stream, so a single lost packet freezes everything. HTTP/3 moves to QUIC, which has independent streams and builds encryption in from the start, and it can also **survive a change of network** (Wi-Fi to mobile data) without restarting.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using GET for actions** (like deleting). Crawlers and prefetching will trigger them.
+- **Putting secrets in the URL.** They end up in logs and history. Use headers or the body.
+- **Ignoring status codes**, treating any answer as success.
+- **Forgetting a response can be cached** by a CDN or browser when you did not mean it.
+
+</Note>
+
+<Note kind="life" title="HTTP around you">
+
+- Ordering at a restaurant: a form of words (request), and the waiter's answer (response) with a number to say how it went.
+- A library desk: "May I borrow this book?" and "Yes, here", or "No, it is reserved".
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which method reads data without changing it?", o: ["POST", "DELETE", "GET", "PUT"], a: 2, why: "Safe." },
+  { q: "What does a 404 mean?", o: ["The server crashed", "The page was not found", "Login needed", "Moved permanently"], a: 1, why: "The client asked for something that is not there." },
+  { q: "What do cookies fix about HTTP?", o: ["Its speed", "Its statelessness: the server can recognise a returning visitor", "Encryption", "Routing"], a: 1, why: "A session key is sent each time." },
+  { q: "What is a main benefit of HTTP/2?", o: ["Text format", "Many requests multiplexed on one connection", "Needs UDP", "No headers"], a: 1, why: "Fewer connections." }]} />
+
+<Exercise title="status line">
+
+Add a route `/contact` returning "call us", and print the response for `GET /contact`.
+<Fragment slot="solution">
+
+```text
+pages = {}
+pages["/"] = "home"
+pages["/contact"] = "call us"
+function handle(method, path):
+  if method != "GET":
+    return {status: 405, body: "method not allowed"}
+  if path in pages:
+    return {status: 200, body: pages[path]}
+  return {status: 404, body: "not found"}
+response = handle("GET", "/contact")
+print(response["status"], response["body"])
+```
+
+It prints `200 call us`.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,307 @@
+---
+summary: "Joining every station as cheaply as possible is the minimum spanning tree problem. Two greedy algorithms solve it: Prim's grows one tree from a start station, always adding the cheapest cable that leaves the tree; Kruskal's sorts all the cables by price and keeps one only when its ends are in different groups, with the union-find from the previous lesson. The same idea, removing jobs that nothing is waiting on, gives a topological order for tasks with prerequisites and exposes a cycle when no order can exist."
+mission: "The numbers on the warehouse cables are prices this time, not minutes: what it costs to run that cable, in thousands of pounds. The manager wants every station to be able to reach every other one, and to pay as little as possible. Every plan I tried either left a station out or paid for a cable nobody needed. I want the cheapest set of cables that connects all five stations, and I want to stop guessing. Then there are the six warehouse jobs: check, weigh, label, pack, seal, ship. The boss asked me to put them in an order where nothing happens before what it needs, and I have a feeling the same trick answers \"is this plan even possible?\"."
+minutes: 35
+needs: ["graphs", "union-find"]
+takeaways:
+  - "A set of cables that connects every station with no loop is a tree. With n stations it has exactly n - 1 cables. The cheapest one is the minimum spanning tree (MST)."
+  - "Prim's algorithm keeps `intree`, the stations already connected. Each round it scans every cable with one end inside and one end outside, adds the cheapest one, and brings its outside station into the tree. n - 1 rounds, no cycling possible."
+  - "Kruskal's algorithm sorts every cable by price, then walks the list: if the two ends are in different groups (different `find` roots), keep the cable and union the groups; if they already share a root, skip it, because it would make a loop. Stop when n - 1 cables are kept."
+  - "Topological order of a directed graph: list the jobs so every arrow points forward. Kahn's algorithm starts with the jobs that have nothing pointing at them, takes them one by one, and frees whoever was only waiting for them. If fewer than n jobs come out, the graph has a cycle."
+refs:
+  - { title: "Minimum spanning tree (Wikipedia)", url: "https://en.wikipedia.org/wiki/Minimum_spanning_tree", note: "The definition, the cut property that makes the greedy choice safe, and a gallery of examples." }
+  - { title: "Kruskal's algorithm (Wikipedia)", url: "https://en.wikipedia.org/wiki/Kruskal%27s_algorithm", note: "Sorting cables and skipping loops with union-find, with the history." }
+  - { title: "Topological sorting (Wikipedia)", url: "https://en.wikipedia.org/wiki/Topological_sorting", note: "Kahn's algorithm, the cycle check, and where topological order is used." }
+---
+
+## Four cables for five stations
+
+Last time the numbers on the warehouse cables were minutes: how long a signal takes along a cable, so the fastest route was the one with the smallest sum. Today the same five stations, A to E, have a new quote from the cable company: each number is the price of running that cable, in thousands of pounds.
+
+| Cable | Price | Cable | Price |
+| --- | --- | --- | --- |
+| A – B | 3 | B – D | 5 |
+| A – C | 2 | B – E | 7 |
+| B – C | 1 | C – D | 8 |
+| C – E | 6 | D – E | 2 |
+
+The manager's request is different from last time. The courier wanted the fastest route between two stations. Now every station must be able to reach every other one, and the total bill must be as small as possible. There is no start and no goal: we want a set of cables, and we pay for each cable once.
+
+How many cables does a connected plan need? Start with five separate stations. One cable can join at most two groups into one, so going from five groups to one group takes at least four cables. Four cables that connect all five stations cannot contain a loop either: a loop of four cables would reach at most four stations, so the fifth would be left out. A connected set of cables with no loop is called a **tree**; a tree on five stations has exactly 4 = 5 - 1 cables. The cheapest tree that connects everything is called the **minimum spanning tree**, or MST.
+
+Could we just try every set of four cables and keep the cheapest? There are 8 cables here, so 70 sets of four: doable by hand, silly by computer, because a map with 60 stations has more sets than there are atoms in a galaxy. We need a smarter idea. There are two, both greedy, and both always right, which is unusual enough to be worth seeing why.
+
+In Sahl the map is the same kind of record as in the shortest-paths lesson: `g["B"] = {"A": 3, "C": 1, "D": 5, "E": 7}` says B has a cable to A costing 3, to C costing 1, and so on. Each cable is written in both directions, because a cable works both ways.
+
+## Grow the tree: Prim's algorithm
+
+The first idea is to grow one tree outward from a starting station. Keep a set `intree` of the stations already connected to it. At the start only the start station is in it. Then repeat:
+
+1. Look at every cable that has one end in `intree` and the other end outside. These are the cables **leaving the tree**.
+2. Take the cheapest of them and add it to the plan. Its outside station joins `intree`.
+3. Stop once every station is in the tree: that takes n - 1 rounds.
+
+```text
+g = {}
+g["A"] = {"B": 3, "C": 2}
+g["B"] = {"A": 3, "C": 1, "D": 5, "E": 7}
+g["C"] = {"A": 2, "B": 1, "D": 8, "E": 6}
+g["D"] = {"B": 5, "C": 8, "E": 2}
+g["E"] = {"B": 7, "C": 6, "D": 2}
+function prim(g, start):
+  intree = {}
+  intree[start] = true
+  picked = []
+  for round in range(0, length(g) - 1):
+    best = 999
+    bu = ""
+    bv = ""
+    for u in g:
+      if u in intree:
+        for v in g[u]:
+          if not (v in intree):
+            if g[u][v] < best:
+              best = g[u][v]
+              bu = u
+              bv = v
+    if bu == "":
+      break
+    intree[bv] = true
+    edge = bu + "-" + bv + " " + text(best)
+    picked.add(edge)
+  return picked
+print(prim(g, "A"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Prim from A", "src": "g = {}\ng[\"A\"] = {\"B\": 3, \"C\": 2}\ng[\"B\"] = {\"A\": 3, \"C\": 1, \"D\": 5, \"E\": 7}\ng[\"C\"] = {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 6}\ng[\"D\"] = {\"B\": 5, \"C\": 8, \"E\": 2}\ng[\"E\"] = {\"B\": 7, \"C\": 6, \"D\": 2}\nfunction prim(g, start):\n  intree = {}\n  intree[start] = true\n  picked = []\n  for round in range(0, length(g) - 1):\n    best = 999\n    bu = \"\"\n    bv = \"\"\n    for u in g:\n      if u in intree:\n        for v in g[u]:\n          if not (v in intree):\n            if g[u][v] < best:\n              best = g[u][v]\n              bu = u\n              bv = v\n    if bu == \"\":\n      break\n    intree[bv] = true\n    edge = bu + \"-\" + bv + \" \" + text(best)\n    picked.add(edge)\n  return picked\nprint(prim(g, \"A\"))"}]}} caption="`prim(g, “A”)` prints `[“A-C 2”, “C-B 1”, “B-D 5”, “D-E 2”]`: four cables costing 2 + 1 + 5 + 2 = 10 thousand pounds. Watch the rounds. From A the choices are A–B (3) and A–C (2), so A–C goes in and C joins the tree. Now the cables leaving the tree are A–B (3), C–B (1), C–D (8) and C–E (6): C–B (1) wins. Next, from the tree {A, C, B} the cables leaving it are B–D (5), B–E (7), C–D (8) and C–E (6), and B–D (5) wins. Last, from {A, C, B, D} the cheapest way out is D–E (2), and all five stations are in. A–B (3) is cheaper than B–D (5), but by the time it could be picked both its ends are in the tree, so it is never a cable leaving the tree and never gets picked. That is how Prim avoids loops without any extra help." />
+
+<Sim name="graphviz" opts={{"nodes": ["A", "B", "C", "D", "E"], "pos": [[64, 150], [205, 60], [195, 245], [360, 245], [410, 120]], "edges": [["A", "B", 3], ["A", "C", 2], ["B", "C", 1], ["B", "D", 5], ["C", "D", 8], ["D", "E", 2], ["B", "E", 7], ["C", "E", 6]], "algos": ["prim"], "start": "A", "h": 300}} caption="Press Prim and watch the tree grow from A. Each round adds the cheapest cable that leaves the tree: A–C 2, then C–B 1, then B–D 5, then D–E 2, for a total of 10. The cable A–B 3 is cheaper than B–D, but both its ends are already inside the tree, so it never comes up." />
+
+The code that does the work is the double loop in the middle. `for u in g: if u in intree` visits the stations inside the tree; `for v in g[u]: if not (v in intree)` visits the cables going from there to the outside. `best` remembers the cheapest one seen so far, and `bu` and `bv` remember its two ends. After the loops, `intree[bv] = true` brings the new station in. If `bu` is still empty, no cable leaves the tree, which means the map is not connected and the loop breaks.
+
+You may start Prim from any station. Starting from C, the first cable is C–B (1); from &#123;B, C&#125; the cables leaving are C–A (2), B–A (3), C–E (6), B–E (7), C–D (8) and B–D (5), so C–A (2) is next; then B–D (5) brings in D, and D–E (2) finishes. Same four cables and same total, a different order: the starting point changes when each cable is picked, not the answer.
+
+## Sort the cables: Kruskal's algorithm
+
+The second idea does not grow from a start station at all. It looks at the cables from the cheapest to the most expensive and asks one question about each: would this cable help, or would it make a loop? The useful tool for "would it make a loop?" is the **union-find** we met earlier: every station starts in its own group, `find` tells you which group a station is in (the root of its tree), and `union` merges two groups.
+
+1. Write every cable once, as the list `[price, u, v]`, and sort the list by price.
+2. Start with every station in its own group: `parent[name] = name`.
+3. Walk down the sorted list. For the cable u–v, find the roots of u and v. If they are different, keep the cable and union the two groups. If they are the same, the two ends are already connected through other cables: add this one and you would close a loop. Skip it.
+4. Once n - 1 cables are kept, every station is connected and the plan is finished.
+
+```text
+g = {}
+g["A"] = {"B": 3, "C": 2}
+g["B"] = {"A": 3, "C": 1, "D": 5, "E": 7}
+g["C"] = {"A": 2, "B": 1, "D": 8, "E": 6}
+g["D"] = {"B": 5, "C": 8, "E": 2}
+g["E"] = {"B": 7, "C": 6, "D": 2}
+function find(parent, x):
+  while parent[x] != x:
+    x = parent[x]
+  return x
+function kruskal(g):
+  edges = []
+  for u in g:
+    for v in g[u]:
+      if u < v:
+        edges.add([g[u][v], u, v])
+  edges.sort()
+  parent = {}
+  for name in g:
+    parent[name] = name
+  picked = []
+  for e in edges:
+    ra = find(parent, e[1])
+    rb = find(parent, e[2])
+    if ra != rb:
+      parent[ra] = rb
+      edge = e[1] + "-" + e[2]
+      picked.add(edge + " " + text(e[0]))
+  return picked
+print(kruskal(g))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Kruskal on the same map", "src": "g = {}\ng[\"A\"] = {\"B\": 3, \"C\": 2}\ng[\"B\"] = {\"A\": 3, \"C\": 1, \"D\": 5, \"E\": 7}\ng[\"C\"] = {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 6}\ng[\"D\"] = {\"B\": 5, \"C\": 8, \"E\": 2}\ng[\"E\"] = {\"B\": 7, \"C\": 6, \"D\": 2}\nfunction find(parent, x):\n  while parent[x] != x:\n    x = parent[x]\n  return x\nfunction kruskal(g):\n  edges = []\n  for u in g:\n    for v in g[u]:\n      if u < v:\n        edges.add([g[u][v], u, v])\n  edges.sort()\n  parent = {}\n  for name in g:\n    parent[name] = name\n  picked = []\n  for e in edges:\n    ra = find(parent, e[1])\n    rb = find(parent, e[2])\n    if ra != rb:\n      parent[ra] = rb\n      edge = e[1] + \"-\" + e[2]\n      picked.add(edge + \" \" + text(e[0]))\n  return picked\nprint(kruskal(g))"}]}} caption="`kruskal(g)` prints `[“B-C 1”, “A-C 2”, “D-E 2”, “B-D 5”]` in the order the cables were kept, and they are the same four cables as Prim's, costing 2 + 1 + 2 + 5 = 10. Here is how the sorted list is walked. B–C (1): B and C are separate, keep it. A–C (2): A is separate, keep it. D–E (2): keep it. A–B (3): `find` gives the same root for A and B (both reached C, and then the group joined through B–C), so skip it, because A–B would close the loop A–C–B. B–D (5): B is in {A, B, C} and D is in {D, E}, different groups, so keep it and the two groups become one. The map is connected now, and the last three cables, C–E (6), B–E (7) and C–D (8), would all close loops, so all three are skipped. The function does not even have to stop at four cables: the same check rejects the rest one by one. If you added a counter and stopped at n - 1, you would get the same four." />
+
+<Sim name="ufviz" opts={{"n": 5, "ops": [[1, 2], [0, 2], [3, 4], [0, 1], [1, 3], [2, 4]]}} caption="0 is A, 1 is B, 2 is C, 3 is D and 4 is E. Press Next union to walk through Kruskal's sorted cables: 1–2 (B–C, 1) joins, 0–2 (A–C, 2) joins, 3–4 (D–E, 2) joins, then 0–1 (A–B, 3) is skipped because 0 and 1 already share a root: taking it would make a loop. Next, 1–3 (B–D, 5) joins the two groups, and 2–4 (C–E, 6) is skipped too." />
+
+Two small details in the code are worth knowing. `if u < v` compares the station names, and it is there so that each cable is written into `edges` once, not twice: for the cable between A and B, `g["A"]` gives B and A &lt; B is true, so it is added, while `g["B"]` gives A and B &lt; A is false, so it is skipped. That only works if both directions exist in the map. And `edges.sort()` puts the lists in order by comparing them as text: price first, then the station names. That gives the right answer here because every price in this map is a single digit; a price of 10 would sort next to 1. We come back to that in the common mistakes.
+
+Which one should you use? Prim looks at the tree and keeps choosing the cheapest way out; Kruskal looks at the cables and keeps choosing the cheapest cable that does not make a loop. On a map with many cables and few stations Prim is often faster, on a map with few cables Kruskal is; both are greedy, and here greedy is not a guess but a proof, as the next-but-one section explains.
+
+## Jobs that must wait for other jobs
+
+The six warehouse jobs depend on each other: you must **check** everything before you can **weigh** or **label** it; weighing and labelling must both be finished before you can **pack**; packing must come before **sealing**, and sealing before **shipping**. Drawn with arrows from "before" to "after", this is a directed graph. A **topological order** is a list of all the jobs in which every arrow points forward: each job comes after everything it depends on.
+
+The algorithm for it is called **Kahn's algorithm**, and it works with a queue, much like BFS. Count for every job how many arrows point into it: this is its **indegree**, the number of jobs that must come before it. A job with indegree 0 has nothing waiting on it, so it can go first: put every such job into the queue. Then take jobs from the front of the queue one at a time, add the job to the order, and cross out its outgoing arrows. Each crossing removes one job from the indegree of the job at the other end; when a job's indegree reaches 0, it is free and joins the back of the queue. When the queue is empty, the order is complete.
+
+```text
+g = {}
+g["check"] = ["weigh", "label"]
+g["weigh"] = ["pack"]
+g["label"] = ["pack"]
+g["pack"] = ["seal"]
+g["seal"] = ["ship"]
+g["ship"] = []
+function topo(g):
+  indeg = {}
+  for name in g:
+    indeg[name] = 0
+  for u in g:
+    for v in g[u]:
+      indeg[v] = indeg[v] + 1
+  queue = []
+  for name in g:
+    if indeg[name] == 0:
+      queue.add(name)
+  order = []
+  front = 0
+  while front < length(queue):
+    u = queue[front]
+    front = front + 1
+    order.add(u)
+    for v in g[u]:
+      indeg[v] = indeg[v] - 1
+      if indeg[v] == 0:
+        queue.add(v)
+  return order
+print(topo(g))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Kahn on the six jobs", "src": "g = {}\ng[\"check\"] = [\"weigh\", \"label\"]\ng[\"weigh\"] = [\"pack\"]\ng[\"label\"] = [\"pack\"]\ng[\"pack\"] = [\"seal\"]\ng[\"seal\"] = [\"ship\"]\ng[\"ship\"] = []\nfunction topo(g):\n  indeg = {}\n  for name in g:\n    indeg[name] = 0\n  for u in g:\n    for v in g[u]:\n      indeg[v] = indeg[v] + 1\n  queue = []\n  for name in g:\n    if indeg[name] == 0:\n      queue.add(name)\n  order = []\n  front = 0\n  while front < length(queue):\n    u = queue[front]\n    front = front + 1\n    order.add(u)\n    for v in g[u]:\n      indeg[v] = indeg[v] - 1\n      if indeg[v] == 0:\n        queue.add(v)\n  return order\nprint(topo(g))"}]}} caption="`topo(g)` prints `[“check”, “weigh”, “label”, “pack”, “seal”, “ship”]`. In the first pass over the map only `check` has indegree 0, so the queue starts as [check]. Taking `check` crosses out the arrows to `weigh` and `label`, and both drop to indegree 0: the queue becomes [weigh, label]. `weigh` goes next and leaves `pack` at indegree 1, still waiting for `label`. `label` is taken and `pack` reaches 0, then frees `seal`, then `ship`. Every job is in the list, and every arrow points forward. The order is not unique: `label` could have gone before `weigh`, and any other valid order is just as good for the warehouse. The queue's order decides which of the valid orders you get." />
+
+<Sim name="graphviz" opts={{"nodes": ["A", "B", "C", "D", "E", "F"], "pos": [[52, 150], [160, 70], [160, 235], [300, 150], [420, 80], [420, 245]], "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"], ["D", "E"], ["C", "F"]], "directed": true, "algos": ["topo"], "start": "A", "h": 300}} caption="The arrows mean: must be done before. A has no arrow coming in, so it is the only job that can start. Press Topo order and watch each job leave the list and free whoever was waiting for it: A, B, C, D, F, E. B and C could swap places and the order would still be valid." />
+
+Notice that the queue is not seeded once and forgotten. Inside the `while` loop, every time `indeg[v]` drops to 0, v is added to the queue right there. If you only fill the queue before the loop and never add to it again, the loop ends after the first job and prints `["check"]` for the warehouse, which is clearly not all six jobs.
+
+## When no order exists: a cycle
+
+Not every set of requirements can be satisfied. Suppose a new rule arrives: the box cannot be weighed until it has been checked, fine, but now the check itself needs the weight of the box, so `weigh` must come before `check` as well. Arrows go both ways between `check` and `weigh`: a **cycle**. Nothing in that loop can be first, because each one is waiting for the other.
+
+Kahn's algorithm notices this on its own. A job in a cycle never reaches indegree 0, so it never joins the queue, so it is never added to the order. At the end, count the jobs in the order; if there are fewer than the number of jobs in the map, the missing ones are stuck behind a cycle.
+
+```text
+g = {}
+g["check"] = ["weigh", "label"]
+g["weigh"] = ["pack", "check"]
+g["label"] = ["pack"]
+g["pack"] = ["seal"]
+g["seal"] = ["ship"]
+g["ship"] = []
+function topo(g):
+  indeg = {}
+  for name in g:
+    indeg[name] = 0
+  for u in g:
+    for v in g[u]:
+      indeg[v] = indeg[v] + 1
+  queue = []
+  for name in g:
+    if indeg[name] == 0:
+      queue.add(name)
+  order = []
+  front = 0
+  while front < length(queue):
+    u = queue[front]
+    front = front + 1
+    order.add(u)
+    for v in g[u]:
+      indeg[v] = indeg[v] - 1
+      if indeg[v] == 0:
+        queue.add(v)
+  return order
+n = length(g)
+order = topo(g)
+got = length(order)
+if got < n:
+  print("cycle! only", got, "of", n, "fit")
+else:
+  print(order)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One extra arrow and nothing can start", "src": "g = {}\ng[\"check\"] = [\"weigh\", \"label\"]\ng[\"weigh\"] = [\"pack\", \"check\"]\ng[\"label\"] = [\"pack\"]\ng[\"pack\"] = [\"seal\"]\ng[\"seal\"] = [\"ship\"]\ng[\"ship\"] = []\nfunction topo(g):\n  indeg = {}\n  for name in g:\n    indeg[name] = 0\n  for u in g:\n    for v in g[u]:\n      indeg[v] = indeg[v] + 1\n  queue = []\n  for name in g:\n    if indeg[name] == 0:\n      queue.add(name)\n  order = []\n  front = 0\n  while front < length(queue):\n    u = queue[front]\n    front = front + 1\n    order.add(u)\n    for v in g[u]:\n      indeg[v] = indeg[v] - 1\n      if indeg[v] == 0:\n        queue.add(v)\n  return order\nn = length(g)\norder = topo(g)\ngot = length(order)\nif got < n:\n  print(\"cycle! only\", got, \"of\", n, \"fit\")\nelse:\n  print(order)"}]}} caption="This time `topo(g)` returns an empty list, and the program prints `cycle! only 0 of 6 fit`. Look at why. With the arrow weigh → check added, every single job has at least one arrow pointing into it: `check` waits for `weigh`, `weigh` waits for `check`, `label` waits for `check`, and the rest wait for jobs that wait for those two. The queue is empty before the loop even starts, so not one job is ordered. If the loop had been somewhere else, for example `ship` → `pack`, the first jobs would be ordered (`check`, `weigh`, `label`) and the last three would be missing: the answer would be `cycle! only 3 of 6 fit`. Either way, the test is the same: `length(order) < length(g)` means no valid order exists." />
+
+The same check is useful in places that have nothing to do with warehouses. A build tool refuses to run when two build steps depend on each other; a course catalogue with "course X requires Y" fails with a cycle; a package manager tells you two packages each need the other; a spreadsheet says a circular reference when two cells hold each other's formula. In every one of those, the program is running Kahn's algorithm, or something equivalent, and reporting the same thing: fewer items came out than went in.
+
+## Going deeper
+
+- **Why is the greedy choice safe?** This is the part that turns "seems to work" into a theorem. Call any split of the stations into two groups a cut. Take the cheapest cable that crosses a cut. Claim: there is a minimum spanning tree that contains this cable. To see it, take a best tree T. If the cable is already in T, done. If not, add it to T: T now has n cables on n stations, so it has a loop, and the loop uses this cable and a path through T between its two ends. That path crosses the cut somewhere, using some cable e of T. Remove e: the result is again a tree, and its cost is no larger, because the new cable was the cheapest one crossing the cut. Prim's algorithm always adds the cheapest cable leaving the tree, which is the cheapest cable across the cut (tree, everything else), so every cable it picks is safe. Kruskal's algorithm picks the cheapest cable that joins two different groups, which is the cheapest cable across the cut (that group, everything else), so its picks are safe too. Greedy is only a proof when an exchange argument like this one exists; without it, greedy is just a guess.
+- **Is the answer unique?** If no two cables have the same price, yes: the MST is unique, and Prim from any station and Kruskal with any tie-breaking produce exactly the same set of cables. When some prices are equal, there can be several different trees with the same minimum total, and the two algorithms may pick different-looking ones, same bill.
+- **Speed.** Kruskal's work is dominated by sorting: O(E log E) for E cables, plus almost constant time per `find` with union by size and path compression. Prim with the linear scan in our code costs O(V²): the outer loop runs V - 1 times and scans all stations and cables each time, which is great for small maps and dense ones. With a min-heap that finds the cheapest leaving cable, Prim becomes O(E log V). For the five stations here none of it matters; for a country's worth of cables it is the difference between instant and for ever.
+- **Topological order is also a way to plan.** The order in which courses must be taken, the order to install packages so each one's dependencies exist first, the order to evaluate cells in a spreadsheet, the order to build targets in a big project: all of them are topological sorts. Note what it does not give: it does not tell you which order is fastest to finish or cheapest, only one that does not break any rule. If you need the schedule that finishes soonest and jobs take different times, that is a different problem (critical path), solved with the same order as a starting point.
+- **Undirected cycle check.** A graph with an undirected cycle is exactly a graph where Kruskal's `find(parent, e[1]) == find(parent, e[2])` happens for at least one cable: the first time Kruskal says "skip, this would make a loop", the graph had a cycle. So the union-find from the previous lesson also answers "does this map contain a loop?" without building any MST.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting the cycle test in Kruskal.** If `parent[ra] = rb` runs for every cable, without the `if ra != rb` check, the program keeps all eight cables and reports `[["B-C", "A-C", "D-E", "A-B", "B-D", "C-E", "B-E", "C-D"], 34]`: 34 thousand pounds and three loops instead of 10 thousand and none.
+- **Forgetting to sort in Kruskal.** Without `edges.sort()` the cables are considered in the order the map lists them. The result is still a tree, `["A-B 3", "A-C 2", "B-D 5", "B-E 7"]`, but it costs 17 instead of 10. Greedy only works when you really take the cheapest option first.
+- **Union-ing the wrong stations.** `parent[e[1]] = e[2]` looks harmless but joins the station itself, not the root of its group. Then the loop test is fooled, and on our map the function keeps a fifth cable: `["B-C 1", "A-C 2", "D-E 2", "B-D 5", "C-E 6"]`, 5 cables and 16 thousand pounds. Always `parent[ra] = rb`, the two roots from `find`.
+- **Forgetting to mark the new station in Prim.** Without `intree[bv] = true` the same cheapest cable is found again in every round: `["A-C 2", "A-C 2", "A-C 2", "A-C 2"]`. It looks like four cables if you do not read the names.
+- **Only seeding the queue once in Kahn.** Newly freed jobs must be added to the queue inside the loop. Otherwise the warehouse comes out as `["check"]`, one job instead of six.
+- **Sorting cables when a price is 10 or more.** In Sahl, `sort` compares lists by their text, so `[10, "C", "E"]` comes before `[2, "A", "C"]`, and Kruskal would take the expensive cable first. The prices here are single digits on purpose. For bigger prices, keep the numbers in a plain list of weights (numbers sort properly), or pad them with zeros as text, or write the selection sort yourself.
+- **A one-way cable in the map.** Both algorithms expect each cable in both records. If you write `g["A"]["C"] = 2` and leave `"A"` out of `g["C"]`, Kruskal's `if u < v` never sees the cable at all, and Prim cannot walk it from C.
+
+<Note kind="life" title="Trees that span">
+
+- Water, gas, electricity and fibre companies: connect every house to the network with the least total pipe or cable. Older networks in towns often still follow a tree for exactly that reason.
+- Chip design and circuit boards: connecting many pins with the least wire was one of the problems that motivated MST research; the same algorithms route wires and plan road layouts.
+- Clustering data: run Kruskal on points with distances as weights and stop before the last few edges, and the groups left are clusters. This single-linkage clustering is used in image analysis and biology.
+- Job ordering everywhere: build systems (make, webpack, Bazel, package installers) compute a topological order of the dependency graph before running anything, and a cycle is reported as a "circular dependency".
+- Deadlock in programs: two threads each waiting for a lock the other one holds is a cycle in a "waits for" graph. Operating systems look for cycles there to decide when to step in.
+
+</Note>
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "How many cables does a tree on n stations have?", o: ["n", "n - 1", "n - 1 when it connects all n stations without a loop", "2n"], a: 2, why: "A tree on n stations has exactly n - 1 cables: every cable can reduce the number of separate groups by at most one, and we start with n groups and end with one. Four cables for five stations." },
+  { q: "Which cable does Prim's algorithm add next, starting from A, after A–C (2) has been added?", o: ["A–B (3)", "C–B (1)", "C–D (8)", "D–E (2)"], a: 1, why: "The tree is {A, C}. The cables leaving it are A–B (3), C–B (1), C–D (8) and C–E (6). The cheapest is C–B (1), so B joins the tree next. (D–E is cheap, but neither of its ends is in the tree yet.)" },
+  { q: "Kruskal has kept B–C (1), A–C (2) and D–E (2). The next cable on the sorted list is A–B (3). What does Kruskal do with it?", o: ["Skips it, because A and B are already connected through C, so it would make a loop", "Keeps it, because it is the next cheapest cable", "Keeps it, because A and B are still in different groups", "Stops, because three cables are too many for five stations"], a: 0, why: "`find` gives A and B the same root: both are in the group {A, B, C}. Adding A–B would close the loop A–C–B, so Kruskal skips it and moves to B–D (5), which joins {A, B, C} with {D, E}." },
+  { q: "What does it mean when Kahn's algorithm finishes with an order that is shorter than the number of jobs?", o: ["Every job was ordered, but the queue is still not empty", "The jobs missing from the order are stuck in a cycle, so no valid order exists", "Some jobs have indegree 0", "The graph is undirected"], a: 1, why: "Jobs in a cycle never reach indegree 0, so they never enter the queue and never get ordered. A shorter order is the sign of a cycle; on the warehouse map with weigh → check added, 0 of 6 jobs fit." },
+  { q: "The warehouse map has five stations and eight cables. What is the minimum spanning tree's cost, in thousands of pounds?", o: ["9", "10", "13", "34"], a: 1, why: "Ten: B–C (1) + A–C (2) + D–E (2) + B–D (5). Both algorithms agree: they keep the same four cables out of all 70 possible sets of four, and they reject A–B (3), C–E (6), B–E (7) and C–D (8) because each would close a loop. Adding every cable would cost 34." }]} />
+
+<Exercise title="A sixth station">
+
+A sixth station F is added at the far corner of the warehouse. The cable company quotes two new cables: C–F costs 4, and E–F costs 3. Add F to the map (the cable works both ways, so write it in both records) and run the `kruskal` function from the lesson to print the cables it keeps, in order. Expected output: `["B-C 1", "A-C 2", "D-E 2", "E-F 3", "C-F 4"]`.
+<Fragment slot="solution">
+
+```text
+g = {}
+g["A"] = {"B": 3, "C": 2}
+g["B"] = {"A": 3, "C": 1, "D": 5, "E": 7}
+g["C"] = {"A": 2, "B": 1, "D": 8, "E": 6}
+g["C"]["F"] = 4
+g["D"] = {"B": 5, "C": 8, "E": 2}
+g["E"] = {"B": 7, "C": 6, "D": 2, "F": 3}
+g["F"] = {"C": 4, "E": 3}
+function find(parent, x):
+  while parent[x] != x:
+    x = parent[x]
+  return x
+function kruskal(g):
+  edges = []
+  for u in g:
+    for v in g[u]:
+      if u < v:
+        edges.add([g[u][v], u, v])
+  edges.sort()
+  parent = {}
+  for name in g:
+    parent[name] = name
+  picked = []
+  for e in edges:
+    ra = find(parent, e[1])
+    rb = find(parent, e[2])
+    if ra != rb:
+      parent[ra] = rb
+      edge = e[1] + "-" + e[2]
+      picked.add(edge + " " + text(e[0]))
+  return picked
+print(kruskal(g))
+```
+The sorted list now has ten cables: B–C (1), A–C (2), D–E (2), A–B (3), E–F (3), C–F (4), B–D (5), C–E (6), B–E (7), C–D (8). The walk: B–C, A–C and D–E are kept as before; A–B (3) is skipped because A and B already share a root; E–F (3) is kept, bringing F into the group &#123;D, E&#125;; C–F (4) joins the groups &#123;A, B, C&#125; and &#123;D, E, F&#125;, so it is kept; the remaining cables all have both ends in the same group and are skipped. Five cables, one per new station, and the total is 1 + 2 + 2 + 3 + 4 = 12, which is exactly two more than before: connecting a sixth station to the two nearest stations through the cheapest link that merges the groups. Prim from A would keep the same five in a different order: A–C (2), C–B (1), C–F (4), F–E (3), E–D (2), total 12. Notice that F was written into `g["C"]` and `g["E"]` as well: a one-way entry would make Kruskal miss the cable for one of its two directions.
+
+</Fragment>
+</Exercise>

@@ -4,7 +4,7 @@ import Base from '../../../layouts/Base.astro';
 import Robot from '../../../components/Robot.astro';
 import Rules from '../../../components/Rules.astro';
 import Computer from '../../../components/Computer.astro';
-import Shop from '../../../components/Shop.astro';
+import Place from '../../../components/Place.astro';
 import { parts } from '../../../data/build';
 import Sim from '../../../components/Sim.astro';
 import Quiz from '../../../components/Quiz.astro';
@@ -50,7 +50,7 @@ const needs = f.needs.map((s) => { const l = findLesson(s); if (!l) throw new Er
           <label><input type="checkbox" id="focus" /> {u.focus} ({u.focusHint})</label>
         </div>
       </div>
-      {part?.at && <Computer lang={lang} only={lesson.slug} />}{part?.icon && <Shop lang={lang} only={lesson.slug} />}
+      {part?.at && <Computer lang={lang} only={lesson.slug} />}{part?.icon && <Place lang={lang} only={lesson.slug} id={d.id} />}
     </header>
     <div class="mission"><Robot story={d.id} /><blockquote><cite>{u.mission}</cite><p>{f.mission}</p></blockquote></div>
     {guided && <section class="gwrap"><h2>{u.guideTitle}</h2><p>{u.guideText}</p><div class="guide" data-guide={lesson.slug} data-story={d.id}><p class="gside">{u.simLoading}</p><noscript><p class="gside">{u.noJs}</p></noscript></div></section>}
@@ -66,26 +66,39 @@ const needs = f.needs.map((s) => { const l = findLesson(s); if (!l) throw new Er
         <ul class="refs" data-pagefind-ignore>{f.refs.map((r) => <li><a href={r.url} rel="noopener">{r.title}</a><span>{r.note}</span></li>)}</ul>
       </div>
       <div class="finish" data-pagefind-ignore>
-        <div class="nourbit"><Robot story={d.id} /><button class="btn primary" id="done" type="button" data-on={u.done} data-off={u.markDone} data-id={lesson.slug}>{u.markDone}</button></div>
+        <div class="nourbit"><Robot story={d.id} /><button class="btn primary" id="done" type="button" data-on={u.done} data-off={u.markDone} data-id={lesson.slug} data-nudge={u.nudge} data-saved={u.saved}>{u.markDone}</button></div>
+        <section class="keep" id="keep" data-total={allLessons.length}>
+          <h2>{u.keepTitle}</h2><p>{u.keepText}</p>
+          <div class="actions"><span class="count">{u.keepCount}: <b data-count>0</b> / {allLessons.length}</span><button class="btn" id="exp" type="button">{u.export}</button><button class="btn" id="imp" type="button">{u.import}</button><input type="file" id="file" accept="application/json" hidden aria-label={u.import} /></div>
+          <p id="pmsg" aria-live="polite" data-ok={u.imported} data-bad={u.importBad}></p>
+        </section>
         <nav class="pager" aria-label={u.lessons}>{prev && <a href={url(prev)}><small>{u.prev}</small>{prev.title[lang]}</a>}{next && <a href={url(next)}><small>{u.next}</small>{next.title[lang]}</a>}</nav>
       </div>
     </article>
     <aside data-pagefind-ignore><nav class="toc" aria-label={u.contents}><h2>{u.contents}</h2><ol>{headings.filter((h) => h.depth === 2).map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}<li><a href="#takeaways">{u.takeaways}</a></li><li><a href="#refs">{u.refs}</a></li></ol></nav></aside>
   </div>
+  <div class="buddy" id="buddy" aria-hidden="true"><Robot story={d.id} /><div class="say"><small></small><span></span></div></div>
 </Base>
 <script>
-  import { done, toggle } from '../../../sims/progress';
+  import { done, toggle, paint, exportFile, importFile } from '../../../sims/progress';
   const b = document.getElementById('done') as HTMLButtonElement;
   const show = () => { const on = done().includes(b.dataset.id!); b.textContent = on ? b.dataset.on! : b.dataset.off!; b.classList.toggle('primary', !on); };
   b.addEventListener('click', () => {
     toggle(b.dataset.id!); show();
     window.dispatchEvent(new CustomEvent('nour:feel', { detail: { mood: done().includes(b.dataset.id!) ? 'cheer' : 'oops', ms: 3000 } }));
     const p = document.querySelector('.pc .here');
-    if (p && done().includes(b.dataset.id!)) { p.classList.add('pop'); document.querySelector('.intro')!.scrollIntoView({ block: 'center' }); }
+    if (p && done().includes(b.dataset.id!)) { p.classList.add('pop'); }
   });
   const g = document.querySelector<HTMLElement>('.guide');
   if (g) import('../../../guides/engine').then((m) => m.mountGuide(g));
-  show();
+  show(); paint();
+  const keep = document.getElementById('keep')!, file = document.getElementById('file') as HTMLInputElement, msg = document.getElementById('pmsg')!;
+  b.addEventListener('click', () => { keep.classList.add('fresh'); setTimeout(() => keep.classList.remove('fresh'), 2500); });
+  document.getElementById('exp')!.addEventListener('click', exportFile);
+  document.getElementById('imp')!.addEventListener('click', () => file.click());
+  file.addEventListener('change', async () => { msg.textContent = (await importFile(file.files![0])) ? msg.dataset.ok! : msg.dataset.bad!; file.value = ''; show(); });
+  const bd = document.getElementById('buddy')!;
+  import('../../../sims/buddy').then((m) => m.buddy(bd, { nudge: b.dataset.nudge!, saved: b.dataset.saved! }));
   localStorage.setItem('nour:last', location.pathname.split('/').filter(Boolean).slice(-2).join('/'));
   const f = document.getElementById('focus') as HTMLInputElement;
   f.checked = document.documentElement.classList.contains('focus');

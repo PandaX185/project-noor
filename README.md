@@ -9,7 +9,7 @@
 [![Open the site](https://img.shields.io/badge/open-the%20site-ffc247?style=for-the-badge&labelColor=0b1c22)](https://pandax185.github.io/project-noor/)
 [![العربية](https://img.shields.io/badge/%D8%A8%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%8A-%D8%A7%D8%A8%D8%AF%D8%A3-ffc247?style=for-the-badge&labelColor=0b1c22)](https://pandax185.github.io/project-noor/ar/)
 
-![Lessons](https://img.shields.io/badge/lessons-47%20of%20119-9fe870?labelColor=0b1c22)
+![Lessons](https://img.shields.io/badge/lessons-119%20of%20119-9fe870?labelColor=0b1c22)
 ![Languages](https://img.shields.io/badge/languages-English%20%2B%20Egyptian%20Arabic-9fe870?labelColor=0b1c22)
 ![Free](https://img.shields.io/badge/price-free%2C%20no%20accounts%2C%20no%20ads-9fe870?labelColor=0b1c22)
 [![License: MIT](https://img.shields.io/badge/license-MIT-9fe870?labelColor=0b1c22)](LICENSE)
@@ -28,10 +28,10 @@ Computer science has a reputation for jargon and walls. Nour is built to feel li
 | :-: | --- | --- | --- | --- |
 | 1 | **The Machine** | Inside an empty PC case | Build a computer part by part, from switches and bits to the CPU, memory and boot | ✅ 14 lessons |
 | 2 | **Programming** | A tiny kiosk | Open a shop and add one program per lesson: variables, loops, functions, objects, errors, testing | ✅ 23 lessons |
-| 3 | **Data structures and algorithms** | A warehouse with a million parcels | Learn to find things fast: Big-O, arrays, hash tables, trees, heaps, graphs, sorting, dynamic programming | 🚧 10 of 28 |
-| 4 | **Operating systems** | A control tower | Processes, memory, scheduling, files | 🔜 planned |
-| 5 | **Databases** | A records office | Tables, queries, indexes, transactions | 🔜 planned |
-| 6 | **Networking** | A post office | Packets, addresses, protocols, the web | 🔜 planned |
+| 3 | **Data structures and algorithms** | A warehouse with a million parcels | Learn to find things fast: Big-O, arrays, hash tables, trees, heaps, graphs, sorting, dynamic programming | ✅ 28 lessons |
+| 4 | **Operating systems** | A control tower | Compare Linux, macOS and Windows kernels: processes, threads, memory, files, drivers, virtualization | ✅ 18 lessons |
+| 5 | **Databases** | A records office | Real SQL in your browser: queries, joins, design, indexes, transactions, replication, CAP | ✅ 18 lessons |
+| 6 | **Networking** | A post office | Layers, Wi-Fi, IP, TCP, DNS, HTTP, TLS, CDNs, attacks, and the journey of one tap | ✅ 18 lessons |
 
 ## What a lesson feels like
 

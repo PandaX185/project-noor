@@ -1,0 +1,183 @@
+---
+summary: "Adding a range of a list by looping over it costs as many steps as the range is long. If you keep a second list where position i holds the sum of everything before i, every range sum becomes one subtraction. The same small list answers harder questions too: how many pieces add up to a target, and how many are divisible by k."
+mission: "The stock room gets a long list of small bills and many customers who want the total for the days between two dates. Adding those days by hand for each customer is too slow. Show me how one extra list turns every such question into one subtraction, and how the same trick counts how many stretches of days add up to a given total?"
+minutes: 35
+needs: ["arrays", "big-o"]
+takeaways:
+  - "The prefix list `p` has one slot more than `a`: `p[0] = 0`, and `p[i]` is the sum of the first i numbers. So the sum of `a[l..r]` (both ends included) is `p[r + 1] - p[l]`."
+  - "Building it costs O(n) once. After that every range sum is O(1). That is the whole trade: one pass now, instant answers for ever."
+  - "For counting pieces, a piece `a[i..j]` sums to `target` exactly when `p[j + 1] - p[i] == target`. Walking left to right, keep a record of how many earlier prefixes you have seen; look up `total - target`."
+  - "If you add the same value to many ranges, flip the idea: add it at the start of each range and subtract it right after the end, then one running total gives every position's final value."
+refs:
+  - { title: "Prefix sum (Wikipedia)", url: "https://en.wikipedia.org/wiki/Prefix_sum", note: "The definition, the range-sum formula and the difference array." }
+  - { title: "LeetCode 560: Subarray Sum Equals K", url: "https://leetcode.com/problems/subarray-sum-equals-k/", note: "The classic counting problem solved with a record of prefixes." }
+  - { title: "CSES: Static Range Sum Queries", url: "https://cses.fi/problemset/task/1646", note: "A thousand questions about sums, answered in one go." }
+---
+
+## Why looping over the range gets slow
+
+Suppose a list has 10,000 bills and a customer asks for the total between two dates. Adding the range with a loop takes up to 10,000 steps. A second customer asks again, and a hundred more. O(n) per question becomes O(n · q) for q questions.
+
+The fix is one list built once. Call it `p`, the **prefix list**: `p[0] = 0` and `p[i] = a[0] + a[1] + … + a[i - 1]`. In words, slot `i` holds the sum of everything before position i.
+
+<Sim name="rangeviz" opts={{"mode": "prefix", "a": [3, 1, 4, 1, 5, 9]}} caption="Press Add the next number until every prefix is filled. Then type 1 and 3 and press Range sum: positions 1 to 3 hold 1, 4 and 1, which add to 6, and the machine gets it from prefix[4] − prefix[1] = 9 − 3 without adding anything." />
+
+## Building the prefix list
+
+Each new slot is the last slot plus the next number. One loop, one pass, done.
+
+```text
+function prefix(a):
+  p = [0]
+  for x in a:
+    last = p[length(p) - 1]
+    p.add(last + x)
+  return p
+a = [3, 1, 4, 1, 5, 9]
+p = prefix(a)
+print(p)
+print(p[4] - p[1])
+print(p[6] - p[0])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Building and using it", "src": "function prefix(a):\n  p = [0]\n  for x in a:\n    last = p[length(p) - 1]\n    p.add(last + x)\n  return p\na = [3, 1, 4, 1, 5, 9]\np = prefix(a)\nprint(p)\nprint(p[4] - p[1])\nprint(p[6] - p[0])"}]}} caption="For 3, 1, 4, 1, 5, 9 the prefix list is 0, 3, 4, 8, 9, 14, 23. The sum of positions 1 to 3 is p[4] - p[1] = 9 - 3 = 6, and 1 + 4 + 1 is 6. The sum of the whole list is p[6] - p[0] = 23. Notice that p[1] cancels everything before position 1 and p[4] brings everything up to the end of position 3." />
+
+Why does the subtraction work? `p[r + 1]` is the sum from the start up to r, and `p[l]` is the sum from the start up to l - 1. What is in the second sum is also inside the first, so subtracting leaves exactly the part from l to r. Always check the ends: `p[r + 1]`, not `p[r]`.
+
+## Counting pieces with a given sum
+
+Now a harder question: how many pieces (subarrays) of the list add up to `target`? A piece from i to j adds to target when `p[j + 1] - p[i] == target`, which we can read backwards as: `p[i] == p[j + 1] - target`. So walk through the numbers keeping a running total, and before adding the new total to the record, ask the record: have I seen this total minus target before, and how many times?
+
+```text
+function count_sum(a, target):
+  seen = {0: 1}
+  total = 0
+  count = 0
+  for x in a:
+    total = total + x
+    need = total - target
+    if need in seen:
+      count = count + seen[need]
+    if total in seen:
+      seen[total] = seen[total] + 1
+    else:
+      seen[total] = 1
+  return count
+print(count_sum([1, 2, 1, 2, 1], 3))
+print(count_sum([1, 1, 1], 2))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two lists of pieces", "src": "function count_sum(a, target):\n  seen = {0: 1}\n  total = 0\n  count = 0\n  for x in a:\n    total = total + x\n    need = total - target\n    if need in seen:\n      count = count + seen[need]\n    if total in seen:\n      seen[total] = seen[total] + 1\n    else:\n      seen[total] = 1\n  return count\nprint(count_sum([1, 2, 1, 2, 1], 3))\nprint(count_sum([1, 1, 1], 2))"}]}} caption="For 1, 2, 1, 2, 1 with target 3 there are four pieces: 1+2 at positions 0–1, 2+1 at 1–2, 1+2 at 2–3 and 2+1 at 3–4. The function returns 4. For 1, 1, 1 with target 2 it returns 2, for positions 0–1 and 1–2. The record starts with {0: 1} so that a piece beginning at position 0 is counted too." />
+
+This works with negative numbers as well, where a sliding window would fail. The record is a plain record keyed by the sum, and its cost is O(n) time, because every lookup and update is one record access. The price is O(n) memory for the record.
+
+## The other direction: adding to many ranges at once
+
+Suppose you start with a list of zeros and receive operations like "add 5 to positions 1 to 3". Doing each operation with a loop costs the length of the range, and many operations cost a lot. Flip the prefix idea: write +v at `diff[l]` and -v at `diff[r + 1]`. Then run the diff list once, adding each slot to a running total: the total at position i is exactly the value added to i.
+
+```text
+function range_add(a, ops):
+  diff = []
+  for i in range(0, length(a) + 1):
+    diff.add(0)
+  for op in ops:
+    l = op[0]
+    r = op[1]
+    v = op[2]
+    diff[l] = diff[l] + v
+    diff[r + 1] = diff[r + 1] - v
+  out = []
+  running = 0
+  for i in range(0, length(a)):
+    running = running + diff[i]
+    out.add(a[i] + running)
+  return out
+print(range_add([0, 0, 0, 0, 0], [[1, 3, 5], [0, 1, 2], [2, 3, 1]]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three range additions at once", "src": "function range_add(a, ops):\n  diff = []\n  for i in range(0, length(a) + 1):\n    diff.add(0)\n  for op in ops:\n    l = op[0]\n    r = op[1]\n    v = op[2]\n    diff[l] = diff[l] + v\n    diff[r + 1] = diff[r + 1] - v\n  out = []\n  running = 0\n  for i in range(0, length(a)):\n    running = running + diff[i]\n    out.add(a[i] + running)\n  return out\nprint(range_add([0, 0, 0, 0, 0], [[1, 3, 5], [0, 1, 2], [2, 3, 1]]))"}]}} caption="Add 5 to positions 1–3, add 2 to 0–1 and add 1 to 2–3: the final list is 2, 7, 6, 6, 0. The diff list is 2, 5, -1, 0, -6, 0 and its running sums are 2, 7, 6, 6, 0. Each operation touched only two slots, so many operations cost O(n + m), not O(n · m)." />
+
+## Same remainder, divisible sum
+
+A number is divisible by k exactly when its remainder is 0. A piece from i to j has sum divisible by k when `p[j + 1]` and `p[i]` have the **same remainder** when divided by k. So instead of counting how many times each total appeared, count how many times each remainder appeared.
+
+```text
+function count_div(a, k):
+  seen = {0: 1}
+  total = 0
+  count = 0
+  for x in a:
+    total = total + x
+    r = total % k
+    if r in seen:
+      count = count + seen[r]
+      seen[r] = seen[r] + 1
+    else:
+      seen[r] = 1
+  return count
+print(count_div([4, 5, 0, 2, 3], 5))
+print(count_div([1, 1, 1], 3))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Pieces divisible by 5", "src": "function count_div(a, k):\n  seen = {0: 1}\n  total = 0\n  count = 0\n  for x in a:\n    total = total + x\n    r = total % k\n    if r in seen:\n      count = count + seen[r]\n      seen[r] = seen[r] + 1\n    else:\n      seen[r] = 1\n  return count\nprint(count_div([4, 5, 0, 2, 3], 5))\nprint(count_div([1, 1, 1], 3))"}]}} caption="For 4, 5, 0, 2, 3 with k = 5 there are six such pieces: 5, 5+0, 5+0+2+3 (10), 0, 0+2+3 (5) and 2+3 (5). The prefixes leave remainders 0, 4, 4, 4, 1, 4: four prefixes share remainder 4 and make 6 pairs, and no other remainder appears twice. For 1, 1, 1 with k = 3 only the whole piece works: 1 piece." />
+
+## What it costs
+
+| Job | Build | Each question | Why |
+| --- | --- | --- | --- |
+| Sum of a range with a loop | — | O(n) | adds every item in the range |
+| Range sum with a prefix list | O(n) | O(1) | one subtraction |
+| Count pieces adding to target | O(n) | — | one pass, record lookups are O(1) |
+| Many range additions (difference list) | O(n) | O(1) per operation | two slots changed per operation |
+
+Prefix lists pay off when the list does not change and you ask many questions. If the list changes between questions, a prefix list has to be rebuilt; then a different structure, such as a Fenwick tree, is the next step.
+
+## Going deeper: the middle of the list
+
+The prefix list has a twin for the other end: the **suffix list**, where slot i holds the sum from i to the end. Some problems need a middle piece whose sum equals the sum of everything on its left and everything on its right. With a prefix list and a suffix list you can test every possible middle in O(1) per position, so the whole question is O(n). A piece sums to the total when `p[i]` equals half the grand total; that simple check solves several contest problems.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using `p[r]` instead of `p[r + 1]`.** The range includes r, and `p[r]` stops before r. Check with l = r: the sum should be the single number `a[r]`.
+- **Forgetting the &#123;0: 1&#125; entry in the counting record.** Pieces that begin at position 0 are found by looking up total - target = 0. Without that entry they are missed, and the count comes out too small.
+- **Counting before adding the current total to the record.** A zero-length piece sums to 0; if the target is 0 you would count it. Always look up first, then record the current total.
+- **Writing `diff[r]` instead of `diff[r + 1]`.** The subtraction must happen at the first position after the range, otherwise the last position gets the value by mistake.
+- **Rebuilding the prefix list for every question on a changing list.** A prefix list is for a list that stays still; if values change, rebuild once after a batch of changes or use a Fenwick tree.
+
+</Note>
+
+<Note kind="life" title="Prefix sums around you">
+
+- Shop receipts: the running total on each page lets you find the total between two pages with one subtraction.
+- Weather tables: total rain between two dates from a list of daily accumulations.
+- Game scores: a player's score between two rounds, or how many rounds in a row the score difference hit a target.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "`p = [0, 3, 4, 8, 9, 14, 23]` is the prefix list of 3, 1, 4, 1, 5, 9. What is the sum of positions 2 to 4?", o: ["5", "8", "10", "14"], a: 2, why: "Positions 2, 3 and 4 hold 4, 1 and 5, which add to 10. The formula gives p[5] - p[2] = 14 - 4 = 10. Using p[4] - p[2] = 9 - 4 = 5 would leave out a[4]." },
+  { q: "How much time does one range sum take after the prefix list is built?", o: ["O(n)", "O(1)", "O(log n)", "O(n²)"], a: 1, why: "One subtraction of two slots, whatever the range length. The build cost O(n) is paid once." },
+  { q: "When counting pieces with sum equal to target, why does the record start with `{0: 1}`?", o: ["To make the loop start at 0", "Because a piece that starts at position 0 is found when total - target equals 0", "To avoid dividing by zero", "To count empty pieces"], a: 1, why: "Before any number is read the running total is 0, and there is exactly one such prefix, the empty one. A piece from position 0 to j has sum equal to total, so it needs total - target = 0 to have been seen once." },
+  { q: "In the difference list for range additions, where do you write the subtraction for the range l to r?", o: ["At diff[l]", "At diff[r + 1]", "At diff[r]", "At diff[l - 1]"], a: 1, why: "The running total should stop getting +v right after position r. Adding -v at the first slot past the range, r + 1, cancels it from there on." },
+  { q: "When is a piece of the list guaranteed to add up to a number divisible by k?", o: ["When its first number is divisible by k", "When the prefix sums before and after the piece have the same remainder modulo k", "When the piece is sorted", "When k is even"], a: 1, why: "The piece's sum is the difference of the two prefixes. A difference is divisible by k exactly when both numbers leave the same remainder." }]} />
+
+<Exercise title="Answer the range customers">
+
+Build the prefix list of `[3, 1, 4, 1, 5, 9, 2, 6]`, then print the sum for each of these ranges, one per line: (1, 3), (0, 4), (2, 7), (5, 5).
+<Fragment slot="solution">
+
+```text
+a = [3, 1, 4, 1, 5, 9, 2, 6]
+p = [0]
+for x in a:
+  p.add(p[length(p) - 1] + x)
+for q in [[1, 3], [0, 4], [2, 7], [5, 5]]:
+  l = q[0]
+  r = q[1]
+  print(p[r + 1] - p[l])
+```
+The prefix list is 0, 3, 4, 8, 9, 14, 23, 25, 31. The four answers are p[4] - p[1] = 8 - 3 = 5, p[5] - p[0] = 14, p[8] - p[2] = 31 - 4 = 27 and p[6] - p[5] = 23 - 14 = 9. Every question costs one subtraction.
+
+</Fragment>
+</Exercise>

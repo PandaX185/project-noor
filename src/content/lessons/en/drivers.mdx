@@ -1,0 +1,126 @@
+---
+summary: "There are thousands of keyboards, disks, screens and network cards, each speaking its own language. A driver is the translator between one device and the kernel's single, tidy interface. Learn how drivers hide hardware, how devices call for attention with interrupts, and why drivers are the source of the most crashes."
+mission: "Each plane in my airspace has a different radio. The tower cannot learn every radio. Instead each plane carries a small adapter that speaks the tower's standard language. That adapter is a driver. And because a faulty adapter could jam the tower itself, I need to know how much to trust it."
+minutes: 30
+needs: ["kernel", "system-calls"]
+takeaways:
+  - "A device driver is code that knows one kind of hardware and presents it to the kernel through a standard interface (read, write, and so on)."
+  - "Drivers talk to devices through registers and memory, and devices call back with interrupts. Polling is the alternative."
+  - "Drivers run with high privilege, so a bad driver can crash the whole system."
+  - "Systems differ in how drivers are written, loaded and checked: Linux modules, Windows signed drivers, and macOS moving drivers out of the kernel."
+refs:
+  - { title: "Linux Device Drivers (LDD3)", url: "https://lwn.net/Kernel/LDD3/", note: "The classic free book on how to write a Linux driver." }
+  - { title: "Apple: DriverKit", url: "https://developer.apple.com/documentation/driverkit", note: "How drivers moved out of the macOS kernel." }
+---
+
+## One interface, thousands of devices
+
+The kernel wants to say "read block 5" and not worry whether the disk is an old hard drive, an SSD or a USB stick. The **driver** is the piece of software that knows one particular device. The kernel defines a **standard interface** (a set of functions: open, read, write, control), and each driver fills it in.
+
+```text
+function disk_read(n):
+  return "disk block " + text(n)
+function usb_read(n):
+  return "usb block " + text(n)
+drivers = {disk: disk_read, usb: usb_read}
+function read_block(dev, n):
+  return drivers[dev](n)
+print(read_block("disk", 5))
+print(read_block("usb", 9))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Same call, different devices", "src": "function disk_read(n):\n  return \"disk block \" + text(n)\nfunction usb_read(n):\n  return \"usb block \" + text(n)\ndrivers = {disk: disk_read, usb: usb_read}\nfunction read_block(dev, n):\n  return drivers[dev](n)\nprint(read_block(\"disk\", 5))\nprint(read_block(\"usb\", 9))"}]}} caption="`read_block` looks up the right driver for the device and calls it. A new type of device only needs a new driver. The kernel itself does not change." />
+
+This is **abstraction** at work, as in the first lesson. The same idea lets a program print to any printer.
+
+## How a driver talks to the hardware
+
+- **Registers:** a device has a few special memory addresses (**memory-mapped I/O**) or ports. Writing a value there is a command, and reading is a status. The driver does it with ordinary loads and stores to those addresses.
+- **DMA** (direct memory access): for large amounts of data, the device reads and writes RAM itself, without the processor copying every byte.
+
+## Waiting for the device: polling or interrupts
+
+A device is slow compared to the processor. How does the driver know it is finished?
+
+- **Polling:** keep asking "ready yet?". Simple, but burns the processor.
+- **Interrupts:** the device sends an electrical signal when it needs attention. The processor stops what it is doing, saves its place, and runs the **interrupt handler**. When done, it goes back.
+
+```text
+events = []
+handlers = {key: "read the key", timer: "tick the clock"}
+function interrupt(source):
+  events.add(handlers[source])
+interrupt("key")
+interrupt("timer")
+interrupt("key")
+print(events)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Interrupts arrive", "src": "events = []\nhandlers = {key: \"read the key\", timer: \"tick the clock\"}\nfunction interrupt(source):\n  events.add(handlers[source])\ninterrupt(\"key\")\ninterrupt(\"timer\")\ninterrupt(\"key\")\nprint(events)"}]}} caption="Each event calls a handler registered for that source. Handlers must be **short**: they run with other work paused. The long part is deferred to later (the “bottom half”)." />
+
+A fast device (a network card with thousands of packets a second) may flood the processor with interrupts. So drivers sometimes switch to polling under heavy load, or use **batching**.
+
+## Why drivers crash systems
+
+A driver is part of the kernel and runs in kernel mode, as you learned in the first lesson. A bug in it can touch any memory and bring everything down. Drivers are written by the hardware makers, who are not always the kernel's authors, and drivers are the **largest part** of most kernels' code. Studies repeatedly show them as the leading cause of crashes.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Where the code lives | Mostly **in the kernel tree**, as built-in code or **loadable modules** (`.ko`) | **Kexts** (old), now **DriverKit** drivers running outside the kernel | **Kernel-mode drivers** (WDM/WDF), and **user-mode** drivers (UMDF) |
+| Trust | Anyone can write one. Open source means people read it. Signing is optional | **Notarised** and approved by the user | Drivers must be **digitally signed** by Microsoft's process |
+| Finding a device | Hardware names are matched against driver tables, and `udev` makes `/dev` entries | **IOKit** matches drivers to devices | **Plug and Play manager**, with driver packages (`.inf`) |
+| When a driver is missing | The device may not work until a module exists | Apple supports its own hardware set | Windows Update can download one |
+
+**Why?** Linux's approach is to bring drivers **into the project**, so the kernel's authors can update them when the interface changes. That is why hardware often works at once, and why Linux has no stable driver interface. Windows has a stable interface, so makers ship drivers separately, at the price of quality that varies, and so it adds signing and a verifier. Apple controls both hardware and software and is pushing drivers **out** of the kernel, since a crash in user space only ends that driver.
+
+## Going deeper: user-space drivers and USB
+
+- **User-space drivers** (FUSE for file systems, libusb) run as normal programs. A bug cannot crash the kernel. The price is some speed.
+- **Plug and play** means the bus (USB, PCI) tells the system what was attached, with an id number, and the right driver is chosen automatically.
+- **Layers:** a USB keyboard involves a keyboard driver on top of an HID driver on top of a USB driver on top of the host controller driver.
+- **Firmware** is code inside the device. The driver often has to load it on startup.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Treating all slowness as the CPU.** A badly behaved driver can spend ages in an interrupt handler.
+- **Long interrupt handlers.** They freeze other work. Do the minimum and defer the rest.
+- **Installing drivers from unknown sources.** It is giving the tower's keys to a stranger.
+
+</Note>
+
+<Note kind="life" title="Drivers around you">
+
+- A travel plug adapter: the device keeps its own shape, and the adapter fits it to the local socket.
+- A translator at a meeting, who speaks one foreign language and the common one.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is the job of a device driver?", o: ["Make hardware faster", "Translate between one device and the kernel's standard interface", "Store files", "Schedule programs"], a: 1, why: "It hides the device's details." },
+  { q: "Why do drivers often cause system crashes?", o: ["They are slow", "They run in kernel mode and can touch any memory", "They use the network", "They are too small"], a: 1, why: "A bug there has nobody above to catch it." },
+  { q: "What is the difference between polling and interrupts?", o: ["None", "Polling asks again and again, while an interrupt is a signal the device sends when ready", "Interrupts are slower", "Polling is for printers only"], a: 1, why: "Polling burns the processor, and interrupts let it do other work." },
+  { q: "How is Apple changing drivers on macOS?", o: ["Making them run faster", "Removing them", "Moving them out of the kernel into DriverKit", "Making them open source"], a: 2, why: "A crash in user space only ends that driver." }]} />
+
+<Exercise title="another source">
+
+Add a `"disk"` interrupt with the handler text "finish the read", and fire interrupts "disk", "key", "disk". Print the events.
+<Fragment slot="solution">
+
+```text
+events = []
+handlers = {key: "read the key", timer: "tick the clock", disk: "finish the read"}
+function interrupt(source):
+  events.add(handlers[source])
+interrupt("disk")
+interrupt("key")
+interrupt("disk")
+print(events)
+```
+
+Each interrupt looks up its handler and runs it. The handler table is exactly what a real kernel keeps (the **interrupt vector table**): one entry per source.
+
+</Fragment>
+</Exercise>

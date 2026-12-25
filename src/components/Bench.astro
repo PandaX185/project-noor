@@ -1,8 +1,7 @@
 ---
 import Computer from './Computer.astro';
 import Robot from './Robot.astro';
-import Shop from './Shop.astro';
-import Warehouse from './Warehouse.astro';
+import Place from './Place.astro';
 import { getCollection } from 'astro:content';
 import { districts, allLessons, type Lang } from '../data/curriculum';
 import { parts } from '../data/build';
@@ -12,9 +11,9 @@ const u = t(lang), written = new Set((await getCollection('lessons')).map((e) =>
 ---
 <div class="status"><span class="hint" id="hint" aria-live="polite">{u.hint}</span><span class="count"><b data-count>0</b> / {allLessons.length} {u.lit}</span></div>
 <div id="bench">
-  <div class="btabs" role="group" aria-label={u.parts}>{districts.slice(0, 3).map((d, i) => <button type="button" data-tab={d.id} data-d={d.id} aria-pressed={i === 0 ? 'true' : 'false'}>{d.n}. {d.title[lang]}: <span>{d.place[lang]}</span></button>)}</div>
-  {districts.slice(0, 3).map((d, i) => <div class="bench" data-d={d.id} data-stage={d.id} hidden={i > 0}>
-    {i === 0 ? <Computer lang={lang} /> : i === 1 ? <Shop lang={lang} /> : <Warehouse lang={lang} />}
+  <div class="btabs" role="group" aria-label={u.parts}>{districts.map((d, i) => <button type="button" data-tab={d.id} data-d={d.id} aria-pressed={i === 0 ? 'true' : 'false'}>{d.n}. {d.title[lang]}: <span>{d.place[lang]}</span></button>)}</div>
+  {districts.map((d, i) => <div class="bench" data-d={d.id} data-stage={d.id} hidden={i > 0}>
+    {i === 0 ? <Computer lang={lang} /> : <Place lang={lang} id={d.id} />}
     <ol class="tray" aria-label={u.parts}>
       {d.lessons.map((l) => <li>{written.has(`${lang}/${l.slug}`) ? <a href={href(`${lang}/${d.id}/${l.slug}/`)} data-for={l.slug}><i data-slug={l.slug}></i><b>{parts[l.slug].name[lang]}</b><span>{l.title[lang]}</span></a> : <span class="soon"><i></i><b>{parts[l.slug].name[lang]}</b><span>{l.title[lang]}</span></span>}</li>)}
     </ol>
@@ -22,7 +21,7 @@ const u = t(lang), written = new Set((await getCollection('lessons')).map((e) =>
 </div>
 <section class="stages">
   <h2>{u.stagesTitle}</h2>
-  <ol>{districts.map((d, i) => <li data-d={d.id}><Robot story={d.id} mood={i % 2 ? 'happy' : 'idle'} /><div><h3><a href={href(`${lang}/${d.id}/`)}>{d.n}. {d.place[lang]}</a></h3><p class="topic">{d.title[lang]}</p><p>{d.about[lang]}</p><small>{d.lessons.length} {u.lessons}{d.n > 2 && ` · ${u.soon}`}</small></div></li>)}</ol>
+  <ol>{districts.map((d, i) => <li data-d={d.id}><Robot story={d.id} mood={i % 2 ? 'happy' : 'idle'} /><div><h3><a href={href(`${lang}/${d.id}/`)}>{d.n}. {d.place[lang]}</a></h3><p class="topic">{d.title[lang]}</p><p>{d.about[lang]}</p><small>{d.lessons.length} {u.lessons}</small></div></li>)}</ol>
 </section>
 <script>
   import { done } from '../sims/progress';

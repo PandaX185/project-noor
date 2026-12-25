@@ -1,0 +1,172 @@
+---
+summary: "A tree is a family with no cousins: every part hangs from one root. Real things are messier. Friends know each other in circles, cities sit on roads in loops, and there is no top. A graph keeps only two ideas, things and the links between them, and that little is enough to plan deliveries, friendships and maps."
+mission: "The warehouse's lamps all went out at once, and I have a list of which fuse box feeds which counter. I need to see the whole wiring as one picture, see which counters are neighbours, and spot any loop before I touch a screwdriver. Sketch me a map of it?"
+minutes: 35
+needs: ["trees", "hash-tables"]
+takeaways:
+  - "A graph is a set of nodes (stations) and edges (cables) between them. A tree is just a graph with no loops and one way in from the top."
+  - "A neighbour is a node one edge away. The degree of a node is how many neighbours it has."
+  - "The handshake rule: adding up all the degrees counts every edge twice, so the number of edges is the total divided by 2."
+  - "In code a graph is a record from each station to its list of neighbours (an adjacency list). Edges can be arrows (directed) or two-way (undirected), and they can carry weights."
+refs:
+  - { title: "Graph (discrete mathematics) (Wikipedia)", url: "https://en.wikipedia.org/wiki/Graph_(discrete_mathematics)", note: "Drawings, words and history of graphs." }
+  - { title: "NIST Dictionary of Algorithms: graph", url: "https://xlinux.nist.gov/dads/HTML/graph.html", note: "A short, precise definition with the vocabulary list." }
+  - { title: "LeetCode 997: Find the Town Judge", url: "https://leetcode.com/problems/find-the-town-judge/", note: "A small graph puzzle about who is trusted by everyone." }
+---
+
+## The problem: a family tree is too tidy
+
+Look at the cables in a warehouse: box A feeds B and C, B feeds D, C feeds D too, and D feeds the lamp in the yard. Try to arrange that as a tree and you fail. D has two ways in, and A, B, D, C form a loop. Trees have no loops. Real wiring, friendships, roads and the internet are full of them.
+
+So drop the rules that make a tree a tree, and keep the two things that matter:
+
+- **nodes** (also called vertices): the things. Stations, people, counters, pages.
+- **edges**: the links. Cables, friendships, roads. Two nodes joined by an edge are **neighbours**.
+
+That is a **graph**. A tree is a special graph with no loops, so everything you learned about trees still works; a graph is just freer.
+
+<Sim name="graphviz" opts={{"nodes": ["A", "B", "C", "D", "E"], "pos": [[70, 70], [230, 40], [400, 80], [150, 210], [340, 210]], "edges": [["A", "B"], ["B", "C"], ["A", "D"], ["B", "D"], ["C", "E"], ["D", "E"]]}} caption="Press a station to see which stations it is joined to. The lines that light up are the cables leaving it. Press E: it is joined to two stations. Press B: three." />
+
+## Putting a graph in a record
+
+How do you store a graph in code? Give every station a list of its neighbours. A record from a name to a list does that nicely: the key is the station, the value is who it is joined to.
+
+```text
+graph = {}
+for edge in [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]]:
+  a = edge[0]
+  b = edge[1]
+  if not (a in graph):
+    graph[a] = []
+  if not (b in graph):
+    graph[b] = []
+  graph[a].add(b)
+  graph[b].add(a)
+print(graph["A"])
+print(graph["D"])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Building a small graph", "src": "graph = {}\nfor edge in [[\"A\", \"B\"], [\"A\", \"C\"], [\"B\", \"D\"], [\"C\", \"D\"]]:\n  a = edge[0]\n  b = edge[1]\n  if not (a in graph):\n    graph[a] = []\n  if not (b in graph):\n    graph[b] = []\n  graph[a].add(b)\n  graph[b].add(a)\nprint(graph[\"A\"])\nprint(graph[\"D\"])"}]}} caption="Each edge adds a cable at both ends, because a cable works in both directions. That is why A ends up with two neighbours and D with two. No station was ever given a parent or a root." />
+
+This structure is called an **adjacency list**. It only stores the cables that exist, so a graph with many stations and few cables is small. Getting the neighbours of a station is one lookup, O(1).
+
+## Degree: how many cables leave here?
+
+The number of neighbours of a node is its **degree**. A junction box with nine cables has degree 9, and you care because every one of those cables could be the broken one.
+
+```text
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"], "D": ["B", "C"]}
+for station in ["A", "B", "C", "D"]:
+  print(station, length(graph[station]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Every station has two neighbours", "src": "graph = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"D\"], \"C\": [\"A\", \"D\"], \"D\": [\"B\", \"C\"]}\nfor station in [\"A\", \"B\", \"C\", \"D\"]:\n  print(station, length(graph[station]))"}]}} caption="Counting the neighbours of each station is one line per station. A, B, C and D each have two neighbours." />
+
+Now add up all the degrees and something odd happens: you get 8, but there are only 4 cables. Every cable was counted once at each end. That is the **handshake rule**: the sum of all degrees is always twice the number of edges.
+
+```text
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"], "D": ["B", "C"], "E": []}
+cables = 0
+for station in graph:
+  cables = cables + length(graph[station])
+print("stations:", length(graph))
+print("cables:", cables // 2)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Counting the cables", "src": "graph = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"D\"], \"C\": [\"A\", \"D\"], \"D\": [\"B\", \"C\"], \"E\": []}\ncables = 0\nfor station in graph:\n  cables = cables + length(graph[station])\nprint(\"stations:\", length(graph))\nprint(\"cables:\", cables // 2)"}]}} caption="The total of the degrees is 8, half of that is 4 cables. E has degree 0: it is a station with no cables at all, and it still counts as a node of the graph." />
+
+## Arrows: when a cable only goes one way
+
+Sometimes a link is one-way: a one-way street, a tap on the shoulder, "this page links to that page". Draw an arrow instead of a line, and call the graph **directed**. In code nothing changes: the neighbour list of home contains only the places you can leave home to.
+
+```text
+trips = {"home": ["shop", "park"], "shop": ["work"], "park": ["work"], "work": []}
+for place in trips:
+  for next in trips[place]:
+    print(place + " -> " + next)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One-way trips", "src": "trips = {\"home\": [\"shop\", \"park\"], \"shop\": [\"work\"], \"park\": [\"work\"], \"work\": []}\nfor place in trips:\n  for next in trips[place]:\n    print(place + \" -> \" + next)"}]}} caption="home can reach shop and park, but shop cannot reach home, because nobody listed home as a destination from shop. In a directed graph the number of arrows leaving a node is its out-degree." />
+
+The warehouse's fuse boxes are undirected, because a cable carries current both ways. But a map of "who can send a message to whom" is directed, and you will meet both again.
+
+## What it costs
+
+| Job | Adjacency list | Why |
+| --- | --- | --- |
+| Store a graph | O(V + E) | one entry per station and per cable |
+| Neighbours of a station | O(1) | one record lookup |
+| Check whether A and B are joined | O(degree of A) | scan A's list |
+| Walk the whole graph | O(V + E) | every station, every cable once |
+
+V is the number of nodes and E the number of edges. Most graph algorithms run in O(V + E), which is as good as it gets: you cannot understand a map without looking at every road at least once.
+
+```text
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"], "D": ["B", "C"]}
+seen = {}
+stack = ["A"]
+while length(stack) > 0:
+  node = stack.pop()
+  if node in seen:
+    continue
+  seen[node] = true
+  print("visit", node)
+  for next in graph[node]:
+    if not (next in seen):
+      stack.add(next)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A walk over the whole graph", "src": "graph = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"D\"], \"C\": [\"A\", \"D\"], \"D\": [\"B\", \"C\"]}\nseen = {}\nstack = [\"A\"]\nwhile length(stack) > 0:\n  node = stack.pop()\n  if node in seen:\n    continue\n  seen[node] = true\n  print(\"visit\", node)\n  for next in graph[node]:\n    if not (next in seen):\n      stack.add(next)"}]}} caption="Pop a station, write it down, and push the neighbours not written yet. Each cable is read from both ends, so the walk costs O(V + E): it never touches a station twice." />
+
+<Note kind="trap" title="Common mistakes">
+
+- **Confusing a node with its index.** Graph nodes are names (or numbers); the names do not have to be 0, 1, 2 in order.
+- **Adding an edge at one end only.** In an undirected graph both lists must be updated, or B will know A while A has never heard of B.
+- **Forgetting a station with no cables.** E has degree 0 and is still a node. If it is not a key in the record, nothing can find it.
+- **Counting the sum of degrees as the number of edges.** The handshake rule says it is twice the number of edges.
+- **Thinking every graph is connected.** A graph can have several separate islands; you only find out by trying to walk between them.
+
+</Note>
+
+<Note kind="life" title="Graphs around you">
+
+- Maps and GPS apps: junctions are nodes, streets are edges, and the edge weight is how long the street takes.
+- Social networks: people are nodes, "friends" or "follows" are edges. Suggestions are "friends of friends".
+- The web: pages are nodes and links are edges. Search engines rank pages by who links to them.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "In a graph where A is joined to B, C and D, what is the degree of A?", o: ["1", "2", "3", "4"], a: 2, why: "Degree is the number of neighbours. A has three cables leaving it, so its degree is 3." },
+  { q: "A graph has 6 edges. What is the sum of all its degrees?", o: ["3", "6", "12", "It cannot be known"], a: 2, why: "Every edge is counted at both ends, so the sum is twice the number of edges: 12." },
+  { q: "Which question can a tree answer but a general graph cannot?", o: ["Which nodes are joined to A?", "Which node is the parent of D?", "How many nodes are there?", "Is D reachable from A?"], a: 1, why: "A graph has no root and no parents. A tree always has one, because it has no loops and one way in." },
+  { q: "In a directed graph, the list for shop does not contain home, but the list for home contains shop. What does that mean?", o: ["It is a mistake", "You can go from home to shop, but not back", "The graph has a loop", "shop has no neighbours"], a: 1, why: "A directed graph only lists where the arrows point. One direction is listed, the other is not." },
+  { q: "A graph has 5 nodes and 4 edges, and no loops. What can you say?", o: ["It is definitely a tree if all 5 nodes are joined together", "It cannot have any isolated node", "It must be directed", "It could be a tree, or it could be several pieces"], a: 3, why: "With V nodes and V − 1 edges you cannot have a loop if it is all one piece. But some node might be isolated and others might form a loop; you have to check by walking." }]} />
+
+<Exercise title="Count the cables">
+
+The fuse boxes are joined by `[["A", "B"], ["A", "C"], ["B", "C"], ["C", "D"], ["D", "E"]]`. Build the graph, then print the neighbours of `"C"` and the total number of cables.
+<Fragment slot="solution">
+
+```text
+graph = {}
+for edge in [["A", "B"], ["A", "C"], ["B", "C"], ["C", "D"], ["D", "E"]]:
+  a = edge[0]
+  b = edge[1]
+  if not (a in graph):
+    graph[a] = []
+  if not (b in graph):
+    graph[b] = []
+  graph[a].add(b)
+  graph[b].add(a)
+total = 0
+for station in graph:
+  total = total + length(graph[station])
+print(graph["C"])
+print(total // 2)
+```
+Building the graph is one pass over the edges. C is joined to A, B and D, so its list has three names. The degrees add up to 10, and half of that is 5 cables, which matches the five pairs we started with.
+
+</Fragment>
+</Exercise>

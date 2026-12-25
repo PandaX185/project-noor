@@ -1,0 +1,128 @@
+---
+summary: "SQL is the language you use to ask a relational database questions. A query says which columns you want, from which table, under which conditions, in which order. Learn SELECT, FROM, WHERE, ORDER BY and LIMIT, the order in which a database really reads them, and then try them on live tables."
+mission: "The records office now has a window where anyone can hand in a slip of paper with a question. The slip has a fixed shape: \"give me these fields, from this register, where this holds, sorted like this\". I want to learn how to fill the slip, because the clerks answer exactly what is written."
+minutes: 32
+needs: ["relational-model"]
+takeaways:
+  - "SELECT chooses columns, FROM names the table, WHERE keeps the rows that match a condition, ORDER BY sorts, LIMIT cuts."
+  - "Conditions use =, !=, <, >, <=, >=, AND, OR, NOT, LIKE (patterns with %), IN and IS NULL."
+  - "SQL is read in a different order than it is written: FROM, then WHERE, then SELECT, then ORDER BY, then LIMIT."
+  - "SQL is declarative: you describe the result. The database chooses the plan."
+refs:
+  - { title: "SQLBolt", url: "https://sqlbolt.com/", note: "Short, interactive SQL lessons in the browser." }
+  - { title: "PostgreSQL: Queries", url: "https://www.postgresql.org/docs/current/queries.html", note: "The complete reference for SELECT and friends." }
+---
+
+## A first question
+
+```sql
+SELECT name, age
+FROM students
+WHERE city = 'Cairo'
+ORDER BY age DESC
+LIMIT 2;
+```
+
+Read it like English: *select the name and age, from the students table, where the city is Cairo, ordered by age from highest, only the first two.* The result is a **table** with the columns you asked for.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["SELECT * FROM students", "SELECT name, age FROM students WHERE city = 'Cairo' ORDER BY age DESC", "SELECT name FROM students WHERE age >= 21 AND city = 'Giza'", "SELECT name FROM students WHERE name LIKE '%a'", "SELECT name, age FROM students ORDER BY age DESC LIMIT 2", "SELECT name, age + 1 AS next_year FROM students"]}} caption="Run the examples. Then change a number or a city and predict the result before you press Run." />
+
+## The clauses
+
+| Clause | Job | Example |
+| --- | --- | --- |
+| `SELECT` | Which columns (or expressions) to show. `*` means all | `SELECT name, age + 1` |
+| `FROM` | Which table | `FROM students` |
+| `WHERE` | Keep only rows for which the condition is true | `WHERE age > 20` |
+| `ORDER BY` | Sort. `DESC` for descending | `ORDER BY age DESC` |
+| `LIMIT` | Keep the first n rows | `LIMIT 3` |
+
+**Conditions** can be combined with `AND` and `OR` (and grouped with brackets, as `AND` binds tighter). `LIKE` matches patterns: `%` is any run of characters and `_` is one character. `name LIKE 'S%'` means "starts with S". `IN` checks against a list: `city IN ('Cairo', 'Giza')`. Missing values are tested with `IS NULL`. Text is written in **single quotes**.
+
+## The order the database thinks in
+
+You **write** `SELECT` first, but the database **reads** in this order:
+
+1. **FROM**: find the table.
+2. **WHERE**: throw away rows that do not match.
+3. **SELECT**: compute the columns you asked for.
+4. **ORDER BY**: sort what is left.
+5. **LIMIT**: cut.
+
+This explains a classic puzzle: you cannot use a column alias from `SELECT` inside `WHERE`, because `WHERE` ran first and the alias did not exist yet.
+
+```text
+students = [{name: "Maya", city: "Cairo", age: 20}, {name: "Omar", city: "Giza", age: 22}, {name: "Lina", city: "Cairo", age: 19}, {name: "Adam", city: "Aswan", age: 25}]
+cairo = filter(students, s -> s["city"] == "Cairo")
+ages = map(cairo, s -> s["age"])
+ages.sort()
+print(ages)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The same question as a pipeline", "src": "students = [{name: \"Maya\", city: \"Cairo\", age: 20}, {name: \"Omar\", city: \"Giza\", age: 22}, {name: \"Lina\", city: \"Cairo\", age: 19}, {name: \"Adam\", city: \"Aswan\", age: 25}]\ncairo = filter(students, s -> s[\"city\"] == \"Cairo\")\nages = map(cairo, s -> s[\"age\"])\nages.sort()\nprint(ages)"}]}} caption="Keep the matching rows (WHERE), take the columns (SELECT), sort. SQL says the same thing in one sentence." />
+
+## What you did not write
+
+Notice what is missing: **how** to find the rows. No loop, no "start at the first record". This is **declarative**. The database **planner** looks at the table, the indexes and its statistics, and chooses the plan (a later lesson shows you how to read it). That is why the same query can be fast on one database and slow on another, and why you can often make it faster without changing it, by adding an index.
+
+## Real SQL, real dialects
+
+SQL is a standard (ISO), but every product has its own **dialect**:
+
+| Task | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| First 3 rows | `LIMIT 3` | `LIMIT 3` | `LIMIT 3` | `SELECT TOP 3 ...` |
+| Join text | `a \|\| b` | `a \|\| b` | `CONCAT(a, b)` | `a + b` or `CONCAT` |
+| Case-insensitive match | `LIKE` (for ASCII) | `ILIKE` | `LIKE` (usually) | depends on collation |
+| Quote names | `"name"` | `"name"` | `` `name` `` | `[name]` |
+
+**Why?** SQL was standardised late, after the products existed, and vendors wanted features faster than committees. The basic SELECT-FROM-WHERE is the same everywhere. The corners differ, so check the manual for your system.
+
+## Going deeper: three-valued logic and distinct
+
+- **Three-valued logic:** with NULL, a condition can be **true, false or unknown**. `WHERE` keeps only true. So `age != 20` does **not** return rows where age is NULL.
+- **DISTINCT** removes duplicate rows from the result: `SELECT DISTINCT city FROM students`.
+- **Case and quotes:** keywords are case-insensitive, text values are not. `'cairo'` and `'Cairo'` can differ.
+- **SQL injection:** gluing user input into a query string lets an attacker rewrite your question. Always use **parameters** (`WHERE name = ?`), and let the driver quote values.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using double quotes for text.** In standard SQL they quote names. Text uses single quotes.
+- **`= NULL`.** Always unknown. Use `IS NULL`.
+- **Forgetting ORDER BY.** Without it the row order is not promised, even if it looks stable today.
+- **`SELECT *` in real programs.** It fetches what you do not need and breaks when columns are added.
+
+</Note>
+
+<Note kind="life" title="Queries around you">
+
+- A form at a pharmacy counter: drug name, quantity, shelf. The pharmacist reads exactly what is written.
+- A search box with filters on a shopping site, which becomes a WHERE clause behind the scenes.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which clause keeps only the matching rows?", o: ["SELECT", "ORDER BY", "WHERE", "LIMIT"], a: 2, why: "WHERE filters rows before anything is chosen." },
+  { q: "In which order does a database read a query?", o: ["SELECT, FROM, WHERE", "WHERE, SELECT, FROM", "FROM, WHERE, SELECT, ORDER BY, LIMIT", "LIMIT, FROM, SELECT"], a: 2, why: "That is why aliases are not visible in WHERE." },
+  { q: "What does `name LIKE 'S%'` mean?", o: ["Name is exactly S", "Name starts with S", "Name ends with S", "Name has one letter"], a: 1, why: "`%` stands for any run of characters." },
+  { q: "What does `WHERE x = NULL` return?", o: ["Rows where x is empty", "All rows", "No rows, as the comparison is never true. Use IS NULL", "An error"], a: 2, why: "Comparing with an unknown is unknown." }]} />
+
+<Exercise title="your turn">
+
+In the box above, write a query that shows the **name and city** of students who are **younger than 21**, sorted by name. Then change it to show only one.
+<Fragment slot="solution">
+
+```text
+students = [{name: "Maya", city: "Cairo", age: 20}, {name: "Omar", city: "Giza", age: 22}, {name: "Lina", city: "Cairo", age: 19}, {name: "Adam", city: "Aswan", age: 25}, {name: "Mona", city: "Giza", age: 21}]
+young = filter(students, s -> s["age"] < 21)
+names = map(young, s -> s["name"] + " " + s["city"])
+names.sort()
+print(names)
+print(length(names))
+```
+
+The SQL is `SELECT name, city FROM students WHERE age < 21 ORDER BY name LIMIT 1` for the single one. Maya (20) and Lina (19) qualify, Maya and Lina sorted by name give Lina first.
+
+</Fragment>
+</Exercise>

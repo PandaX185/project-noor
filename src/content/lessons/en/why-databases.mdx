@@ -1,0 +1,132 @@
+---
+summary: "Files are fine for a note, and a disaster for the records of a school, a bank or a shop. See what goes wrong when many programs and people share plain files, and what a database system promises instead. Then meet the main kinds of database, and the real products behind them."
+mission: "The records office is a basement of paper folders, and the clerks are going mad. The same address is written in five folders and only three were updated. Two clerks grabbed the same folder and tore it. A request such as \"everyone in Cairo older than 20\" takes a week. I want to know what a proper records system must promise."
+minutes: 28
+needs: ["files", "file-systems"]
+takeaways:
+  - "A database is organised, shared data that is stored for a long time, together with software (a database management system, DBMS) that looks after it."
+  - "Plain files cause trouble: duplicated facts that disagree, no safe way for many writers, slow searching, and half-written files after a crash."
+  - "A DBMS offers a query language, rules that data must obey, safe concurrent use and recovery from crashes."
+  - "Main kinds: relational (tables and SQL), document, key-value, graph and more. SQLite, PostgreSQL, MySQL, SQL Server, MongoDB and Redis are common examples."
+refs:
+  - { title: "SQLite: Appropriate uses", url: "https://www.sqlite.org/whentouse.html", note: "An honest guide to when a file-based database is enough." }
+  - { title: "PostgreSQL documentation: Introduction", url: "https://www.postgresql.org/docs/current/intro-whatis.html", note: "What a serious database server does for you." }
+---
+
+## Why not just files?
+
+You could keep a school's data in text files. It works at first. Then:
+
+1. **Repeated facts disagree.** Maya's city is written in every line about her. Someone changes one line and forgets the others.
+2. **Finding is slow.** "Students in Cairo older than 20" means reading everything, every time, and writing code for each new question.
+3. **Sharing is dangerous.** Two programs write the same file at the same moment, and one overwrites the other (the race from the OS story).
+4. **Rules are nobody's job.** Nothing stops an age of −5, or a grade for a student who does not exist.
+5. **Crashes leave half-written files.** The OS story showed what a power cut does in the middle of a write.
+
+```text
+lines = ["Maya,Cairo,math", "Maya,Cairo,art", "Omar,Giza,math"]
+lines[0] = "Maya,Giza,math"
+cities = {}
+for line in lines:
+  parts = line.split(",")
+  name = parts[0]
+  if not (name in cities):
+    cities[name] = []
+  if not (parts[1] in cities[name]):
+    cities[name].add(parts[1])
+for name in ["Maya", "Omar"]:
+  print(name, cities[name])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The same fact, two answers", "src": "lines = [\"Maya,Cairo,math\", \"Maya,Cairo,art\", \"Omar,Giza,math\"]\nlines[0] = \"Maya,Giza,math\"\ncities = {}\nfor line in lines:\n  parts = line.split(\",\")\n  name = parts[0]\n  if not (name in cities):\n    cities[name] = []\n  if not (parts[1] in cities[name]):\n    cities[name].add(parts[1])\nfor name in [\"Maya\", \"Omar\"]:\n  print(name, cities[name])"}]}} caption="One line was updated and the others were not. Now Maya lives in two cities at once. Which is true? Nobody can tell." />
+
+## What a database system adds
+
+A **database** is a collection of organised data kept for a long time. The program that manages it is the **DBMS** (database management system). It takes on the jobs that files leave to every programmer:
+
+- **A data model and a query language.** You say **what** you want ("people older than 19") and the system works out **how**.
+- **Integrity.** Rules that the data must always obey (an age must be positive), checked by the system.
+- **Concurrency.** Many users at once, safely.
+- **Durability and recovery.** Committed data survives a crash.
+- **Speed at scale**, with **indexes** (a later lesson).
+- **Security.** Who may see or change what.
+
+```text
+people = [{name: "Maya", age: 20}, {name: "Omar", age: 22}, {name: "Lina", age: 19}]
+adults = filter(people, p -> p["age"] >= 20)
+print(map(adults, p -> p["name"]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Asking, not searching", "src": "people = [{name: \"Maya\", age: 20}, {name: \"Omar\", age: 22}, {name: \"Lina\", age: 19}]\nadults = filter(people, p -> p[\"age\"] >= 20)\nprint(map(adults, p -> p[\"name\"]))"}]}} caption="The code says what is wanted: the records that satisfy a condition. A database does the same, only the question is written in SQL, and the system chooses the fastest way to answer." />
+
+Try it yourself. This is a real, tiny database in your browser. The next lessons use it.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["SELECT * FROM students", "SELECT name FROM students WHERE city = 'Cairo'", "SELECT name, age FROM students WHERE age > 20 ORDER BY age DESC"]}} caption="Press Run on the examples, and then change the text to ask your own questions." />
+
+## Kinds of database
+
+| Kind | Idea | Examples | Good for |
+| --- | --- | --- | --- |
+| **Relational** | Tables of rows and columns, linked by shared values, asked in SQL | PostgreSQL, MySQL, SQLite, SQL Server, Oracle | Most business data: orders, accounts, students |
+| **Document** | Each record is a flexible JSON-like document | MongoDB, Couchbase | Data whose shape varies, content |
+| **Key-value** | A giant dictionary: key to value | Redis, DynamoDB | Caches, sessions, very fast lookups |
+| **Graph** | Nodes and links, with questions about paths | Neo4j | Social networks, recommendations |
+| **Column / time-series** | Data stored by column or by time | ClickHouse, InfluxDB | Analytics, measurements |
+
+The rest of this story starts with relational, because it is the most common and the ideas carry over.
+
+## Real systems, real differences
+
+| | SQLite | PostgreSQL | MySQL / MariaDB | SQL Server |
+| --- | --- | --- | --- | --- |
+| Shape | A **library** inside your program, with the database in one file | A **server** you connect to | A **server** | A **server** (Windows and Linux) |
+| Used in | Phones, browsers, apps, devices: probably the most used database in the world | Web apps, analytics, geographic data | Web sites (WordPress and others) | Business systems, mostly Microsoft shops |
+| License | Public domain | Open source | Open source | Commercial |
+
+**Why different?** SQLite is made to be **simple and always there**: no server to run, one file you can copy. A server database is made for **many users at once** and for strong control. None is "best"; the job decides.
+
+## Going deeper: ACID and the history
+
+- **ACID** is the promise of a classic database: **A**tomic (all or nothing), **C**onsistent (rules kept), **I**solated (users do not disturb each other), **D**urable (kept after commit). A later lesson takes it apart.
+- The relational model was invented in **1970** by Edgar Codd at IBM, who wanted people to ask for data **without knowing how it is stored**. SQL followed in the 1970s.
+- **NoSQL** (around 2009) is a family of databases that gave up some promises (often joins and strict rules) for scale and flexibility. Many now offer both.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using a spreadsheet or text file as the database for a growing app.** It works until two people save at the same moment.
+- **Choosing a database by fashion.** Start from the shape of your data and how you will ask.
+- **Thinking a database is only "storage".** The valuable part is the promises.
+
+</Note>
+
+<Note kind="life" title="Databases around you">
+
+- A bank: your balance is not in a text file next to the till. It is in a system that promises not to lose a cent.
+- A library catalogue: you ask for "books by this author after 2010" and get an answer in a blink.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which is a problem of keeping data in plain files?", o: ["Files cannot hold text", "Repeated facts can become inconsistent", "Files are always too small", "Files cannot be copied"], a: 1, why: "The same fact in many places may be updated in only some of them." },
+  { q: "What is a DBMS?", o: ["A kind of file", "The software that stores and manages a database, and answers queries", "A programming language", "A disk"], a: 1, why: "PostgreSQL and SQLite are examples." },
+  { q: "What does a query language let you do?", o: ["Say how to search", "Say what you want, and let the system decide how", "Draw tables", "Edit the kernel"], a: 1, why: "It is declarative." },
+  { q: "What is special about SQLite?", o: ["It is only for servers", "It is a library inside the program, with the database in one file", "It cannot use SQL", "It is commercial"], a: 1, why: "That is why it is in phones and browsers." }]} />
+
+<Exercise title="ask your own">
+
+In the SQL box above, write a query that lists the names of students who are **not** in Cairo, ordered by name. (Hint: use `city != 'Cairo'` and `ORDER BY name`.)
+<Fragment slot="solution">
+
+```text
+people = [{name: "Maya", city: "Cairo"}, {name: "Omar", city: "Giza"}, {name: "Adam", city: "Aswan"}]
+others = filter(people, p -> p["city"] != "Cairo")
+names = map(others, p -> p["name"])
+names.sort()
+print(names)
+```
+
+In SQL the answer is `SELECT name FROM students WHERE city != 'Cairo' ORDER BY name`. The code above says the same thing in Sahl: keep the records that match, take the names, sort them.
+
+</Fragment>
+</Exercise>

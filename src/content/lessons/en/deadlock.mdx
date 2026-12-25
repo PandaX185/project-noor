@@ -1,0 +1,164 @@
+---
+summary: "Two threads each hold something the other needs, and both wait forever. This is deadlock. It is not a crash and not a slow program, it is a program that has simply stopped. Learn the four conditions that cause it, how to prevent, avoid or detect it, and what real kernels do."
+mission: "Two planes on a narrow taxiway meet nose to nose. Each waits for the other to move. Neither will, because each follows a sensible rule. The tower is silent, the radar shows nothing wrong, and yet nothing moves. I need to learn to see such a stand-off from above, and to arrange the airfield so that it cannot happen."
+minutes: 30
+needs: ["semaphores"]
+takeaways:
+  - "Deadlock is when a group of threads each wait for something another in the group holds."
+  - "Four conditions must all hold: mutual exclusion, hold and wait, no preemption, and circular wait. Break one and deadlock is impossible."
+  - "The usual cure is lock ordering: everyone takes locks in the same order."
+  - "Systems can prevent, avoid (the banker's algorithm), detect and recover, or simply ignore it. Linux and Windows mostly leave it to the programmer."
+refs:
+  - { title: "OSTEP: Common Concurrency Problems", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-bugs.pdf", note: "A study of real deadlocks in real programs, and how to avoid them." }
+  - { title: "Linux kernel: lockdep", url: "https://docs.kernel.org/locking/lockdep-design.html", note: "How the Linux kernel finds possible deadlocks before they happen." }
+---
+
+## The stand-off
+
+Thread 1 holds the printer and wants the scanner. Thread 2 holds the scanner and wants the printer. Each waits for the other to let go, and nobody will. The program is not slow. It is **stuck**, and it will stay stuck until someone kills it.
+
+## The four conditions
+
+Deadlock needs **all four** of these at the same time (the **Coffman conditions**):
+
+1. **Mutual exclusion:** a resource can be used by only one thread at once.
+2. **Hold and wait:** a thread keeps what it has while it waits for more.
+3. **No preemption:** a resource cannot be taken away by force.
+4. **Circular wait:** there is a loop of threads, each waiting for the next.
+
+This list is a toolbox, because **removing any one** of the four prevents deadlock.
+
+## Seeing the loop
+
+Draw an arrow from each thread to the thread whose resource it waits for. A deadlock is a **cycle** in this "waits-for" graph.
+
+```text
+waits_for = {A: "B", B: "C", C: "A"}
+function has_cycle(start):
+  seen = []
+  cur = start
+  while cur in waits_for:
+    if cur in seen:
+      return true
+    seen.add(cur)
+    cur = waits_for[cur]
+  return false
+print(has_cycle("A"))
+waits_for = {A: "B", B: "C"}
+print(has_cycle("A"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A cycle, and no cycle", "src": "waits_for = {A: \"B\", B: \"C\", C: \"A\"}\nfunction has_cycle(start):\n  seen = []\n  cur = start\n  while cur in waits_for:\n    if cur in seen:\n      return true\n    seen.add(cur)\n    cur = waits_for[cur]\n  return false\nprint(has_cycle(\"A\"))\nwaits_for = {A: \"B\", B: \"C\"}\nprint(has_cycle(\"A\"))"}]}} caption="A waits for B, B for C, and C for A: a loop, so deadlock. Remove the last arrow and the loop disappears. C is free to finish, then B, then A." />
+
+## Prevention: break a condition
+
+The most practical cure is to break **circular wait**. Give all resources a **number**, and require that every thread asks for them **in increasing order**. A loop is then impossible, since it would need to go from a high number back to a low one.
+
+```text
+function take_in_order(first, second):
+  order = [first, second]
+  order.sort()
+  return order
+print(take_in_order("printer", "disk"))
+print(take_in_order("disk", "printer"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One agreed order", "src": "function take_in_order(first, second):\n  order = [first, second]\n  order.sort()\n  return order\nprint(take_in_order(\"printer\", \"disk\"))\nprint(take_in_order(\"disk\", \"printer\"))"}]}} caption="However the two threads ask, both lock the disk first and the printer second, so neither can hold the printer while waiting for the disk." />
+
+Other ways: take **all** the resources at once (breaks hold and wait, but wastes things), or use `try_lock` and **give back** what you hold when you fail (breaks no-preemption).
+
+## Avoidance: only enter safe states
+
+Dijkstra's **banker's algorithm** decides whether granting a request could lead to deadlock. A state is **safe** if there is some order in which every process can finish, given what is free. The banker only grants requests that keep the system safe.
+
+```text
+available = 3
+need = {p1: 2, p2: 6, p3: 3}
+holding = {p1: 1, p2: 4, p3: 2}
+function safe():
+  work = available
+  finished = []
+  progress = true
+  while progress:
+    progress = false
+    for p in ["p1", "p2", "p3"]:
+      if not (p in finished):
+        if need[p] - holding[p] <= work:
+          work = work + holding[p]
+          finished.add(p)
+          progress = true
+  return length(finished) == 3
+print(safe())
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Is there a safe order?", "src": "available = 3\nneed = {p1: 2, p2: 6, p3: 3}\nholding = {p1: 1, p2: 4, p3: 2}\nfunction safe():\n  work = available\n  finished = []\n  progress = true\n  while progress:\n    progress = false\n    for p in [\"p1\", \"p2\", \"p3\"]:\n      if not (p in finished):\n        if need[p] - holding[p] <= work:\n          work = work + holding[p]\n          finished.add(p)\n          progress = true\n  return length(finished) == 3\nprint(safe())"}]}} caption="With 3 free: p1 needs 1 more and finishes, returning its resources. Then p2 can finish, then p3. A safe order exists." />
+
+It needs to know the **maximum** each thread may ask for in advance, so real systems rarely use it.
+
+## Detection and the ostrich
+
+- **Detect and recover:** look for cycles now and then, then kill a thread or take a resource back. **Databases** do this (a later lesson): they abort one of the transactions.
+- **Ostrich algorithm:** ignore it. If deadlocks are rare and the cost of preventing them is high, restarting is cheaper. Most desktop systems effectively do this for ordinary programs.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| For programs | Nothing automatic. Locks wait forever unless you use timeouts or `try_lock` | The same | The same. A wait may carry a timeout |
+| For the kernel's own locks | **lockdep** records the order locks are taken, and warns about an order that could deadlock even if it has not yet | A lock-order checker in debug kernels | **Driver Verifier** checks drivers' lock use |
+| When something is stuck | A **watchdog** can report a hung task, and you can kill it | **Activity Monitor** shows "Not Responding" | The window is marked "Not Responding", and **Task Manager** ends it |
+
+**Why?** Deadlock detection costs time and cannot know what a program meant to do, so general-purpose systems leave it to the programmer, and rely on **discipline** (lock ordering) and **testing tools**. Only in the kernel, where a deadlock freezes the whole machine, do the systems pay for checking tools, and mostly in debug builds.
+
+## Going deeper: livelock, starvation and the philosophers
+
+- **Livelock:** threads are active but make no progress, like two people in a corridor who keep stepping aside in the same direction.
+- **Starvation:** one thread never gets what it needs, even though there is no loop.
+- **Dining philosophers:** five philosophers, five forks, each needs two. If all take their left fork first, they all starve. The cure is an order, or limiting the number at the table to four.
+- **Distributed deadlock:** in a database or microservices, the "locks" are on different machines, and finding the cycle is harder. Timeouts are the common cure.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Locking in a different order in different places.** One function takes A then B, another B then A, and a rare timing locks both for ever.
+- **Calling unknown code while holding a lock.** That code may try to take a lock in the other order.
+- **Thinking a slow program is deadlocked.** A deadlocked program uses no processor and makes no progress at all.
+
+</Note>
+
+<Note kind="life" title="Deadlock around you">
+
+- Four cars arrive at a crossroads, all giving way to the one on the right.
+- Two people on a narrow bridge, neither willing to reverse.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Which is NOT one of the four conditions of deadlock?", o: ["Circular wait", "Hold and wait", "Priority inversion", "No preemption"], a: 2, why: "Priority inversion is a different problem, from the scheduling lesson." },
+  { q: "How does lock ordering prevent deadlock?", o: ["It makes locks faster", "It makes a circular wait impossible", "It removes the need for locks", "It gives priority to one thread"], a: 1, why: "A loop would need to go from a higher number back to a lower one." },
+  { q: "What does the waits-for graph show when there is a deadlock?", o: ["A tree", "A single arrow", "A cycle", "An empty graph"], a: 2, why: "Each thread in the cycle waits for the next." },
+  { q: "Why do most operating systems not detect deadlocks in ordinary programs?", o: ["They cannot read code", "Detection is costly and cannot tell what the program intended", "It is illegal", "Deadlocks cannot happen"], a: 1, why: "They leave it to the programmer, with timeouts and good design." }]} />
+
+<Exercise title="find the culprit">
+
+In `waits_for`, add a fourth thread D that waits for A, and make C wait for D. Is there still a cycle starting from A?
+<Fragment slot="solution">
+
+```text
+waits_for = {A: "B", B: "C", C: "D", D: "A"}
+function has_cycle(start):
+  seen = []
+  cur = start
+  while cur in waits_for:
+    if cur in seen:
+      return true
+    seen.add(cur)
+    cur = waits_for[cur]
+  return false
+print(has_cycle("A"))
+```
+
+Yes. A waits for B, B for C, C for D, and D for A, a cycle of four. A longer loop is still a loop, and every thread in it is stuck.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,145 @@
+---
+summary: "Often you do not want the rows, you want a number about them: how many, the total, the average, the best. Aggregate functions squeeze many rows into one value, and GROUP BY does it once per group. Learn COUNT, SUM, AVG, MIN, MAX, GROUP BY and HAVING."
+mission: "The director does not want to read ten thousand slips. She wants to know: how many students per city, and what is the average score per course. I need to learn to fold a pile of rows into a small summary, group by group."
+minutes: 28
+needs: ["sql-queries"]
+takeaways:
+  - "An aggregate function takes many rows and returns one value: COUNT, SUM, AVG, MIN, MAX."
+  - "GROUP BY splits the rows into groups by a column's value, and aggregates run once per group."
+  - "WHERE filters rows before grouping. HAVING filters groups after."
+  - "Every selected column must be either in GROUP BY or inside an aggregate."
+refs:
+  - { title: "SQLBolt: Queries with aggregates", url: "https://sqlbolt.com/lesson/select_queries_with_aggregates", note: "Interactive practice with COUNT, AVG and GROUP BY." }
+  - { title: "PostgreSQL: Aggregate functions", url: "https://www.postgresql.org/docs/current/functions-aggregate.html", note: "The full list, with the less common ones." }
+---
+
+## Many rows in, one value out
+
+```sql
+SELECT COUNT(*), AVG(score), MAX(score) FROM grades;
+```
+
+Without `GROUP BY` the whole table is **one group**. The result has **one row**: the number of grades, their average, and the highest.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["SELECT COUNT(*), AVG(score), MAX(score), MIN(score) FROM grades", "SELECT course, COUNT(*) AS n, AVG(score) AS average FROM grades GROUP BY course", "SELECT city, COUNT(*) AS students FROM students GROUP BY city ORDER BY students DESC", "SELECT course, AVG(score) AS average FROM grades GROUP BY course HAVING AVG(score) > 70"]}} caption="Run each query and check the numbers by hand on the table: the first few are small enough to add up in your head." />
+
+| Function | Result | NULL values |
+| --- | --- | --- |
+| `COUNT(*)` | Number of rows | Counted |
+| `COUNT(col)` | Number of rows where `col` is not NULL | Skipped |
+| `SUM(col)` | Total | Skipped |
+| `AVG(col)` | Average | Skipped (so not divided by them) |
+| `MIN(col)`, `MAX(col)` | Smallest, largest | Skipped |
+
+```text
+scores = [90, 70, 60, 85, 78]
+total = reduce(scores, (a, b) -> a + b, 0)
+print(length(scores), total, total / length(scores))
+function bigger(a, b):
+  if a > b:
+    return a
+  return b
+best = reduce(scores, bigger, 0)
+print(best)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "An aggregate is a fold", "src": "scores = [90, 70, 60, 85, 78]\ntotal = reduce(scores, (a, b) -> a + b, 0)\nprint(length(scores), total, total / length(scores))\nfunction bigger(a, b):\n  if a > b:\n    return a\n  return b\nbest = reduce(scores, bigger, 0)\nprint(best)"}]}} caption="Adding up all the scores is a loop with a running total. This is what `reduce` does. COUNT, SUM, MIN and MAX are all folds." />
+
+## GROUP BY: one answer per group
+
+"Average per course" means: sort the rows into piles, one per course, and average each pile.
+
+```text
+grades = [{course: "math", score: 90}, {course: "art", score: 70}, {course: "math", score: 60}, {course: "art", score: 85}, {course: "math", score: 78}]
+groups = {}
+for g in grades:
+  c = g["course"]
+  if not (c in groups):
+    groups[c] = []
+  groups[c].add(g["score"])
+for c in ["math", "art"]:
+  s = groups[c]
+  total = reduce(s, (a, b) -> a + b, 0)
+  print(c, length(s), total / length(s))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Piles, then a summary", "src": "grades = [{course: \"math\", score: 90}, {course: \"art\", score: 70}, {course: \"math\", score: 60}, {course: \"art\", score: 85}, {course: \"math\", score: 78}]\ngroups = {}\nfor g in grades:\n  c = g[\"course\"]\n  if not (c in groups):\n    groups[c] = []\n  groups[c].add(g[\"score\"])\nfor c in [\"math\", \"art\"]:\n  s = groups[c]\n  total = reduce(s, (a, b) -> a + b, 0)\n  print(c, length(s), total / length(s))"}]}} caption="The code builds a pile per course, and then summarises each one. `GROUP BY course` does exactly that in one line, and databases do it with a hash table or by sorting." />
+
+The golden rule: with GROUP BY, every column in `SELECT` must be **either a grouping column or inside an aggregate**. `SELECT name, COUNT(*) ... GROUP BY city` makes no sense: which name should the Cairo group show?
+
+## WHERE or HAVING?
+
+- **WHERE** filters **rows**, **before** grouping. It cannot see aggregates.
+- **HAVING** filters **groups**, **after** grouping. It can use aggregates.
+
+```sql
+SELECT course, AVG(score) AS average
+FROM grades
+WHERE score >= 60          -- rows first
+GROUP BY course
+HAVING AVG(score) > 70;    -- groups after
+```
+
+The full order now is: FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT.
+
+## Real products
+
+| | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| Beyond the basics | Few extras | `FILTER`, `STRING_AGG`, **window functions**, `GROUPING SETS` | `GROUP_CONCAT`, window functions (8.0) | `STRING_AGG`, window functions, `ROLLUP` |
+| Strictness | Allows a non-grouped column (picks any row) | **Refuses** it | Refuses it by default (`ONLY_FULL_GROUP_BY`) | Refuses it |
+
+**Why?** An old MySQL and SQLite accepted such queries and returned an arbitrary value, which hid bugs. The strict behaviour of PostgreSQL and SQL Server is what the standard intends.
+
+## Going deeper: window functions and OLAP
+
+- **Window functions** (`SUM(x) OVER (PARTITION BY ...)`) compute an aggregate **without** collapsing rows: a running total, a rank within a group.
+- **Analytics databases** store by **column** so that `SUM(score)` reads only the score column, not every field of every row. This is why ClickHouse and BigQuery are so fast on aggregates.
+- **Approximate aggregates** (`APPROX_COUNT_DISTINCT`) trade a little accuracy for large savings on huge tables.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Selecting a column that is not grouped.** It has no single value per group.
+- **Using WHERE with an aggregate.** Use HAVING.
+- **AVG of integers in a division.** Some databases do integer division. Check, or cast to a decimal.
+- **COUNT(col) instead of COUNT(*).** The first skips NULLs.
+
+</Note>
+
+<Note kind="life" title="Aggregation around you">
+
+- A school report: the class average, the highest mark, the number absent.
+- A shop's day total, and the top-selling item.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does GROUP BY do?", o: ["Sorts the table", "Splits rows into groups, so that aggregates run once per group", "Deletes duplicates", "Joins tables"], a: 1, why: "One result row per group." },
+  { q: "What is the difference between WHERE and HAVING?", o: ["None", "WHERE filters rows before grouping, HAVING filters groups after", "HAVING is faster", "WHERE is for numbers only"], a: 1, why: "HAVING can use aggregates." },
+  { q: "What does COUNT(col) do with NULLs?", o: ["Counts them", "Skips them", "Errors", "Counts them twice"], a: 1, why: "COUNT(*) counts all rows." },
+  { q: "Which query is invalid in strict SQL?", o: ["SELECT city, COUNT(*) FROM students GROUP BY city", "SELECT name, COUNT(*) FROM students GROUP BY city", "SELECT COUNT(*) FROM students", "SELECT MAX(age) FROM students"], a: 1, why: "`name` is neither grouped nor aggregated." }]} />
+
+<Exercise title="your own summary">
+
+In the SQL box, find the **number of students and the average age per city**, only for cities that have at least 2 students.
+<Fragment slot="solution">
+
+```text
+students = [{city: "Cairo", age: 20}, {city: "Giza", age: 22}, {city: "Cairo", age: 19}, {city: "Aswan", age: 25}, {city: "Giza", age: 21}]
+groups = {}
+for s in students:
+  c = s["city"]
+  if not (c in groups):
+    groups[c] = []
+  groups[c].add(s["age"])
+for c in ["Cairo", "Giza", "Aswan"]:
+  ages = groups[c]
+  if length(ages) >= 2:
+    print(c, length(ages), reduce(ages, (a, b) -> a + b, 0) / length(ages))
+```
+
+The SQL is `SELECT city, COUNT(*), AVG(age) FROM students GROUP BY city HAVING COUNT(*) >= 2`. HAVING is the right place for the "at least 2", because it is a property of the **group**.
+
+</Fragment>
+</Exercise>

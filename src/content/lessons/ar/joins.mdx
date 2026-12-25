@@ -1,0 +1,162 @@
+---
+summary: "الـ foreign key بيخلّي جدول يشاور على جدول تاني، والـ join هو إزاي الاستعلام بيمشي ورا الـ pointer وبيلزّق الصفوف المتطابقة. هتتعلم inner وleft joins، وليه الـ join ممكن يضاعف الصفوف، والـ database بتنفّذه فعلًا إزاي."
+mission: "ورق الدرجات بيقول \"كارت 4\"، وكروت الطلبة بتقول مين كارت 4. سؤال زي \"وريني كل طالب بدرجاته\" محتاج الاتنين. عايز أتعلم أحط السجلين جنب بعض وأطابقهم بالرقم، وأعمل إيه مع طلبة من غير درجات ودرجات من غير طلبة."
+minutes: 30
+needs: ["sql-queries"]
+takeaways:
+  - "الـ join بيجمّع صفوف جدولين قيمهم بتطابق شرط الـ ON، غالبًا foreign key قصاد primary key."
+  - "الـ INNER JOIN بيحتفظ بالصفوف اللي ليها مطابقة في الناحيتين بس. والـ LEFT JOIN بيحتفظ بكل صفوف الشمال وبيملا NULL لو مفيش مطابقة."
+  - "صف واحد على الشمال بيطابق كذا صف على اليمين بيدّي كذا صف نتيجة."
+  - "الـ database بتنفّذ الـ join بـ nested loops أو hash table أو دمج ليستات مترتبة، وبتختار الأرخص."
+refs:
+  - { title: "Visual explanation of SQL joins", url: "https://joins.spathon.com/", note: "رسومات بأسلوب Venn لكل نوع join." }
+  - { title: "PostgreSQL: Joins between tables", url: "https://www.postgresql.org/docs/current/tutorial-join.html", note: "شرح قصير بـ inner وouter joins." }
+---
+
+## ليه join؟
+
+جداول الدرس اللي فات بتخزّن كل حقيقة مرة: الأسامي في `students` والدرجات في `grades`. عشان نعرض الأسامي **مع** الدرجات محتاجين الاتنين. الـ **join** بيجوّز كل صف من جدول بصفوف التاني اللي الشرط بيتحقق معاها.
+
+```sql
+SELECT students.name, grades.course, grades.score
+FROM students
+JOIN grades ON students.id = grades.student_id;
+```
+
+الـ `ON` بتقول إزاي الصفوف بتتطابق: `id` الطالب يساوي `student_id` الدرجة.
+
+<Sim name="sql" opts={{"tables": {"students": {"cols": ["id", "name", "city", "age"], "rows": [[1, "Maya", "Cairo", 20], [2, "Omar", "Giza", 22], [3, "Lina", "Cairo", 19], [4, "Adam", "Aswan", 25], [5, "Mona", "Giza", 21]]}, "grades": {"cols": ["student_id", "course", "score"], "rows": [[1, "math", 90], [1, "art", 70], [2, "math", 60], [3, "art", 85], [4, "math", 78], [9, "math", 50]]}}, "queries": ["SELECT students.name, grades.course, grades.score FROM students JOIN grades ON students.id = grades.student_id", "SELECT name, score FROM students LEFT JOIN grades ON id = student_id", "SELECT name, score FROM students JOIN grades ON id = student_id WHERE score >= 78 ORDER BY score DESC"]}} caption="شغّل الاستعلام الأول، وبعدين التاني. أنهي طالب بيظهر بـ NULL؟ ومين ناقص من النتيجة الأولى، وليه؟" />
+
+## Inner join: الأزواج بس
+
+الـ **inner join** بيحتفظ بصف النتيجة لما **الناحيتين** فيهم مطابقة. Adam مفيش له درجات، فهو غايب. ودرجة الطالب 9 مفيش لها طالب، فهي غايبة كمان. في الكود الـ join هو لوبين واختبار:
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}, {id: 4, name: "Adam"}]
+grades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}, {student_id: 9, score: 50}]
+result = []
+for s in students:
+  for g in grades:
+    if s["id"] == g["student_id"]:
+      result.add([s["name"], g["score"]])
+print(result)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "nested loops", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}, {id: 4, name: \"Adam\"}]\ngrades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}, {student_id: 9, score: 50}]\nresult = []\nfor s in students:\n  for g in grades:\n    if s[\"id\"] == g[\"student_id\"]:\n      result.add([s[\"name\"], g[\"score\"]])\nprint(result)"}]}} caption="لكل طالب الكود بيمسح كل الدرجات وبيحتفظ بالأزواج المطابقة. Maya بتظهر مرتين، مرة لكل درجة. وAdam ودرجة الطالب 9 عمرهم ما بيظهروا." />
+
+لاحظ إن **Maya بتظهر مرتين**. الـ join مش بيدوّر على حاجة واحدة: لما صف يطابق كذا صف، بيطلّع **صف نتيجة لكل مطابقة**. ده ميزة، وهو مصدر أشهر مفاجأة (عدّادات شكلها كبير أوي).
+
+## Left join: احتفظ بصفوف الشمال
+
+أحيانًا الصفوف الغايبة هي الإجابة: "أنهي طلبة **مفيش** لهم درجات؟" الـ **left join** بيحتفظ بـ **كل** صفوف الجدول الشمال. ولما مفيش مطابقة، أعمدة اليمين بتبقى **NULL**.
+
+```sql
+SELECT name FROM students
+LEFT JOIN grades ON id = student_id
+WHERE score IS NULL;
+```
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}, {id: 4, name: "Adam"}]
+grades = [{student_id: 1, score: 90}, {student_id: 2, score: 60}]
+for s in students:
+  found = false
+  for g in grades:
+    if s["id"] == g["student_id"]:
+      found = true
+  if not found:
+    print(s["name"], "has no grades")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "لقاء اللي مفيش له مطابقة", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}, {id: 4, name: \"Adam\"}]\ngrades = [{student_id: 1, score: 90}, {student_id: 2, score: 60}]\nfor s in students:\n  found = false\n  for g in grades:\n    if s[\"id\"] == g[\"student_id\"]:\n      found = true\n  if not found:\n    print(s[\"name\"], \"has no grades\")"}]}} caption="الكود بيدوّر على الطلبة اللي مطابقوش حاجة. الـ left join مع `IS NULL` هي طريقة SQL إنها تقول نفس الكلام." />
+
+فيه أنواع تانية: **RIGHT JOIN** (صورة المراية)، **FULL JOIN** (احتفظ بالناحيتين)، **CROSS JOIN** (كل التزاوجات من غير شرط: نادرًا مطلوبة، وخطيرة مع جداول كبيرة).
+
+## الـ database بتعمل join إزاي
+
+nested loop على جدولين كبار بيقارن كل زوج، وده أبطأ بكتير. الـ database بتختار بين:
+
+- **Nested loop:** لكل صف شمال، دوّر على مطابقات يمين، الأفضل لما اليمين عليه **index** على عمود الـ join.
+- **Hash join:** ابنِ hash table لناحية واحدة، وبعدين دوّر على كل صف من التانية، بمرور واحد على كل ناحية.
+- **Merge join:** رتّب الناحيتين، وبعدين امشي عليهم مع بعض.
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}, {id: 4, name: "Adam"}]
+grades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}]
+by_student = {}
+for g in grades:
+  key = text(g["student_id"])
+  if not (key in by_student):
+    by_student[key] = []
+  by_student[key].add(g["score"])
+for s in students:
+  key = text(s["id"])
+  if key in by_student:
+    print(s["name"], by_student[key])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "فكرة الـ hash", "src": "students = [{id: 1, name: \"Maya\"}, {id: 2, name: \"Omar\"}, {id: 4, name: \"Adam\"}]\ngrades = [{student_id: 1, score: 90}, {student_id: 1, score: 70}, {student_id: 2, score: 60}]\nby_student = {}\nfor g in grades:\n  key = text(g[\"student_id\"])\n  if not (key in by_student):\n    by_student[key] = []\n  by_student[key].add(g[\"score\"])\nfor s in students:\n  key = text(s[\"id\"])\n  if key in by_student:\n    print(s[\"name\"], by_student[key])"}]}} caption="الدرجات بتتجمّع حسب الطالب الأول، زي hash table، وبعدين كل طالب بيتدوّر عليه مباشرة. مقارنات أقل من اللف على كل حاجة." />
+
+إنت مش بتختار. الـ **planner** هو اللي بيختار (درس جاي بيوريك تشوف اختياره).
+
+## نفس الشيء في منتجات حقيقية
+
+| | SQLite | PostgreSQL | MySQL | SQL Server |
+| --- | --- | --- | --- | --- |
+| خوارزميات الـ join | Nested loops (مع indexes) | Nested loop وhash وmerge | Nested loop، و**hash join** من 8.0 | Nested loop وhash وmerge |
+| FULL JOIN | أيوه (نسخ حديثة) | أيوه | **لأ**، بتتحاكى بـ `UNION` | أيوه |
+| جداول كتير | كويسة | planner ممتازة | كويسة | planner ممتازة |
+
+**ليه؟** كل واحدة بدأت بالخوارزمية اللي تناسب هدفها. SQLite صغيرة وبتعتمد على indexes. وPostgreSQL وSQL Server كبروا في التحليلات والشغل، حيث الـ joins الكبيرة مهمة، فعندهم استراتيجيات أكتر. وMySQL بدأت كمحرك سريع لاستعلامات ويب بسيطة وضافت hash joins بعدين.
+
+## ندخل أعمق: أخطاء الـ join وشكل البيانات
+
+- **ON ناقصة** (أو `ON 1 = 1`) بتعمل cross join. جدول 10,000 صف مع تاني بيدّي 100 مليون صف.
+- **الـ join على أعمدة مش مفاتيح** (زي الأسامي) ممكن يطابق ناس مختلفين.
+- **Self join:** جدول مع نفسه، زي الموظفين ومديريهم (بـ aliases للنسختين).
+- **Join وفلتر:** شرط في `WHERE` على الجدول اليمين من left join بيحوّله لـ inner join. حط شرط زي ده في `ON`.
+- **joins كتير أوي** ممكن تعني إن التصميم متقسم زيادة، والـ **denormalising** (درس جاي) ممكن يبقى العلاج.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسى شرط الـ join.** كل التزاوجات بتظهر، والاستعلام شكله هنج.
+- **تعدّ بعد join** من غير ما تاخد بالك إن الصفوف اتضاعفت.
+- **WHERE على الجدول اليمين في LEFT JOIN.** بتشيل صفوف الـ NULL اللي كنت عايز تحتفظ بيها.
+
+</Note>
+
+<Note kind="life" title="الـ joins حواليك">
+
+- كشف فصل وورقة درجات جنب بعض، متطابقين برقم الجلوس.
+- مطابقة كروت الأسامي مع قايمة المعازيم في فرح.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "الـ inner join بيرجّع إيه؟", o: ["كل صفوف الجدولين", "الأزواج اللي بتطابق الشرط بس", "الجدول الشمال بس", "الصفوف اللي مفيش لها مطابقة بس"], a: 1, why: "الصفوف من غير مطابقة بتختفي." },
+  { q: "Maya عندها درجتين. بتدّي كام صف في inner join؟", o: ["واحد", "اتنين", "صفر", "تلاتة"], a: 1, why: "صف لكل زوج مطابق." },
+  { q: "الـ LEFT JOIN بيعمل إيه لما مفيش مطابقة؟", o: ["بيرمي الصف", "error", "بيحتفظ بصف الشمال، وNULL لأعمدة اليمين", "بيكرره"], a: 2, why: "ده اللي بيلاقي بيه الصفوف اللي مفيش لها مطابقة." },
+  { q: "إيه هو الـ cross join؟", o: ["join على الـ primary key", "كل صف من جدول متجوّز بكل صف من التاني", "join بين databases", "error"], a: 1, why: "بيضرب أعداد الصفوف." }]} />
+
+<Exercise title="مين مفيش له درجات؟">
+
+في صندوق الـ SQL، اكتب استعلام بيعرض الطلبة اللي مفيش لهم درجات، بـ LEFT JOIN وIS NULL. وبعدين غيّره عشان يعرض الدرجات اللي طالبها ناقص، بتبديل الجدولين.
+<Fragment slot="solution">
+
+```text
+students = [{id: 1, name: "Maya"}, {id: 2, name: "Omar"}, {id: 4, name: "Adam"}]
+grades = [{student_id: 1, score: 90}, {student_id: 2, score: 60}, {student_id: 9, score: 50}]
+for g in grades:
+  found = false
+  for s in students:
+    if s["id"] == g["student_id"]:
+      found = true
+  if not found:
+    print("orphan grade for student", g["student_id"])
+```
+
+الـ SQL للأول هي `SELECT name FROM students LEFT JOIN grades ON id = student_id WHERE score IS NULL`. وللـ orphans حط `grades` على الشمال و`students` على اليمين وافحص عمود الطالب إنه NULL.
+
+</Fragment>
+</Exercise>

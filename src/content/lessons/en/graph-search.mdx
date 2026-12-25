@@ -1,0 +1,222 @@
+---
+summary: "You know how to walk a tree: level by level, or all the way down and back. A graph adds loops and islands, and a naive walk would go round in circles forever. Add one small notebook, the list of places already seen, and both walks work again. They are the two most used tools in graph-land: BFS and DFS."
+mission: "The fuse box at A controls the whole south aisle, and I need to test every counter it can reach before the shop opens. The wiring has loops, so I cannot just follow the cables and hope to come back. Show me two ways to walk it safely, and how to find the route with the fewest hops to E?"
+minutes: 40
+needs: ["graphs", "stacks", "queues"]
+takeaways:
+  - "BFS uses a queue: it visits the start, then everything one edge away, then two edges away, and so on, in rings."
+  - "DFS uses a stack: it goes as deep as it can along one path, then backs up and tries the next branch."
+  - "Both need a visited set, otherwise a loop sends them round forever. Mark a node when you put it in the queue or stack, not when you take it out."
+  - "Both run in O(V + E) time and O(V) memory. In an unweighted graph, the first time BFS reaches a node is along a path with the fewest edges."
+refs:
+  - { title: "Breadth-first search (Wikipedia)", url: "https://en.wikipedia.org/wiki/Breadth-first_search", note: "Pictures of the rings and the history of the idea." }
+  - { title: "Depth-first search (Wikipedia)", url: "https://en.wikipedia.org/wiki/Depth-first_search", note: "The other order, with the maze story." }
+  - { title: "VisuAlgo: graph traversal", url: "https://visualgo.net/en/dfsbfs", note: "Press play and watch BFS and DFS race on the same graph." }
+---
+
+## The problem: walking with loops
+
+On a tree, you did not have to think about where you had been. Start at the root, walk, and you will never meet the same node twice by accident. A graph is not so kind. A–B–D–A is a loop, and a walk that does not remember would go round it for ever.
+
+The fix is one extra thing in your pocket: a **visited set**, the nodes you have already met. With it, every cable is checked at most once from each end, and both tree walks from before start working on any graph.
+
+- Replace the tree's "next child" with "next neighbour" and you get the two searches below.
+- **BFS** (breadth-first search) uses a **queue**: first the start, then the ring one cable away, then the ring two cables away.
+- **DFS** (depth-first search) uses a **stack**: go deep along one path, then back up and try the next branch.
+
+<Sim name="graphviz" opts={{"nodes": ["A", "B", "C", "D", "E"], "pos": [[70, 70], [238, 44], [404, 78], [152, 214], [330, 214]], "edges": [["A", "B"], ["B", "C"], ["A", "D"], ["B", "D"], ["C", "E"], ["D", "E"]], "algos": ["bfs", "dfs"], "start": "A"}} caption="BFS starts from A and visits in rings. DFS from A dives down one branch first. Run both and watch the order in which the stations light up. The list under the map always shows the order so far." />
+
+## BFS: explore in rings
+
+BFS keeps a list of stations waiting their turn. A new station goes to the back, the next one to be visited comes off the front: that is a **queue**. To move the front without erasing from the list, keep a number `front` that walks along it.
+
+1. Put the start in the queue and in `seen`.
+2. Take the station at `front`, write it down, and move `front` forward.
+3. For every neighbour not yet seen: mark it seen and add it to the back of the queue.
+4. Repeat until the queue has nothing left.
+
+```text
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"], "D": ["B", "C", "E"], "E": ["D"]}
+function bfs(graph, start):
+  queue = [start]
+  front = 0
+  seen = {}
+  seen[start] = true
+  order = []
+  while front < length(queue):
+    node = queue[front]
+    front = front + 1
+    order.add(node)
+    for next in graph[node]:
+      if not (next in seen):
+        seen[next] = true
+        queue.add(next)
+  return order
+print(bfs(graph, "D"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "BFS from D", "src": "graph = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"D\"], \"C\": [\"A\", \"D\"], \"D\": [\"B\", \"C\", \"E\"], \"E\": [\"D\"]}\nfunction bfs(graph, start):\n  queue = [start]\n  front = 0\n  seen = {}\n  seen[start] = true\n  order = []\n  while front < length(queue):\n    node = queue[front]\n    front = front + 1\n    order.add(node)\n    for next in graph[node]:\n      if not (next in seen):\n        seen[next] = true\n        queue.add(next)\n  return order\nprint(bfs(graph, \"D\"))"}]}} caption="D first, then its whole ring B, C, E, and only then A, which is two cables away. Notice that each station is marked seen when it is added, so it can never enter the queue twice." />
+
+## The route with the fewest hops
+
+Because BFS visits in rings, the first time it reaches a station it has taken the route with the fewest cables. To remember that route, every station keeps its **parent**: the station it was reached from. When you arrive at the goal, follow the parents backwards to the start.
+
+```text
+function bfs_path(graph, start, goal):
+  queue = [start]
+  front = 0
+  parent = {}
+  parent[start] = ""
+  while front < length(queue):
+    node = queue[front]
+    front = front + 1
+    for next in graph[node]:
+      if not (next in parent):
+        parent[next] = node
+        queue.add(next)
+  if not (goal in parent):
+    return "no path"
+  route = goal
+  node = parent[goal]
+  while node != "":
+    route = node + "-" + route
+    node = parent[node]
+  return route
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"], "D": ["B", "C", "E"], "E": ["D"]}
+print(bfs_path(graph, "A", "E"))
+print(bfs_path(graph, "D", "A"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Two routes", "src": "function bfs_path(graph, start, goal):\n  queue = [start]\n  front = 0\n  parent = {}\n  parent[start] = \"\"\n  while front < length(queue):\n    node = queue[front]\n    front = front + 1\n    for next in graph[node]:\n      if not (next in parent):\n        parent[next] = node\n        queue.add(next)\n  if not (goal in parent):\n    return \"no path\"\n  route = goal\n  node = parent[goal]\n  while node != \"\":\n    route = node + \"-\" + route\n    node = parent[node]\n  return route\ngraph = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"D\"], \"C\": [\"A\", \"D\"], \"D\": [\"B\", \"C\", \"E\"], \"E\": [\"D\"]}\nprint(bfs_path(graph, \"A\", \"E\"))\nprint(bfs_path(graph, \"D\", \"A\"))"}]}} caption="From A to E the route is A-B-D-E: four stations, three hops. Even though C is next to A, D is nearer to B, so the path through B is found first. From D to A the answer is D-B-A. If the goal is on another island, the answer is no path." />
+
+Change the queue into a stack and you get *a* path, not necessarily the shortest one. The shortest path of all, with weights on the cables, needs Dijkstra's algorithm; you will meet it later in the warehouse.
+
+## DFS: go deep first
+
+DFS swaps the queue for a stack. It takes the newest station, drops the oldest, and pushes the unvisited neighbours straight away. It keeps going down one branch until it hits a dead end, then comes back for the next branch.
+
+```text
+function dfs(graph, start):
+  stack = [start]
+  seen = {}
+  order = []
+  while length(stack) > 0:
+    node = stack.pop()
+    if node in seen:
+      continue
+    seen[node] = true
+    order.add(node)
+    for next in graph[node]:
+      if not (next in seen):
+        stack.add(next)
+  return order
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D"], "D": ["B", "C", "E"], "E": ["D"]}
+print(dfs(graph, "A"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "DFS from A", "src": "function dfs(graph, start):\n  stack = [start]\n  seen = {}\n  order = []\n  while length(stack) > 0:\n    node = stack.pop()\n    if node in seen:\n      continue\n    seen[node] = true\n    order.add(node)\n    for next in graph[node]:\n      if not (next in seen):\n        stack.add(next)\n  return order\ngraph = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"D\"], \"C\": [\"A\", \"D\"], \"D\": [\"B\", \"C\", \"E\"], \"E\": [\"D\"]}\nprint(dfs(graph, \"A\"))"}]}} caption="From A it pushes B then C, so C is on top and is taken first: A, C, D, E, and only then B. B was already in the stack from the start; the seen check at the top stops it from being visited twice." />
+
+Both walks look different, but both do the same amount of work: each station enters the list once, and each cable is examined from both ends.
+
+## What it costs
+
+| Job | Time | Memory | Why |
+| --- | --- | --- | --- |
+| BFS over the whole graph | O(V + E) | O(V) | one pass over the stations and their lists, plus the seen set |
+| DFS over the whole graph | O(V + E) | O(V) | same work, a stack instead of a queue |
+| Shortest route in hops (BFS) | O(V + E) | O(V) | BFS plus one parent entry per station |
+| Is there a path from A to B? | up to O(V + E) | O(V) | the search stops as soon as it reaches B |
+
+V is the number of stations and E the number of cables. A note on memory: a queue or stack can hold up to V stations, and the seen set can hold all of V too, so both searches use O(V) extra space.
+
+## Going deeper: islands and other uses
+
+### Islands
+
+If the graph is not connected, one search from A finds only A's island. To count the islands, go through every station in turn; whenever you meet one that is not seen yet, that is a new island. One whole DFS from there marks its whole island.
+
+```text
+function count_groups(graph):
+  seen = {}
+  groups = 0
+  for start in graph:
+    if start in seen:
+      continue
+    groups = groups + 1
+    stack = [start]
+    while length(stack) > 0:
+      node = stack.pop()
+      if node in seen:
+        continue
+      seen[node] = true
+      for next in graph[node]:
+        if not (next in seen):
+          stack.add(next)
+  return groups
+graph = {"A": ["B"], "B": ["A"], "C": ["D"], "D": ["C"], "E": []}
+print(count_groups(graph))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Three islands", "src": "function count_groups(graph):\n  seen = {}\n  groups = 0\n  for start in graph:\n    if start in seen:\n      continue\n    groups = groups + 1\n    stack = [start]\n    while length(stack) > 0:\n      node = stack.pop()\n      if node in seen:\n        continue\n      seen[node] = true\n      for next in graph[node]:\n        if not (next in seen):\n          stack.add(next)\n  return groups\ngraph = {\"A\": [\"B\"], \"B\": [\"A\"], \"C\": [\"D\"], \"D\": [\"C\"], \"E\": []}\nprint(count_groups(graph))"}]}} caption="A and B form one island, C and D another, and E is a station on its own with no cables. The answer is 3. Each cable is still visited only once, so the total is O(V + E)." />
+
+### Which one should you use?
+
+- **BFS** when you want the fewest hops, or when nearby things matter more: a virus spreading to the nearest people, a delivery to the closest shops.
+- **DFS** when you want to follow paths and come back: finding loops, ordering tasks, solving mazes, or visiting every branch of a graph that is almost a tree.
+- **DFS in real life is recursive.** The call stack is the stack, so you can write it as "mark this node, then visit each unseen neighbour". Do that on a very long line of stations and the stack can overflow; the loop with an explicit list cannot.
+
+<Note kind="trap" title="Common mistakes">
+
+- **No visited set.** A loop makes the walk go round for ever, or until memory dies.
+- **Marking a node when you take it out, but adding it to the queue or stack every time.** It gets pushed many times. Mark it seen as soon as you push it.
+- **Expecting DFS to find the shortest route in hops.** It finds a route, and it can be much longer.
+- **Forgetting a node with no neighbours or a disconnected island.** One search only tells you about the only island it can reach.
+- **Using BFS when the cables have different weights.** Fewest hops is not cheapest when one cable costs 2 and another 10. That is Dijkstra's job.
+
+</Note>
+
+<Note kind="life" title="Searches around you">
+
+- Getting the shortest number of stops across a metro map is a BFS on the station graph.
+- A "friends of friends" suggestion in a social app is a BFS two levels deep.
+- Checking that a build pipeline has no circular dependency is a DFS, or the topological sort built on it.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What makes a queue different from a stack in these two searches?", o: ["The queue holds only numbers", "The queue takes the oldest item; the stack takes the newest", "The queue never empties", "A stack can only hold one item"], a: 1, why: "A queue is first in, first out: the oldest station is visited next, which gives the ring order of BFS. A stack is last in, first out: the newest is visited next, which gives DFS." },
+  { q: "In BFS on an unweighted graph, why is the first route found to a station the one with the fewest edges?", o: ["Because BFS sorts the stations", "Because BFS visits every station one step away before any station two steps away", "Because it uses a stack", "It is not always the shortest"], a: 1, why: "BFS works in rings: distance 1, then 2, then 3. So the first time a station is reached, no shorter route can exist." },
+  { q: "The graph A–B, B–C, C–A is searched with DFS from A, marking nodes when they are popped. If you forget the seen set, what happens?", o: ["Nothing, it finishes in 3 steps", "It stops at C", "It never stops", "It visits only A"], a: 2, why: "Every station leads back to stations already visited, so without the seen set the stack gets new stations for ever." },
+  { q: "When should you mark a station as seen in BFS?", o: ["When you add it to the queue", "When you take it out of the queue", "After visiting all its neighbours", "At the end of the search"], a: 0, why: "If you wait until it is taken out, a station with several neighbours can be added several times. Mark it on the way in." },
+  { q: "A graph has V stations and E cables, and you want to walk all of it from one station. How long does that take?", o: ["O(V)", "O(E)", "O(V + E)", "O(V × E)"], a: 2, why: "Every station enters the list once and every cable is examined from both ends. That is one pass over the stations plus one over the cables." }]} />
+
+<Exercise title="Two islands">
+
+In `{"A": ["B"], "B": ["A", "C"], "C": ["B"], "D": ["E"], "E": ["D"]}`, write a `reachable(graph, start)` function using BFS that returns every station reachable from `start`. Print `reachable(graph, "A")` and `reachable(graph, "D")`.
+<Fragment slot="solution">
+
+```text
+graph = {"A": ["B"], "B": ["A", "C"], "C": ["B"], "D": ["E"], "E": ["D"]}
+function reachable(graph, start):
+  queue = [start]
+  front = 0
+  seen = {}
+  seen[start] = true
+  order = []
+  while front < length(queue):
+    node = queue[front]
+    front = front + 1
+    order.add(node)
+    for next in graph[node]:
+      if not (next in seen):
+        seen[next] = true
+        queue.add(next)
+  return order
+print(reachable(graph, "A"))
+print(reachable(graph, "D"))
+```
+The first call returns `[A, B, C]` and the second `[D, E]`. Each search only sees its own island, and never touches the other one. If you also called `reachable(graph, "C")`, you would get the same three stations as from A, in a different order.
+
+</Fragment>
+</Exercise>

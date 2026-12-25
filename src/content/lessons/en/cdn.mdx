@@ -1,0 +1,159 @@
+---
+summary: "One server cannot serve a whole country, and one data centre is far from most of the world. Learn how a load balancer spreads requests over many servers and removes the dead ones, what proxies and reverse proxies do, and how a CDN caches your content in hundreds of cities so that it is a few milliseconds away."
+mission: "The post office is famous now, and the queue goes round the block. Opening one huge counter will not help, and neither will a bigger building: customers still have to travel. The answer is many counters behind a single door with a greeter who sends each customer to a free counter, and small branch offices in every neighbourhood that keep copies of the popular leaflets. I want to learn how both ideas work."
+minutes: 30
+needs: ["http"]
+takeaways:
+  - "A **load balancer** receives all requests and spreads them across many **servers**, skipping the ones that fail health checks."
+  - "A **reverse proxy** stands in front of servers on their behalf (TLS, caching, compression, security). A **forward proxy** stands in front of **clients** (school or company filters, VPN-like uses)."
+  - "A **CDN** (content delivery network) keeps **copies** of content on **edge servers** close to users, so most requests never reach your origin."
+  - "Caching and distance are the two biggest levers on speed: serve from nearby, and serve from memory."
+refs:
+  - { title: "Cloudflare Learning: What is a CDN?", url: "https://www.cloudflare.com/learning/cdn/what-is-a-cdn/", note: "Edge servers, caching and why pages feel instant." }
+  - { title: "NGINX: Load balancing", url: "https://nginx.org/en/docs/http/load_balancing.html", note: "The common algorithms in a real config file." }
+  - { title: "HAProxy: Introduction", url: "https://www.haproxy.org", note: "A reference load balancer, used by huge sites." }
+---
+
+## One server is not enough
+
+A single server has limits: CPU, memory, bandwidth. It is also a **single point of failure**: if it dies, the site dies. The fix is **horizontal scaling**: many identical servers, with something in front to share the work. That something is a **load balancer**.
+
+## Load balancers
+
+A load balancer presents **one address** to the world and forwards each request to one of many **backends**.
+
+```text
+servers = ["A", "B", "C"]
+healthy = {A: true, B: false, C: true}
+state = {next: 0}
+function pick():
+  tries = 0
+  while tries < 3:
+    name = servers[state["next"]]
+    state["next"] = state["next"] + 1
+    if state["next"] == 3:
+      state["next"] = 0
+    tries = tries + 1
+    if healthy[name]:
+      return name
+  return "none"
+chosen = []
+for i in range(0, 6):
+  chosen.add(pick())
+print("six requests went to", chosen, "(B is down, so it is skipped)")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Round robin, skipping the sick", "src": "servers = [\"A\", \"B\", \"C\"]\nhealthy = {A: true, B: false, C: true}\nstate = {next: 0}\nfunction pick():\n  tries = 0\n  while tries < 3:\n    name = servers[state[\"next\"]]\n    state[\"next\"] = state[\"next\"] + 1\n    if state[\"next\"] == 3:\n      state[\"next\"] = 0\n    tries = tries + 1\n    if healthy[name]:\n      return name\n  return \"none\"\nchosen = []\nfor i in range(0, 6):\n  chosen.add(pick())\nprint(\"six requests went to\", chosen, \"(B is down, so it is skipped)\")"}]}} caption="The requests took turns A, C, A, C... Server B failed its **health check**, so the balancer stopped sending to it, and the users never noticed. When B recovers, it returns to the rotation. This is how sites survive a machine dying in the night." />
+
+Common algorithms:
+
+| Algorithm | How it picks | Good when |
+| --- | --- | --- |
+| **Round robin** | Each server in turn | Requests are similar, servers are equal |
+| **Weighted** | More turns for stronger servers | Mixed hardware |
+| **Least connections** | The server with the fewest open connections | Requests last different times |
+| **IP / consistent hash** | The same client (or key) goes to the same server | Servers keep local state or caches |
+
+### Layer 4 or layer 7?
+
+| | **Layer 4** (TCP/UDP) | **Layer 7** (HTTP) |
+| --- | --- | --- |
+| Looks at | IP addresses and ports | The whole request: URL, headers, cookies |
+| Speed | Fastest | Slower, but smarter |
+| Can do | Spread connections | Send `/api` to one group and `/images` to another, terminate TLS, rewrite, cache |
+| Examples | AWS NLB, HAProxy (tcp mode), IPVS | nginx, HAProxy (http), Envoy, AWS ALB |
+
+The pieces must also handle **sessions**: if a user's login state lives in one server's memory, the next request must go to the same one (**sticky sessions**), or the state must be moved to a shared store (Redis, a database), which is the better design.
+
+## Proxies
+
+- A **reverse proxy** speaks to clients as if it were the site, and forwards to the real servers behind it. Typical jobs: terminating **TLS** (so backends do not need certificates), **compressing**, **caching**, hiding internal servers, and applying security rules. nginx is mostly used this way.
+- A **forward proxy** speaks for the **client**: a company proxy that filters sites and logs traffic, a school filter, or an anonymising proxy. A **VPN** is related but works at a lower layer.
+
+## CDNs: bringing the content close
+
+Even a perfect data centre is far away for some users, and light is slow (the signals lesson): Cairo to California is at least 55 ms one way. A **CDN** puts **edge servers** in hundreds of cities. A user's request goes to the **nearest** edge (via DNS or **anycast**), and the edge answers from its cache if it can.
+
+```text
+cache = []
+hits = 0
+origin_calls = 0
+requests = ["logo.png", "app.js", "logo.png", "logo.png", "app.js", "news.html", "logo.png"]
+for r in requests:
+  if r in cache:
+    hits = hits + 1
+  else:
+    origin_calls = origin_calls + 1
+    cache.add(r)
+print("requests:", length(requests), "| served by the edge:", hits, "| sent to the origin:", origin_calls)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Most requests never reach the origin", "src": "cache = []\nhits = 0\norigin_calls = 0\nrequests = [\"logo.png\", \"app.js\", \"logo.png\", \"logo.png\", \"app.js\", \"news.html\", \"logo.png\"]\nfor r in requests:\n  if r in cache:\n    hits = hits + 1\n  else:\n    origin_calls = origin_calls + 1\n    cache.add(r)\nprint(\"requests:\", length(requests), \"| served by the edge:\", hits, \"| sent to the origin:\", origin_calls)"}]}} caption="Seven requests, but only three distinct files: the first request for each went to the **origin**, and the other four were served by the edge. A **hit ratio** of 4 in 7 is modest here, and for a popular site it is usually above 95%: the origin sees a tiny fraction of the traffic." />
+
+How an edge decides what to keep: it follows the **Cache-Control** headers from the HTTP lesson (`max-age`, `no-store`, `private`), and the owner can **purge** a file when it changes. Static files (images, scripts, video) cache perfectly. Personalised pages (a logged-in dashboard) usually must not be cached, but a CDN can still help with **TLS termination**, **DDoS absorption** and fast connection reuse to the origin.
+
+Other things a CDN gives:
+
+- **Absorbs attacks:** a huge attack is spread over hundreds of locations.
+- **Optimises:** compression, image resizing, HTTP/3, newer TLS.
+- **Runs code at the edge:** small programs (Cloudflare Workers, Lambda@Edge, Fastly Compute) that run near users.
+
+## Real services
+
+| | Notes |
+| --- | --- |
+| **Cloudflare** | Reverse proxy and CDN, DNS, DDoS protection, with a free tier |
+| **Akamai, Fastly, Amazon CloudFront, Google Cloud CDN, Azure Front Door** | Large CDNs, each with its own network and tooling |
+| **Load balancers** | Open source (nginx, HAProxy, Envoy, Traefik); cloud (AWS ALB/NLB, Google Cloud LB, Azure LB); hardware (F5) |
+| **Operating systems** | Linux has **IPVS** and eBPF-based balancers built in. Windows Server has Network Load Balancing and Application Request Routing. macOS is rarely used as a balancer |
+
+**Why do they differ?** The ideas are identical. Cloud versions trade control for **convenience and scale** (you pay, they run it), while open-source versions give **control** (you run it). A large site often combines: a CDN in front, a cloud load balancer, then a proxy like Envoy inside the cluster.
+
+## Going deeper: scale needs stateless servers
+
+The key design rule behind all this: make servers **stateless**, so any request can go to any server. Put the state (users, sessions, files) in shared systems: a database, a cache, object storage (the databases story). Then you can add or remove servers at will (**autoscaling**), restart them for upgrades with no downtime, and survive a machine or an entire data centre failing. Hard problems remain: the shared state itself must be replicated and sharded (the databases lessons), and caches must be kept consistent with the truth.
+
+<Note kind="trap" title="Common mistakes">
+
+- **One load balancer, no backup.** It becomes the single point of failure. Run at least two.
+- **Storing sessions in one server's memory** behind a balancer.
+- **Caching private pages** at the edge, showing one person's data to another. Set `Cache-Control: private` or `no-store`.
+- **Forgetting to purge** after an update, so users see old content.
+- **No health checks,** so dead servers keep getting traffic.
+
+</Note>
+
+<Note kind="life" title="CDN and balancers around you">
+
+- A supermarket chain: a branch near every home stocks the popular goods, and the warehouse only supplies the rest.
+- A bank hall with a greeter who sends you to a free teller.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a load balancer do?", o: ["Encrypts data", "Spreads requests across many servers and avoids failed ones", "Stores files", "Assigns IPs"], a: 1, why: "One front door, many counters." },
+  { q: "What is a reverse proxy?", o: ["A client-side filter", "A server in front of other servers, doing TLS, caching and security", "A VPN", "A DNS server"], a: 1, why: "It speaks for the site." },
+  { q: "What is a CDN edge server?", o: ["The origin database", "A nearby cache of your content", "A router", "A firewall"], a: 1, why: "Close to the users." },
+  { q: "Why should web servers be stateless?", o: ["To save memory", "So any request can go to any server, and servers can be added or lost freely", "To use UDP", "To avoid TLS"], a: 1, why: "Shared state lives elsewhere." }]} />
+
+<Exercise title="a hit ratio">
+
+With the requests `["a", "b", "a", "a", "b", "c"]` and an empty cache, print how many were hits.
+<Fragment slot="solution">
+
+```text
+cache = []
+hits = 0
+for r in ["a", "b", "a", "a", "b", "c"]:
+  if r in cache:
+    hits = hits + 1
+  else:
+    cache.add(r)
+print(hits)
+```
+
+"a" and "b" are fetched once each, then hit: the second "a", the third "a" and the second "b", so it prints `3`.
+
+</Fragment>
+</Exercise>

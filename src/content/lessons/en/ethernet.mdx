@@ -1,0 +1,148 @@
+---
+summary: "Inside one building, how do computers find each other? Ethernet is the answer that conquered the wired world. Learn MAC addresses, what an Ethernet frame holds, how a switch learns where everyone is and stops being a shouting hub, plus VLANs and the error check at the end of every frame."
+mission: "Inside the post office building, letters go between desks by hand, with no stamp or country: just a name on each desk. The sorting desk must learn who sits where, without being told. I want to watch it learn from the first letters that pass through."
+minutes: 30
+needs: ["signals"]
+takeaways:
+  - "Every network card has a **MAC address**: 48 bits, written like `AA:BB:CC:11:22:33`, meant to be unique worldwide. It names a **device on one local network**."
+  - "An **Ethernet frame** carries: destination MAC, source MAC, a type, the data (up to 1,500 bytes), and a **checksum** (FCS)."
+  - "A **hub** repeats everything to everyone. A **switch** **learns** which MAC is on which port and sends frames only where needed."
+  - "A switch connects devices **inside** a network (layer 2). A router connects **different** networks (layer 3)."
+refs:
+  - { title: "Ethernet: a history (IEEE 802.3)", url: "https://www.ieee802.org/3/", note: "The standard behind nearly every wired network." }
+  - { title: "Cloudflare: What is a network switch?", url: "https://www.cloudflare.com/learning/network-layer/what-is-a-network-switch/", note: "Switches, MAC tables and VLANs." }
+---
+
+## Local delivery with MAC addresses
+
+Inside one local network (a **LAN**), a device is found by its **MAC address**, a name burned into the network card by its maker. The first three bytes identify the manufacturer, and the rest is a serial number. Unlike an IP address, it does not say **where** the device is, only **who** it is. Move your laptop to another network and its MAC stays.
+
+## The Ethernet frame
+
+Every message on Ethernet is a **frame**:
+
+| Field | Size | What for |
+| --- | --- | --- |
+| Destination MAC | 6 bytes | Who it is for (all ones `FF:FF:FF:FF:FF:FF` means "everyone", a **broadcast**) |
+| Source MAC | 6 bytes | Who sent it |
+| Type | 2 bytes | Which protocol is inside (IPv4, IPv6, ARP) |
+| Data (payload) | 46 to 1,500 bytes | Your IP packet |
+| FCS (checksum) | 4 bytes | To detect damage |
+
+The **1,500-byte limit** is the **MTU** (maximum transmission unit). Bigger data is split into several packets by the layers above.
+
+## Hubs and the shared wire
+
+The earliest Ethernet was a **single shared cable**: every device heard everything, and two speaking at once caused a **collision**. The rule was **CSMA/CD**: listen first, send when quiet, and if you detect a collision, stop, wait a random time and retry. A **hub** (a box that repeats every bit to every port) worked the same way. It was simple, but slow, insecure (everyone hears everyone) and it did not scale.
+
+## The switch: learns, and sends only where needed
+
+```text
+table = {}
+function receive(port, src, dst):
+  table[src] = port
+  if dst in table:
+    print("forward only to port", table[dst])
+  else:
+    print("unknown, flood to every port except", port)
+receive(1, "AA", "BB")
+receive(2, "BB", "AA")
+receive(1, "AA", "BB")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A table that builds itself", "src": "table = {}\nfunction receive(port, src, dst):\n  table[src] = port\n  if dst in table:\n    print(\"forward only to port\", table[dst])\n  else:\n    print(\"unknown, flood to every port except\", port)\nreceive(1, \"AA\", \"BB\")\nreceive(2, \"BB\", \"AA\")\nreceive(1, \"AA\", \"BB\")"}]}} caption="The first frame arrived from “AA” on port 1, so the switch wrote “AA is on port 1” before it knew where “BB” was, and flooded the frame everywhere. When “BB” answered, the switch learned its port, and from then on frames for either machine went to **one** port only. Nobody configured anything." />
+
+The **MAC address table** is learned from the **source** address of every frame. Entries expire after a few minutes if the device is silent. The switch's rules:
+
+1. Learn the source MAC and its port.
+2. If the destination is known, send it **only** to that port.
+3. If unknown, or a broadcast, send it to **all other ports** (flood).
+4. Never send it back out of the port it came in.
+
+Because each pair of devices gets its own private path, switches also remove collisions, and with **full duplex** (send and receive on separate wires) collisions are a thing of the past. Modern wired Ethernet is switched, at 1 Gbps at home and 10, 25, 100 Gbps and more in data centres.
+
+## Detecting damage: the checksum
+
+```text
+function checksum(values):
+  total = 0
+  for v in values:
+    total = total + v
+  return total - 256 * (total // 256)
+data = [72, 105, 33]
+sent = checksum(data)
+data[1] = 106
+print("sent check", sent, "received check", checksum(data), "damaged:", sent != checksum(data))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One changed byte", "src": "function checksum(values):\n  total = 0\n  for v in values:\n    total = total + v\n  return total - 256 * (total // 256)\ndata = [72, 105, 33]\nsent = checksum(data)\ndata[1] = 106\nprint(\"sent check\", sent, \"received check\", checksum(data), \"damaged:\", sent != checksum(data))"}]}} caption="The checksum computed by the sender no longer matched when one value changed in transit, so the receiver knows the frame is damaged and **drops** it. Ethernet only **detects** damage (it uses a stronger cousin of this sum called a CRC). Re-sending is left to higher layers such as TCP." />
+
+## VLANs: many networks on one switch
+
+A **VLAN** splits one physical switch into several **separate** networks. A tag in the frame (802.1Q) says which one it belongs to. Staff, guests and cameras can share the same hardware yet not hear each other, and a router is needed to pass between them. They are very common in offices and data centres.
+
+## Loops and the spanning tree
+
+If two switches are joined by two cables, a broadcast can circle for ever (a **broadcast storm**) and bring the network down, because Ethernet frames have no "time to live". The **Spanning Tree Protocol (STP)** switches off redundant links until one is needed. Modern data centres avoid the issue with routed designs (see the routing lesson).
+
+## Real equipment and systems
+
+| | Notes |
+| --- | --- |
+| **Home / office switch** | Unmanaged (plug and play) or managed (VLANs, monitoring). Cheap |
+| **Data-centre switch** | Cisco, Arista, Juniper, or open "white-box" switches running Linux (SONiC, Cumulus) |
+| **Linux** | Can itself be a switch, with a **software bridge** (`ip link add br0 type bridge`). Virtual machines and containers plug into these |
+| **macOS / Windows** | Have bridging too (Internet sharing, Hyper-V virtual switch), but are mostly **end hosts** |
+| **Cables** | Cat 5e (1 Gbps), Cat 6 (up to 10 Gbps over short runs), fibre for long runs |
+
+**Why does this matter?** Everything above Ethernet assumes "deliver this frame to that MAC on my local network". The router lesson builds on that: a router is a device with a foot in two such local networks.
+
+## Going deeper: why MAC addresses can be fooled
+
+MAC addresses are **not authenticated**. Anyone can set a card to use any MAC (**MAC spoofing**), or flood a switch with fake source addresses until its table overflows and it behaves like a hub (**MAC flooding**), so everyone's traffic can be heard. Managed switches defend with **port security** (limit MACs per port) and **802.1X** (authenticate before the port opens).
+
+<Note kind="trap" title="Common mistakes">
+
+- **Thinking a MAC address works across the internet.** It is only used on the local link. Routers replace it at every hop.
+- **Confusing hub and switch.** A hub repeats to everyone, a switch learns and sends precisely.
+- **Joining switches in a loop** without spanning tree.
+- **Believing a switch makes traffic private.** It helps, but a determined attacker on the same switch has tricks.
+
+</Note>
+
+<Note kind="life" title="Ethernet around you">
+
+- A school corridor with name tags on doors: the caretaker learns the room of each teacher by watching who comes out.
+- A telephone exchange: after the first call, the operator remembers which line each person is on.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does a MAC address identify?", o: ["A website", "A network card, on a local network", "A country", "A program"], a: 1, why: "A burned-in hardware name." },
+  { q: "How does a switch know which port a device is on?", o: ["A person sets it", "It learns from the source address of frames", "It asks the router", "It broadcasts forever"], a: 1, why: "The table builds itself." },
+  { q: "What does a switch do with a frame for an unknown destination?", o: ["Drops it", "Floods it to every other port", "Returns it", "Sends it to the router only"], a: 1, why: "Until it learns." },
+  { q: "What happens to a frame whose checksum fails?", o: ["It is repaired", "It is dropped; higher layers may resend", "It is delivered anyway", "It is encrypted"], a: 1, why: "Ethernet detects, not fixes." }]} />
+
+<Exercise title="teach the switch">
+
+Make the switch table, send three frames: (port 3, "CC" to "DD"), (port 4, "DD" to "CC"), and (port 3, "CC" to "DD") again. Print what the switch does for each.
+<Fragment slot="solution">
+
+```text
+table = {}
+function receive(port, src, dst):
+  table[src] = port
+  if dst in table:
+    print("forward only to port", table[dst])
+  else:
+    print("flood except", port)
+receive(3, "CC", "DD")
+receive(4, "DD", "CC")
+receive(3, "CC", "DD")
+```
+
+The first frame floods, since "DD" is unknown. After "DD" speaks from port 4, the next two frames are forwarded to port 3 and port 4 only.
+
+</Fragment>
+</Exercise>

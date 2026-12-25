@@ -1,0 +1,185 @@
+---
+summary: "Your laptop joins a network and, with no setup, has an address, knows the router and can reach a website. Three small protocols make that happen. DHCP hands out addresses, ARP turns an IP address into a MAC address, and NAT lets a whole home share one public address. Learn what each one does, step by step, and why NAT changed how the internet works."
+mission: "A new clerk arrives at the sorting hall. First, someone must hand out a desk number. Then, to pass a letter to a colleague known only by desk number, the clerk shouts to the room, \"who is at desk 20?\". And finally, all the letters leaving the building carry the building's single street address, and the post room remembers which clerk each reply is for. Three tiny services, and the network cannot work without them."
+minutes: 30
+needs: ["routing"]
+takeaways:
+  - "**DHCP** gives a new device an **IP address**, the **gateway**, the **DNS server** and a **lease** time, automatically."
+  - "**ARP** asks, on the local network, \"who has this IP?\", and learns the **MAC** address to put in the frame."
+  - "**NAT** rewrites private addresses to the router's one public address, and remembers the mapping so replies come back."
+  - "NAT saved IPv4 from running out, and as a side effect blocks **unsolicited incoming** connections. It also makes direct connections between homes harder."
+refs:
+  - { title: "RFC 1918: Address allocation for private internets", url: "https://www.rfc-editor.org/rfc/rfc1918", note: "The private ranges, and why they exist." }
+  - { title: "How DHCP works (Cloudflare)", url: "https://www.cloudflare.com/learning/network-layer/what-is-dhcp/", note: "DORA: discover, offer, request, acknowledge." }
+  - { title: "RFC 6888: CGNAT requirements", url: "https://www.rfc-editor.org/rfc/rfc6888", note: "How ISPs share one address among many homes." }
+---
+
+## DHCP: getting an address
+
+Typing an address by hand into every phone would be absurd. When a device connects, it uses **DHCP** (Dynamic Host Configuration Protocol). It does not yet have an address, so it talks by **broadcast**. The four steps, remembered as **DORA**:
+
+1. **Discover:** the device broadcasts "is there a DHCP server?"
+2. **Offer:** the server replies "I can give you 192.168.1.100".
+3. **Request:** the device broadcasts "I would like that one, please".
+4. **Acknowledge:** the server confirms and says how long the **lease** lasts.
+
+The reply also carries the **subnet mask**, the **default gateway** and the **DNS server**: everything needed to get online.
+
+```text
+pool = ["192.168.1.100", "192.168.1.101", "192.168.1.102"]
+leases = {}
+function request(mac):
+  if mac in leases:
+    print(mac, "renews", leases[mac])
+  else:
+    if length(pool) == 0:
+      print(mac, "gets nothing: the pool is empty")
+    else:
+      leases[mac] = pool.pop(0)
+      print(mac, "is offered", leases[mac])
+request("AA:01")
+request("BB:02")
+request("AA:01")
+request("CC:03")
+request("DD:04")
+request("EE:05")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A pool of addresses", "src": "pool = [\"192.168.1.100\", \"192.168.1.101\", \"192.168.1.102\"]\nleases = {}\nfunction request(mac):\n  if mac in leases:\n    print(mac, \"renews\", leases[mac])\n  else:\n    if length(pool) == 0:\n      print(mac, \"gets nothing: the pool is empty\")\n    else:\n      leases[mac] = pool.pop(0)\n      print(mac, \"is offered\", leases[mac])\nrequest(\"AA:01\")\nrequest(\"BB:02\")\nrequest(\"AA:01\")\nrequest(\"CC:03\")\nrequest(\"DD:04\")\nrequest(\"EE:05\")"}]}} caption="Each new device got the next free address. A returning device (AA:01) **renewed** the same one. After the pool ran dry (three addresses), the next devices got nothing, which is what real networks do when their pool is too small: new phones **cannot join**. Leases **expire**, so addresses are recycled when devices leave." />
+
+DHCP can also keep a **reservation** (a fixed address for a device, such as a printer). The server lives in your router at home, and on a dedicated server (Windows Server, ISC Kea, dnsmasq) in a company.
+
+## ARP: from IP to MAC
+
+Your laptop wants to send to `192.168.1.20`, a neighbour. Ethernet and Wi-Fi need a **MAC address** in the frame, and the laptop only knows the IP. **ARP** (Address Resolution Protocol) solves it:
+
+1. Broadcast: **"Who has 192.168.1.20? Tell 192.168.1.10."**
+2. The owner replies (directly): "**192.168.1.20 is at BB:02.**"
+3. The asker stores it in its **ARP cache** for a few minutes.
+
+```text
+arp_cache = {}
+neighbours = {}
+neighbours["192.168.1.1"] = "AA:01"
+neighbours["192.168.1.20"] = "BB:02"
+function resolve(ip):
+  if ip in arp_cache:
+    print(ip, "is already known:", arp_cache[ip])
+  else:
+    print("who has", ip, "? (broadcast to everyone)")
+    if ip in neighbours:
+      arp_cache[ip] = neighbours[ip]
+      print("  reply:", ip, "is at", arp_cache[ip])
+    else:
+      print("  no reply")
+resolve("192.168.1.1")
+resolve("192.168.1.1")
+resolve("192.168.1.99")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Ask, answer, remember", "src": "arp_cache = {}\nneighbours = {}\nneighbours[\"192.168.1.1\"] = \"AA:01\"\nneighbours[\"192.168.1.20\"] = \"BB:02\"\nfunction resolve(ip):\n  if ip in arp_cache:\n    print(ip, \"is already known:\", arp_cache[ip])\n  else:\n    print(\"who has\", ip, \"? (broadcast to everyone)\")\n    if ip in neighbours:\n      arp_cache[ip] = neighbours[ip]\n      print(\"  reply:\", ip, \"is at\", arp_cache[ip])\n    else:\n      print(\"  no reply\")\nresolve(\"192.168.1.1\")\nresolve(\"192.168.1.1\")\nresolve(\"192.168.1.99\")"}]}} caption="The first question went to everyone, and the owner answered. The second time the answer was already known, with no broadcast. An address with no owner got no reply at all." />
+
+If the destination is **not** on the local network, the laptop ARPs for the **gateway's** MAC instead, and sends the frame to the router.
+
+ARP has **no authentication**: anyone can reply "that is me". An attacker doing so (**ARP spoofing**) makes victims send their traffic to the attacker. Defences: switch features (dynamic ARP inspection) and encrypted protocols, so a listener learns nothing. (IPv6 replaces ARP with **Neighbor Discovery**.)
+
+## NAT: sharing one public address
+
+Home devices have private addresses (`192.168.1.x`) that cannot be routed on the internet. Your router has one public address (`203.0.113.5`). **NAT** (Network Address Translation) lets many private devices share it.
+
+When a private device sends out a packet, the router:
+
+1. **Replaces** the source address and port with its own public address and a **new port**.
+2. **Records** the mapping in a table: public port 40001 means 192.168.1.10:5000.
+3. When a reply arrives at port 40001, **looks up** the table and forwards it to the right device.
+
+```text
+nat = {}
+state = {port: 40000}
+function outbound(private, dest):
+  state["port"] = state["port"] + 1
+  nat[text(state["port"])] = private
+  print(private, "to", dest, "leaves as 203.0.113.5:" + text(state["port"]))
+  return state["port"]
+function inbound(port):
+  if text(port) in nat:
+    print("a reply to port", port, "goes to", nat[text(port)])
+  else:
+    print("a message to port", port, "is dropped: nobody asked for it")
+a = outbound("192.168.1.10:5000", "web")
+b = outbound("192.168.1.11:5000", "web")
+inbound(a)
+inbound(b)
+inbound(50000)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The table makes it work", "src": "nat = {}\nstate = {port: 40000}\nfunction outbound(private, dest):\n  state[\"port\"] = state[\"port\"] + 1\n  nat[text(state[\"port\"])] = private\n  print(private, \"to\", dest, \"leaves as 203.0.113.5:\" + text(state[\"port\"]))\n  return state[\"port\"]\nfunction inbound(port):\n  if text(port) in nat:\n    print(\"a reply to port\", port, \"goes to\", nat[text(port)])\n  else:\n    print(\"a message to port\", port, \"is dropped: nobody asked for it\")\na = outbound(\"192.168.1.10:5000\", \"web\")\nb = outbound(\"192.168.1.11:5000\", \"web\")\ninbound(a)\ninbound(b)\ninbound(50000)"}]}} caption="Two devices used the same private port 5000, but left the router as different public ports (40001 and 40002), so the replies could be told apart. A message to port 50000 had **no entry**, so it was dropped, since nothing inside had asked for it." />
+
+That last behaviour has a side effect: NAT works like a **simple firewall for incoming connections**. But it is not security by design, just a result of the table.
+
+## The costs of NAT
+
+- **It breaks end-to-end:** two people behind different NATs cannot connect directly (peer-to-peer, game hosting, video calls). Techniques like **STUN**, **TURN** and **hole punching** are workarounds, and **port forwarding** is the manual fix: "send incoming port 25565 to this machine".
+- **State:** the router must remember every connection, and can run out of table space or ports.
+- **CGNAT (carrier-grade NAT):** some ISPs share **one** public address among **many homes**, adding a second NAT. Port forwarding then does not work at all, and many sites see thousands of users as one address.
+- **IPv6 does not need NAT:** every device can have a public address, and a firewall decides what may come in.
+
+## Real systems
+
+| | How NAT / DHCP is done |
+| --- | --- |
+| **Linux** | NAT in the kernel (`nftables`, `iptables -t nat ... MASQUERADE`, tracked by **conntrack**). `dnsmasq` for DHCP. The usual router brain |
+| **Windows** | **Internet Connection Sharing**, Windows Server DHCP and RRAS |
+| **macOS** | Internet Sharing uses BSD's `pf` firewall and its own DHCP |
+| **Home routers** | Usually a small Linux with exactly the above, behind a web page |
+
+**Why do they differ?** The packets are standard. The **tooling** around them differs, and Linux's conntrack is the most flexible, which is why most routers and cloud NAT gateways use it. The same ideas appear in cloud as **NAT gateways**, which let private servers reach the internet without being reachable from it.
+
+## Going deeper: NAT and ports
+
+A NAT table entry is identified by a **five-tuple** (protocol, source IP, source port, destination IP, destination port), plus the translated side. A device can have about **65,000 ports** per public address and destination, so a very busy NAT can run out (**port exhaustion**), and the sign is that new connections fail while old ones work. Cloud engineers watch for this in NAT gateways.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Treating NAT as a security feature.** It helps, but you still need a proper firewall.
+- **Giving printers addresses by hand** that clash with the DHCP pool, causing two devices with the same IP.
+- **Forgetting that "my IP" differs:** the private one (inside) and the public one (what the internet sees).
+- **Trusting ARP** on an untrusted network.
+
+</Note>
+
+<Note kind="life" title="These around you">
+
+- A hotel front desk with one phone number: calls to the hotel are passed to rooms, and the desk keeps the list of who called out.
+- A company mail room that stamps its own address on all outgoing post.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does DHCP give a new device?", o: ["A MAC address", "An IP address, gateway, DNS server and lease", "A password", "A domain"], a: 1, why: "Everything needed to get online." },
+  { q: "What does ARP find?", o: ["An IP from a name", "A MAC address from an IP address", "A route", "A port"], a: 1, why: "On the local network only." },
+  { q: "Why do replies reach the right device behind NAT?", o: ["Luck", "The router keeps a table of translations", "The device shouts", "They use MAC addresses"], a: 1, why: "Port mappings." },
+  { q: "Why is hosting a game server at home hard with CGNAT?", o: ["Slow disks", "You do not have a public address of your own", "Bad Wi-Fi", "MAC filters"], a: 1, why: "Many homes share one address." }]} />
+
+<Exercise title="a small NAT">
+
+Send one outgoing message from `192.168.1.30:6000` and print the translated port, then deliver a reply to it.
+<Fragment slot="solution">
+
+```text
+nat = {}
+state = {port: 40000}
+function outbound(private):
+  state["port"] = state["port"] + 1
+  nat[text(state["port"])] = private
+  return state["port"]
+p = outbound("192.168.1.30:6000")
+print("leaves as port", p)
+print("the reply to", p, "goes to", nat[text(p)])
+```
+
+It prints `leaves as port 40001`, and the reply goes back to `192.168.1.30:6000`.
+
+</Fragment>
+</Exercise>

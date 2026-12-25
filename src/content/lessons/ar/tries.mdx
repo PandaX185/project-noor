@@ -1,0 +1,270 @@
+---
+summary: "الـ hash table بتلاقي الكلمة في لمحة. بس جرّب تسألها عن كل الكلمات اللي بتبدأ بـ \"ca\" وساعتها لازم تقرا كل حاجة. الـ trie بتخلّي الكلمات تشارك بداياتها، فالسؤالين يبقوا سريعين. دي الشجرة اللي ورا الـ autocomplete، وصغيرة لدرجة إنك ترسمها على ورقة."
+mission: "الزباين في المخزن بيدوّروا بأول حروف اللي عايزينه، وليستة الأسامي القديمة بتاخد دهر. عايز خزانة كل بداية كلمة فيها ليها صندوق لوحدها، عشان \"وريني كل حاجة بتبدأ بـ ca\" تبقى في لمحة. ترسمهالي؟"
+minutes: 40
+needs: ["trees", "hash-tables"]
+takeaways:
+  - "الـ trie هي شجرة من البادئات: المسار من الصندوق اللي فوق لحد أي صندوق بيكتب البادئة بتاعته. والصندوق اللي فوق هو البادئة الفاضية."
+  - "النقطة اللي على الصندوق معناها إن الكلمة بتخلص هنا. وفيه كلمات بتبقى بداية كلمات تانية، زي car وcart، فالنقطة هي اللي بتخلّي الكلمة كلمة."
+  - "الـ insert والـ lookup بيمشوا صندوق لكل حرف: O(L) لكلمة فيها L حرف، بقى في الـ trie عشرة كلمات ولا عشرة مليون. وسرد الكلمات اللي بتبدأ ببادئة بيكلّف O(L + k)، حيث k عدد الحروف في الإجابات."
+  - "الذاكرة صندوق لكل بادئة مختلفة تقريبًا، يعني في حدود حجم الكلمات نفسها. والـ compressed tries والـ suffix trees والـ Aho–Corasick كلهم مبنيين على نفس الفكرة."
+refs:
+  - { title: "Trie (Wikipedia)", url: "https://en.wikipedia.org/wiki/Trie", note: "تاريخ وأنواع الـ trie بالصور." }
+  - { title: "NIST Dictionary of Algorithms: trie", url: "https://xlinux.nist.gov/dads/HTML/trie.html", note: "تعريف قصير ودقيق تقدر تقيس عليه." }
+  - { title: "LeetCode 208: Implement Trie", url: "https://leetcode.com/problems/implement-trie-prefix-tree/", note: "اكتب insert وsearch بنفسك، وإنت عارف إزاي." }
+---
+
+## المشكلة: "وريني كل حاجة بتبدأ بـ ca"
+
+بتكتب حرفين في خانة البحث، فتلاقي ليستة بتنزل: cat، car، cart. شفتها ألف مرة. بس إزاي بترد عليك قبل ما تخلص الكتابة أصلًا؟
+
+اسأل الأدوات اللي تعرفها، وكل واحدة هتتعثر عند نفس الكلمة: *البداية*.
+
+- **الـ hash table** بتلاقي المفتاح كله في خطوة. لكن "ca" مش مفتاح، هي بس بداية مفاتيح. وعشان تسرد الكلمات اللي بتبدأ بـ "ca"، لازم تبص على كل كلمة.
+- **الليستة المترتبة** تقدر تنطّ قريب من "ca" بالـ binary search. لكن لما تضيف كلمة جديدة، لازم تزحزح كل اللي بعدها: O(n).
+- **الـ balanced tree** تقدر تعملها، بس بتقارن كلمات كاملة كل خطوة، وده أكتر بكتير من اللي السؤال ده محتاجه.
+
+فالحل إنك تخزّن الكلمات بطريقة تخلّي **بداية** الكلمة هي أسهل حتة توصلها: خلّي الكلمات تشارك بداياتها.
+
+## شجرة من البادئات
+
+حوّط cat وcar وcart وdog مع بعض، واكتب كل كلمة مرة واحدة كمسار بيبدأ من صندوق واحد فوق. وأول ما كلمتين يبدؤوا بنفس الطريقة، يشاركوا الصناديق لحد ما يفترقوا.
+
+النتيجة اسمها **trie**، من كلمة reTRIEval. أغلب الناس بينطقوها "تراي" عشان تقفّي مع "tree"، وناس بتقولها "تري". ومهما كانت النطق، فيه علامتين بيحملوا الفكرة كلها:
+
+- كل **صندوق** هو بادئة. الحروف اللي على المسار من فوق لحد الصندوق بتكتب البادئة دي. وأول صندوق فوق هو البادئة الفاضية، وكل الكلمات بتبدأ منها.
+- **نقطة** صغيرة على الصندوق معناها "كلمة بتخلص هنا".
+
+وليه النقطة أصلًا؟ عشان الكلمة مسموح إنها تكون بداية كلمة تانية. car وcart الاتنين بيخلصوا جوّه نفس الفرع، ومن غير النقطة مش هتعرف هل car نفسها كلمة ولا مجرد خطوة في طريق cart.
+
+> من أي صندوق، كل وصلة خارجة بتاخد حرف واحد. والصندوق ليه ابن واحد بالكتير لكل حرف، والنقطة بتقول إن البادئة اللي اتكتبت لحد دلوقتي بقت كلمة كاملة.
+
+جرّب. ضيف كلمة، أو دوس "دوّر"، أو دوس على أي صندوق.
+
+<Sim name="trieviz" opts={{"words": ["cat", "car", "cart", "dog"]}} caption="دوس على أي صندوق عشان تشوف الكلمات اللي تحته. ضيف كلمة زي cow أو dare وراقب محتاجة كام صندوق جديد. وبعدين اكتب ca في الخانة التانية ودوس “دوّر”." />
+
+## الـ Insert: امشي، واعمل اللي ناقص
+
+عشان تحط كلمة، ابدأ من الصندوق اللي فوق واقرا الكلمة حرف حرف:
+
+1. لو فيه ابن بالحرف ده، امشي له.
+2. لو مفيش، اعمل صندوق جديد بالحرف وامشي له.
+3. بعد آخر حرف، حط نقطة على الصندوق اللي واقف عنده.
+
+في سهل، الصندوق هو record: مفاتيحه حروف وقيمه الصناديق اللي تحته. والنقطة مفتاح اسمه `"end"`.
+
+```text
+root = {}
+node = root
+for ch in "cart":
+  if ch in node:
+    node = node[ch]
+  else:
+    node[ch] = {}
+    node = node[ch]
+node["end"] = true
+print(root)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "كلمة واحدة، تلات صناديق جديدة", "src": "root = {}\nnode = root\nfor ch in \"cart\":\n  if ch in node:\n    node = node[ch]\n  else:\n    node[ch] = {}\n    node = node[ch]\nnode[\"end\"] = true\nprint(root)"}]}} caption="الـ root هو الصندوق اللي فوق. اللي اتعمل بس هما c وa وt؛ مكنش فيه حاجة نشاركها لسه." />
+
+## البحث عن كلمة
+
+نفس المشية، بس فيه سؤال في الآخر:
+
+1. انزل على الحروف. لو حرف مالوش صندوق، الإجابة **لأ**، وتقدر توقف مكانك.
+2. بعد آخر حرف، الإجابة **آه** بس لو الصندوق عليه نقطة.
+
+```text
+function insert(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      node[ch] = {}
+    node = node[ch]
+  node["end"] = true
+function find(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      return false
+    node = node[ch]
+  return "end" in node
+root = {}
+for word in ["cat", "car", "cart", "dog"]:
+  insert(root, word)
+print(find(root, "car"))
+print(find(root, "ca"))
+print(find(root, "cow"))
+print(find(root, "dog"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "أربع أسئلة", "src": "function insert(root, word):\n  node = root\n  for ch in word:\n    if not (ch in node):\n      node[ch] = {}\n    node = node[ch]\n  node[\"end\"] = true\nfunction find(root, word):\n  node = root\n  for ch in word:\n    if not (ch in node):\n      return false\n    node = node[ch]\n  return \"end\" in node\nroot = {}\nfor word in [\"cat\", \"car\", \"cart\", \"dog\"]:\n  insert(root, word)\nprint(find(root, \"car\"))\nprint(find(root, \"ca\"))\nprint(find(root, \"cow\"))\nprint(find(root, \"dog\"))"}]}} caption="cow وقفت عند o اللي مش موجود. وca لقيت كل الصناديق بس فشلت في الآخر، لأن صندوق a مفيهوش نقطة. أما car فاتلاقت، رغم إن كلمات أطول بتكمّل تحتها." />
+
+البحث بيعمل خطوة واحدة لكل حرف على الأكتر. عشان كده بيكلّف O(L)، حيث L طول الكلمة، مهما كان حجم الـ trie. الـ hash table برضه سريعة زيها في الكلمة الكاملة. الفرق إن الـ trie كمان بتقدر تجاوب على السؤال الجاي.
+
+## كل الكلمات اللي بتبدأ ببادئة
+
+دي المهمة اللي الـ hash table مش قادرة عليها. فيها مرحلتين:
+
+1. **امشي على البادئة**، بالظبط زي البحث. لو حرف مش موجود، يبقى مفيش كلمة بتبدأ كده: رجّع ليستة فاضية.
+2. **قف على الصندوق ده ولف على كل حاجة تحته**، واجمع الصناديق اللي عليها نقطة. دي مشية depth-first، نفس اللي شفتها في درس الـ trees: انزل في كل فرع، وارجع فوق، وجرّب اللي بعده.
+
+```text
+function insert(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      node[ch] = {}
+    node = node[ch]
+  node["end"] = true
+function collect(node, prefix, out):
+  if "end" in node:
+    out.add(prefix)
+  for ch in node:
+    if ch != "end":
+      collect(node[ch], prefix + ch, out)
+function under(root, prefix):
+  node = root
+  for ch in prefix:
+    if not (ch in node):
+      return []
+    node = node[ch]
+  out = []
+  collect(node, prefix, out)
+  return out
+root = {}
+for word in ["cat", "car", "cart", "dog"]:
+  insert(root, word)
+print(under(root, "ca"))
+print(under(root, "car"))
+print(under(root, "do"))
+print(under(root, "z"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "اللي بتبدأ بـ ca", "src": "function insert(root, word):\n  node = root\n  for ch in word:\n    if not (ch in node):\n      node[ch] = {}\n    node = node[ch]\n  node[\"end\"] = true\nfunction collect(node, prefix, out):\n  if \"end\" in node:\n    out.add(prefix)\n  for ch in node:\n    if ch != \"end\":\n      collect(node[ch], prefix + ch, out)\nfunction under(root, prefix):\n  node = root\n  for ch in prefix:\n    if not (ch in node):\n      return []\n    node = node[ch]\n  out = []\n  collect(node, prefix, out)\n  return out\nroot = {}\nfor word in [\"cat\", \"car\", \"cart\", \"dog\"]:\n  insert(root, word)\nprint(under(root, \"ca\"))\nprint(under(root, \"car\"))\nprint(under(root, \"do\"))\nprint(under(root, \"z\"))"}]}} caption="تلات كلمات: cat وcar وcart. وبُص على إجابة car: الصندوق نفسه كلمة ولسه عنده ابن، عشان كده car بتيجي قبل cart. أما z فبترجّع ليستة فاضية على طول." />
+
+البرنامج مبصش خالص على ناحية dog في الـ trie. قرا البادئة مرة، وبعدين بس الجزء اللي فيه إجابات. عشان كده خانة البحث تقدر تقترح كلمات بعد حرفين من غير ما تقرا قاموس كامل.
+
+## التكلفة
+
+خلّي L عدد حروف الكلمة أو البادئة، وk مجموع الحروف في الكلمات اللي هترجعلك.
+
+| المهمة | التكلفة | ليه |
+| --- | --- | --- |
+| تضيف كلمة | O(L) | صندوق لكل حرف، ومفيش خطوة جانبية |
+| تدوّر على كلمة | O(L) | نفس المشية؛ والحرف الناقص بيوقفها بدري |
+| تسرد الكلمات اللي بتبدأ ببادئة | O(L + k) | تنزل على البادئة، وبعدين بس الشجرة الفرعية اللي تحتها |
+| تعرف هل فيه كلمة بتبدأ ببادئة | O(L) | المشية يا بتوصل يا بتفشل |
+
+وبُص إيه الناقص من التكاليف دي: عدد الكلمات. "cat" بتاخد تلات خطوات في trie فيها أربع كلمات، وفي trie فيها أربع مليون.
+
+الذاكرة صندوق لكل بادئة مختلفة. المشاركة بتخلّيها أقل من الكلمات لو حطيناها ورا بعض، وفي أسوأ حالة تقريبًا نفس الحجم: كل صندوق تابع لكلمة على الأقل. قارن ده بالـ hash table اللي بتخزّن كل كلمة مرة برضه. يعني الـ trie مش حيلة في الذاكرة؛ هي طريقة تخلّي الكلمات متاحة *في أحياء أبجدية*.
+
+```text
+function insert(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      node[ch] = {}
+    node = node[ch]
+  node["end"] = true
+function count(node):
+  n = 1
+  for ch in node:
+    if ch != "end":
+      n = n + count(node[ch])
+  return n
+words = ["tea", "ten", "to", "in", "inn"]
+root = {}
+letters = 0
+for word in words:
+  insert(root, word)
+  letters = letters + length(word)
+print("letters typed:", letters)
+print("boxes in the trie:", count(root))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "تلتاشر حرف، تسع صناديق", "src": "function insert(root, word):\n  node = root\n  for ch in word:\n    if not (ch in node):\n      node[ch] = {}\n    node = node[ch]\n  node[\"end\"] = true\nfunction count(node):\n  n = 1\n  for ch in node:\n    if ch != \"end\":\n      n = n + count(node[ch])\n  return n\nwords = [\"tea\", \"ten\", \"to\", \"in\", \"inn\"]\nroot = {}\nletters = 0\nfor word in words:\n  insert(root, word)\n  letters = letters + length(word)\nprint(\"letters typed:\", letters)\nprint(\"boxes in the trie:\", count(root))"}]}} caption="tea وten بيشاركوا te، وin وinn بيشاركوا in. والصندوق اللي فوق محسوب كمان، يعني 8 صناديق تحته. الكلمات القصيرة اللي بدري بتشارك أكتر." />
+
+## ندخل أعمق: tries بتفكر أكبر
+
+### الـ compressed tries
+
+كلمة زي "rhythm" مفيهاش جيران بتعمل سلسلة طويلة من الصناديق كل واحد ليه ابن واحد، وده إهدار للمساحة. الـ **compressed trie** (بيتسمى كمان radix tree) بتحتفظ بس بالصناديق اللي المسار بيتفرّع عندها أو الكلمة بتخلص فيها، وتكتب الحروف اللي عدّت على الوصلة: وصلة واحدة مكتوب عليها "hythm". الـ routers في الإنترنت بتخزّن جداول الطرق كده، وبعض أنظمة الملفات كمان، لأن سؤال "أنهي بادئة شبكة أطول تطابق للعنوان ده؟" هو سؤال trie من الأول.
+
+### الـ suffix trees
+
+حط كل لواحق نص في trie وهتطلعلك **suffix tree**. "banana" بتديك banana وanana وnana وana وna وa. دلوقتي أي substring تحبه هو بداية واحدة من اللواحق دي، فسؤال "هل فيه nana هنا، وفين؟" بقى مشية على بادئة وبعدها قراءة الأماكن المتخزنة تحت. عشان كده الجينومات الضخمة بتتدوّر على جين في ثواني. والـ suffix trees الحقيقية compressed، للسبب اللي فوق.
+
+### الـ Aho–Corasick
+
+ولو عندك ألف كلمة تدوّر عليهم في نص طويل واحد: ليستة كلمات ممنوعة، أو توقيعات فيروسات؟ الـ Aho–Corasick بتعمل trie واحدة من الكلمات كلها، وبعدين تقرا النص مرة واحدة، وتمشي على روابط الفشل لما الحرف ميلاقيش مكان. وكل تطابق بيتقال في وقت بيتناسب مع طول النص، مش طول النص مضروب في عدد الكلمات. فلاتر السبام وأجهزة كشف التسلل وزرار "دوّر على الكل" كلهم بيستخدموها.
+
+### Autocomplete بالعدّ
+
+في trie عادية، ممكن يكون تحت صندوق واحد آلاف الكلمات، وخانة البحث عايزة أشهر خمسة بس. خزّن في كل صندوق ليستة صغيرة بأحسن التكملات اللي تحته (أو مجرد عدّاد للكلمات)، وحدّث الليستات دي وقت الإضافة. ساعتها الاقتراح بيبقى مشية واحدة على البادئة وقراءة سريعة: مفيش لف على الشجرة الفرعية خالص. التكاليف اللي حسبناها للـ trie الأساسية؛ والأنظمة الحقيقية بتحط الإضافات الصغيرة دي فوقها.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسى نقطة النهاية.** ساعتها ca هتبان كلمة، لأن المسار موجود. المسار بادئة؛ النقطة هي الكلمة.
+- **تفتكر إن الكلمات بتعيش في الأوراق بس.** cat وcar الاتنين بيخلصوا عند صناديق لسه عندها عيال.
+- **تستخدم الـ trie عشان تقارن مفاتيح كاملة.** هي مش بترتب ولا بتعمل hash. هي بتجمّع المفاتيح حسب أول حروفها، حرف لكل مستوى.
+- **تفتكر إن سرد البادئة دايمًا O(L).** هو O(L + k)، وk ممكن توصل لحجم القاموس كله لو البادئة فاضية.
+- **تضيف كلمة مرتين وتستنى نسخة تانية.** مفيش حاجة بتتضاف: الصناديق والنقطة موجودين خلاص.
+
+</Note>
+
+<Note kind="life" title="tries حواليك">
+
+- خانة البحث في موبايلك: جهات الاتصال والتطبيقات بتتفلتر بالبادئة مع كل حرف بتكتبه.
+- شريط العنوان في المتصفح، وهو بيقترحلك المواقع اللي بتزورها كتير وتبدأ باللي كتبته.
+- قواميس التصحيح التلقائي ولوحات T9، وهي بتلاقي الكلمات اللي بتمشي على نمط حروف معيّن.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "النقطة اللي على الصندوق معناها إيه؟", o: ["الصندوق ده أحدث واحد", "كلمة بتخلص عند الصندوق ده", "الصندوق ملوش عيال", "الصندوق ده هو اللي فوق"], a: 1, why: "النقطة بتعلّم كلمة كاملة. والصناديق اللي من غيرها بادئات بس في طريقها لكلمات أطول." },
+  { q: "أنهي سؤال الـ hash table بترد عليه بالراحة والـ trie بترد عليه بسرعة؟", o: ["هل فيه كلمة cat متخزنة؟", "عدد الكلمات المتخزنة؟", "أنهي كلمات بتبدأ بـ ca؟", "هل فيه أي كلمة أصلًا؟"], a: 2, why: "الـ hash table شغالة على المفتاح كله، فالبادئة معناها إنك تبص على كل كلمة. أما الـ trie فبتمشي لـ ca وتقرا الشجرة الفرعية." },
+  { q: "فيه trie فيها أربع مليون كلمة. البحث عن cat بياخد حوالي كام خطوة؟", o: ["أربع مليون", "حوالي أربع", "تلاتة، واحدة لكل حرف", "على حسب cat قاعدة فين"], a: 2, why: "صندوق لكل حرف: c وبعدين a وبعدين t. عدد الكلمات مبيدخلش في التكلفة خالص." },
+  { q: "ضفت كلمة موجودة خلاص في الـ trie. بيحصل إيه؟", o: ["بتتضاف نسخة تانية", "الكلمة بتروح للأول", "كل الصناديق بتتبني من الأول", "مفيش حاجة جديدة بتتعمل، المسار والنقطة موجودين خلاص"], a: 3, why: "الـ insert بيعمل الصناديق الناقصة بس. والمسار الموجود بيسيبه زي ما هو." }]} />
+
+<Exercise title="بادئتين">
+
+عندك ليستة كلمات `["tea", "ten", "to", "in", "inn"]`. حطهم كلهم في trie، وبعدين اطبع الكلمات اللي بتبدأ بـ `"te"`، وبعدين اطبع عدد الكلمات اللي بتبدأ بـ `"in"`. استخدم `insert` و`collect` و`under` من الدرس.
+<Fragment slot="solution">
+
+```text
+function insert(root, word):
+  node = root
+  for ch in word:
+    if not (ch in node):
+      node[ch] = {}
+    node = node[ch]
+  node["end"] = true
+function collect(node, prefix, out):
+  if "end" in node:
+    out.add(prefix)
+  for ch in node:
+    if ch != "end":
+      collect(node[ch], prefix + ch, out)
+function under(root, prefix):
+  node = root
+  for ch in prefix:
+    if not (ch in node):
+      return []
+    node = node[ch]
+  out = []
+  collect(node, prefix, out)
+  return out
+root = {}
+for word in ["tea", "ten", "to", "in", "inn"]:
+  insert(root, word)
+print(under(root, "te"))
+print(length(under(root, "in")))
+```
+كل نداء لـ `under` بيمشي على صندوقين أو تلاتة وبعدين بيقرا شجرة فرعية صغيرة، فالبرنامج كله بيشتغل في وقت بيتناسب مع الكلمات اللي بيطبعها. أما إضافة الخمس كلمات فبتمشي على 13 حرف وتخلّف 9 صناديق: التمانية اللي تحت اللي فوق، واللي فوق نفسه.
+
+</Fragment>
+</Exercise>

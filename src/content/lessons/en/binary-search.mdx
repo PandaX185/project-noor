@@ -1,0 +1,193 @@
+---
+summary: "You lost a word in a dictionary. Reading it page by page takes a month. Instead open the middle, see whether your word is before or after, and throw away half the book without reading it. Repeat, and a thousand pages become ten questions. That is binary search, and the only thing it asks is that the list is sorted."
+mission: "The warehouse's old stock book has 4,000 pages sorted by code, and a customer is waiting at the counter. I cannot flip through it every time; I want a way to find any code in about a dozen glances, and to tell the customer where the missing code should go. Teach me the halving trick?"
+minutes: 35
+needs: ["arrays", "big-o"]
+takeaways:
+  - "Binary search works on a sorted list. Keep two markers, `lo` and `hi`, around the part where the answer can still be. Look at the middle; if it is too small, the answer is on the right, and the left half is gone for good."
+  - "Every question cuts the range in half, so n items take at most log₂ n + 1 questions. A million items take about 20."
+  - "Time O(log n). On an unsorted list it gives up in one step, because sorting is the price of the trick."
+  - "The same halving works on the answer itself: \"what is the smallest speed that finishes the job in time?\" If you can check a guess, you can binary search over every possible answer."
+refs:
+  - { title: "Binary search algorithm (Wikipedia)", url: "https://en.wikipedia.org/wiki/Binary_search_algorithm", note: "History, variants and the overflow bug that lived for years." }
+  - { title: "VisuAlgo: binary search", url: "https://visualgo.net/en/binarysearch", note: "Type a number and watch the list halve." }
+  - { title: "LeetCode 704: Binary Search", url: "https://leetcode.com/problems/binary-search/", note: "The plain version, to write with your own hands." }
+---
+
+## The problem: a dictionary you cannot read
+
+Imagine a phone book with a thousand pages and you want one name. Reading every page makes a thousand steps. Look at the middle page first: if your name comes after it, the first five hundred pages are useless, and you can forget them. One look, half the book gone.
+
+That is **binary search**. Its one condition is that the list is **sorted**. On an unsorted list, the middle page tells you nothing about where the rest are.
+
+<Sim name="rangeviz" opts={{"mode": "binary", "a": [1, 3, 5, 7, 9, 12, 15], "target": 9}} caption="We are looking for 9. Press Next step each time. The tiles that fade out are the ones thrown away, and the markers lo, hi and mid show what the program is looking at." />
+
+## The loop: lo, hi and mid
+
+Two positions remember the part that is still possible: `lo` is the left end and `hi` is the right end, both included. Each turn:
+
+1. Look at the middle: `mid = (lo + hi) // 2`.
+2. If `a[mid]` is the target, done: return `mid`.
+3. If `a[mid]` is smaller than the target, the answer can only be to the right: `lo = mid + 1`.
+4. Otherwise it can only be to the left: `hi = mid - 1`.
+5. When `lo` passes `hi`, the range is empty and the target is not in the list: return `-1`.
+
+```text
+a = [1, 3, 5, 7, 9, 12, 15]
+function binary(a, target):
+  lo = 0
+  hi = length(a) - 1
+  while lo <= hi:
+    mid = (lo + hi) // 2
+    print("check", a[mid])
+    if a[mid] == target:
+      return mid
+    if a[mid] < target:
+      lo = mid + 1
+    else:
+      hi = mid - 1
+  return -1
+print(binary(a, 12))
+print(binary(a, 8))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Found in two looks, missing in three", "src": "a = [1, 3, 5, 7, 9, 12, 15]\nfunction binary(a, target):\n  lo = 0\n  hi = length(a) - 1\n  while lo <= hi:\n    mid = (lo + hi) // 2\n    print(\"check\", a[mid])\n    if a[mid] == target:\n      return mid\n    if a[mid] < target:\n      lo = mid + 1\n    else:\n      hi = mid - 1\n  return -1\nprint(binary(a, 12))\nprint(binary(a, 8))"}]}} caption="For 12, the book opens at 7: too small, so the left half goes. The next middle is 12, found at position 5. For 8, the middles are 7, 12, 9, and the range is empty: -1. The whole seven-station list never had more than three questions." />
+
+Why `mid + 1` and `mid - 1`? Because `mid` itself has just been checked. If it is not the target, it can be dropped too. Forgetting the +1 or the -1 gives you an endless loop; that is the classic bug.
+
+## The first position, when values repeat
+
+Often the list has copies, and you want the **first** place where the value appears, not any copy. Change the question slightly: instead of "is the middle the target?", ask "is the middle at least the target?". If yes, remember `mid` as a possible answer and search to its **left**: `hi = mid`. If no, the answer is strictly to the right: `lo = mid + 1`.
+
+```text
+function first_at_least(a, target):
+  lo = 0
+  hi = length(a)
+  while lo < hi:
+    mid = (lo + hi) // 2
+    if a[mid] < target:
+      lo = mid + 1
+    else:
+      hi = mid
+  return lo
+a = [1, 3, 5, 5, 5, 9]
+print(first_at_least(a, 5))
+print(first_at_least(a, 4))
+print(first_at_least(a, 10))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Lower bound", "src": "function first_at_least(a, target):\n  lo = 0\n  hi = length(a)\n  while lo < hi:\n    mid = (lo + hi) // 2\n    if a[mid] < target:\n      lo = mid + 1\n    else:\n      hi = mid\n  return lo\na = [1, 3, 5, 5, 5, 9]\nprint(first_at_least(a, 5))\nprint(first_at_least(a, 4))\nprint(first_at_least(a, 10))"}]}} caption="For 5 the answer is position 2, the first of the three fives. For 4, which is not in the list, the answer is 2 as well: that is where 4 would be inserted to keep the list sorted. For 10 it is 6, past the end. This version also works when the target is missing." />
+
+## Searching the answer itself
+
+The trick is not only for lists. Suppose the answer is a whole number between `lo` and `hi`, and you have a yes/no test that says "is this guess too small or good enough?". The test is true for every big enough guess and false for every smaller one. Then you can binary search the answer.
+
+Take the square root's floor: find the biggest `m` with `m * m <= n`. Guess the middle of `[0, n]`; if its square is too big, go left, otherwise keep it and try bigger.
+
+```text
+function root_floor(n):
+  lo = 0
+  hi = n
+  while lo < hi:
+    mid = (lo + hi + 1) // 2
+    if mid * mid <= n:
+      lo = mid
+    else:
+      hi = mid - 1
+  return lo
+print(root_floor(9))
+print(root_floor(15))
+print(root_floor(1))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Guessing the square root", "src": "function root_floor(n):\n  lo = 0\n  hi = n\n  while lo < hi:\n    mid = (lo + hi + 1) // 2\n    if mid * mid <= n:\n      lo = mid\n    else:\n      hi = mid - 1\n  return lo\nprint(root_floor(9))\nprint(root_floor(15))\nprint(root_floor(1))"}]}} caption="For 9, the guesses are 5, 2, 3 and 4: 3 × 3 = 9 fits while 4 × 4 = 16 is too big, so the answer is 3. For 15 the floor is also 3. Notice the rounded-up middle `(lo + hi + 1) // 2`; without it the loop can get stuck when lo and hi are neighbours." />
+
+## What it costs
+
+| Job | Time | Why |
+| --- | --- | --- |
+| One binary search on n items | O(log n) | every question halves the range |
+| Find the first or last copy | O(log n) | the same halving, with a different test |
+| Binary search on the answer | O(log range) tests | one test per guess; the test's own cost is paid each time |
+| Linear search for comparison | O(n) | looks at every item until it finds one |
+
+log₂(1,000) is under 10 and log₂(1,000,000) is under 20. Doubling the list adds one question. The catch: sorting the list first costs O(n log n), so binary search pays off when the list is sorted once and searched many times.
+
+## Going deeper: a sorting robot with a deadline
+
+A warehouse robot can move `k` boxes per hour from one pile of `p` boxes, and each pile takes a whole hour even if it has fewer than `k` boxes left. It has `limit` hours. What is the smallest `k` that finishes in time? More `k` can only finish sooner, so the test "k is enough?" is false for small k and true for big k: binary search the answer.
+
+```text
+function hours(piles, k):
+  total = 0
+  for p in piles:
+    total = total + (p + k - 1) // k
+  return total
+function slowest(piles, limit):
+  lo = 1
+  hi = piles[0]
+  for p in piles:
+    if p > hi:
+      hi = p
+  while lo < hi:
+    mid = (lo + hi) // 2
+    if hours(piles, mid) <= limit:
+      hi = mid
+    else:
+      lo = mid + 1
+  return lo
+print(slowest([3, 6, 7, 11], 8))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The slowest robot that can do it", "src": "function hours(piles, k):\n  total = 0\n  for p in piles:\n    total = total + (p + k - 1) // k\n  return total\nfunction slowest(piles, limit):\n  lo = 1\n  hi = piles[0]\n  for p in piles:\n    if p > hi:\n      hi = p\n  while lo < hi:\n    mid = (lo + hi) // 2\n    if hours(piles, mid) <= limit:\n      hi = mid\n    else:\n      lo = mid + 1\n  return lo\nprint(slowest([3, 6, 7, 11], 8))"}]}} caption="Piles 3, 6, 7 and 11 with 8 hours: at k = 4 the robot needs 1 + 2 + 2 + 3 = 8 hours, at k = 3 it needs 1 + 2 + 3 + 4 = 10, too slow. The answer is 4. The search asks about seven possible speeds, three questions." />
+
+Two things to keep in mind for this pattern: `lo` and `hi` must cover every possible answer (here 1 to the biggest pile), and your test must be monotone: once it says yes, it says yes for every bigger value too. If a bigger answer can turn a yes back into a no, binary search will miss it.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using it on an unsorted list.** One middle look means nothing there. Sort first, or use a different method.
+- **`lo = mid` or `hi = mid` with the `lo <= hi` loop.** It can repeat the same range for ever. Either drop the middle (`mid + 1`, `mid - 1`) or use the half-open loop with `hi = mid` and `lo < hi`.
+- **`(lo + hi) // 2` overflowing in fixed-size languages.** In very large arrays lo + hi can pass the largest integer. `lo + (hi - lo) // 2` never overflows and gives the same middle.
+- **Returning "not found" too early.** Every branch must shrink the range so the loop finishes; the answer is only final when `lo > hi`.
+- **A test that is not monotone when binary searching the answer.** Mixed true and false with no pattern cannot be halved.
+
+</Note>
+
+<Note kind="life" title="Binary search around you">
+
+- Finding a word in a printed dictionary, or a name in a sorted list of contacts.
+- `git bisect` finds the one commit that broke the code by halving the history.
+- Guessing the minimum load a server needs, or the smallest speed that meets a deadline, by testing guesses.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What must be true about the list before you can binary search it?", o: ["It must be short", "It must be sorted", "It must contain no repeated values", "It must only hold numbers"], a: 1, why: "Binary search decides which half to keep from the middle value. That only works when everything smaller is on the left and everything bigger is on the right." },
+  { q: "You binary search a sorted list of 1,048,576 items. About how many looks does the worst case take?", o: ["1,048,576", "1,000", "20", "10"], a: 2, why: "Each look halves the range: 2²⁰ = 1,048,576, so after 20 halvings one item is left." },
+  { q: "In the loop `while lo <= hi`, why is it `lo = mid + 1` and not `lo = mid` after `a[mid] < target`?", o: ["To skip the checked position and be sure the range shrinks", "Because mid is always wrong", "To make the code shorter", "It makes no difference"], a: 0, why: "mid itself has already been tested and is not the target. Keeping it can repeat the same range, especially when lo and hi are next to each other." },
+  { q: "`first_at_least([1, 3, 5, 5, 5, 9], 4)` returns what?", o: ["1", "2", "3", "-1"], a: 1, why: "It returns the first position whose value is at least 4. Position 2 holds 5, which is at least 4, and everything before it is smaller. 4 itself need not be in the list." },
+  { q: "When can you binary search the answer of a problem instead of a list?", o: ["When the answer is a string", "When you can test any guess and the test is true for all big enough answers", "When the answer is small", "When there is no list"], a: 1, why: "You search over the possible answers. The test must be monotone: once true, it stays true for bigger guesses." }]} />
+
+<Exercise title="First bad speed">
+
+A machine works fine for speeds below a threshold and breaks for speeds from the threshold up: `ok(k)` is true for k &lt; 6 and false for k >= 6, for k from 1 to 10. Binary search for the first speed where `ok(k)` is false, using only tests of the form "is ok(mid) true?". Print the answer.
+<Fragment slot="solution">
+
+```text
+function ok(k):
+  return k < 6
+lo = 1
+hi = 10
+while lo < hi:
+  mid = (lo + hi) // 2
+  if ok(mid):
+    lo = mid + 1
+  else:
+    hi = mid
+print(lo)
+```
+`ok` is true on the left of 6 and false from 6 on. When the middle works, the first failing speed must be bigger, so `lo = mid + 1`. When it fails, mid may be the first failure, so `hi = mid`. The loop ends with `lo == hi == 6`.
+
+</Fragment>
+</Exercise>

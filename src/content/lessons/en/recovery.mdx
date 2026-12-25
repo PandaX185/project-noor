@@ -1,0 +1,144 @@
+---
+summary: "Computers crash, disks lose power mid-write, and the database still promises that committed work survives. The trick is a log written before the data. Learn write-ahead logging, replay and undo, checkpoints, backups and point-in-time recovery, and what fsync really guarantees."
+mission: "The lights flicker and go out in the records office. When they return, the clerks must know exactly what was finished and what was not, with no guessing. Their secret is a diary: before touching any file, they write the plan in the diary. After a blackout they read the diary and put everything right."
+minutes: 30
+needs: ["transactions", "storage-engine"]
+takeaways:
+  - "**Write-ahead logging (WAL):** write the change to a sequential log **first**, and only later to the data pages."
+  - "After a crash, **redo** committed changes that never reached the data, and **undo** the ones that never committed."
+  - "**Checkpoints** limit how much log must be replayed."
+  - "A log protects against crashes. **Backups** (and replicas) protect against disasters and mistakes."
+refs:
+  - { title: "SQLite: Write-Ahead Logging", url: "https://www.sqlite.org/wal.html", note: "A readable description of how a log protects the data." }
+  - { title: "PostgreSQL: Reliability and the Write-Ahead Log", url: "https://www.postgresql.org/docs/current/wal-intro.html", note: "Why the log is written first." }
+---
+
+## The problem
+
+Writing the data pages (many, random places on disk) is slow, so the engine keeps changed pages in memory and writes them later. But if the power dies first, those changes are gone, even though the client was told "committed". The database promised **durability**. How can it keep the promise?
+
+## The write-ahead log
+
+Rule: **before a data page is changed on disk, the log record describing the change must be safely on disk.** The log is written **sequentially** at the end of a file, which is very fast, and a commit only needs the log to be flushed.
+
+```text
+log = []
+db = {x: 1, y: 2}
+function write(key, value):
+  log.add({key: key, value: value})
+write("x", 10)
+write("y", 20)
+print("after crash:", db)
+for entry in log:
+  db[entry["key"]] = entry["value"]
+print("after replay:", db)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A diary saves the day", "src": "log = []\ndb = {x: 1, y: 2}\nfunction write(key, value):\n  log.add({key: key, value: value})\nwrite(\"x\", 10)\nwrite(\"y\", 20)\nprint(\"after crash:\", db)\nfor entry in log:\n  db[entry[\"key\"]] = entry[\"value\"]\nprint(\"after replay:\", db)"}]}} caption="The data was still old after the “crash”, because the changes were only in the log. Replaying the diary brought the data forward to x=10, y=20. Nothing committed was lost." />
+
+## Redo and undo
+
+A log record normally contains what is needed to **redo** the change (the new value) and to **undo** it (the old value).
+
+On restart, **recovery** runs in three passes (the **ARIES** method used by many engines):
+
+1. **Analysis:** read the log from the last checkpoint, and find which transactions were in progress.
+2. **Redo:** repeat history, replaying all logged changes, to reach the state at the moment of the crash.
+3. **Undo:** roll back the transactions that **never committed**.
+
+```text
+log = [{tx: 1, key: "x", value: 10}, {tx: 1, commit: true}, {tx: 2, key: "y", value: 99}]
+db = {x: 1, y: 2}
+committed = []
+for e in log:
+  if "commit" in e:
+    committed.add(e["tx"])
+for e in log:
+  if "key" in e and e["tx"] in committed:
+    db[e["key"]] = e["value"]
+print(db, "committed transactions:", committed)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Only committed work survives", "src": "log = [{tx: 1, key: \"x\", value: 10}, {tx: 1, commit: true}, {tx: 2, key: \"y\", value: 99}]\ndb = {x: 1, y: 2}\ncommitted = []\nfor e in log:\n  if \"commit\" in e:\n    committed.add(e[\"tx\"])\nfor e in log:\n  if \"key\" in e and e[\"tx\"] in committed:\n    db[e[\"key\"]] = e[\"value\"]\nprint(db, \"committed transactions:\", committed)"}]}} caption="Transaction 1 had a commit record, so its change is applied. Transaction 2 never committed, so its change to `y` is **ignored**. The commit record is the point of no return." />
+
+## Checkpoints
+
+If the log kept growing forever, recovery would replay years of history. A **checkpoint** forces the changed pages to disk and notes "everything before here is safe". Recovery then starts from the last checkpoint, and older log can be recycled or archived.
+
+## The honest part: fsync
+
+A write to a file usually goes into the **operating system's cache**. Only `fsync` (or equivalent) asks the OS and the disk to really store it. A database calls it at commit. Cheap disks and some drivers **lie** about having stored it, and a power cut then loses "committed" data. Settings like `synchronous=OFF` (SQLite) or `fsync=off` (PostgreSQL) trade safety for speed, and are only for data you can lose.
+
+## Real products
+
+| | The log | Notes |
+| --- | --- | --- |
+| **SQLite** | Rollback journal, or WAL mode (`PRAGMA journal_mode=WAL`) | WAL lets readers continue while one writer writes |
+| **PostgreSQL** | WAL in `pg_wal` | The same WAL is shipped to replicas, and enables point-in-time recovery |
+| **MySQL (InnoDB)** | **Redo log** (crash recovery) and **undo log** (rollback, old versions), plus the **binlog** (replication) | Two logs, with different jobs |
+| **SQL Server** | The **transaction log** (`.ldf`) | Backups of the log enable point-in-time restore |
+| **MongoDB** | The **journal** (WiredTiger) | Flushed about every 100 ms by default, so a crash can lose that window unless writes ask for the journal |
+| **Redis** | AOF (append-only file) and snapshots | Choose how often to fsync: each write, each second, or never |
+
+**Why do they differ?** All use the same idea, since it is the only known way to be fast and safe at once. They differ in how often they flush (the speed-against-safety dial) and in how the same log is **reused**: for replication, for versions, for time travel.
+
+## Backups: the other half
+
+A log cannot save you from `DROP TABLE` (it is logged too), from a bug that writes bad data, from a deleted disk or a burned data centre. For those you need:
+
+- **Backups:** full copies, plus the log since, so you can restore to **any moment** (**point-in-time recovery**): "the state at 14:59, one minute before the mistake".
+- **Replicas** in other places (the next lesson), but they copy mistakes too.
+- **Tested restores.** A backup you have never restored is a hope, not a backup.
+- **The 3-2-1 rule:** 3 copies, on 2 kinds of storage, 1 of them elsewhere.
+
+Two numbers to decide on: **RPO** (how much data you may lose, in time) and **RTO** (how long you may be down).
+
+## Going deeper: group commit
+
+Flushing the log for every single commit would cap the system at the disk's flush rate (a few thousand a second for an SSD). Engines use **group commit**: transactions that commit at about the same moment share **one** flush. Throughput rises a lot, and each commit waits just a little longer.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Turning off fsync "for speed"** on data that matters.
+- **Never testing a restore.**
+- **Backups on the same disk** as the database.
+- **Forgetting that replicas copy mistakes.** A `DELETE` replicates in milliseconds.
+
+</Note>
+
+<Note kind="life" title="Recovery around you">
+
+- A text editor that offers to restore your document after a crash: it kept a log.
+- A ship's logbook, where the course is written down before the manoeuvre.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "Why is the log written before the data?", o: ["It is prettier", "So a crash can be repaired by replaying it", "It is smaller", "It is encrypted"], a: 1, why: "Sequential, safe, and enough to rebuild." },
+  { q: "What happens to an uncommitted transaction after a crash?", o: ["It is kept", "It is undone", "It is committed", "It is copied"], a: 1, why: "No commit record, so no." },
+  { q: "What does a checkpoint do?", o: ["Deletes the database", "Flushes pages so recovery can start from there", "Encrypts data", "Starts a replica"], a: 1, why: "It bounds replay time." },
+  { q: "What does a log NOT protect you from?", o: ["A power cut", "Running DROP TABLE by mistake", "A crash mid-write", "A reboot"], a: 1, why: "That needs a backup." }]} />
+
+<Exercise title="which survive?">
+
+The log has: tx 1 writes `a=5`, tx 1 commit, tx 2 writes `b=9` (no commit). Starting from `a=0, b=0`, replay only committed work and print the result.
+<Fragment slot="solution">
+
+```text
+log = [{tx: 1, key: "a", value: 5}, {tx: 1, commit: true}, {tx: 2, key: "b", value: 9}]
+db = {a: 0, b: 0}
+committed = []
+for e in log:
+  if "commit" in e:
+    committed.add(e["tx"])
+for e in log:
+  if "key" in e and e["tx"] in committed:
+    db[e["key"]] = e["value"]
+print(db)
+```
+
+The result is `{a: 5, b: 0}`: transaction 1 is redone, and transaction 2 is ignored.
+
+</Fragment>
+</Exercise>

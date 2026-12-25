@@ -1,0 +1,156 @@
+---
+summary: "An IP address has a network part and a host part, and the dividing line is chosen by the network's owner. Learn CIDR notation like /24, the subnet mask, how to count hosts and find the network and broadcast addresses, how to split a network into subnets, and why a device checks \"is the destination on my own network?\" before sending anything."
+mission: "Every sorting centre owns a block of addresses. How does a clerk tell, from a number alone, whether a letter stays in this district or must go to the next one? The answer is a line drawn through the number: everything to its left is the district, and everything to its right is the house. I need to learn where the line goes and how to move it."
+minutes: 32
+needs: ["ip"]
+takeaways:
+  - "A **prefix length** such as `/24` says how many leading bits are the **network**. The rest is the **host**."
+  - "The same idea as a **subnet mask**: `/24` = `255.255.255.0`."
+  - "A `/n` network has 2^(32−n) addresses, and **two** are reserved: the network address (all host bits 0) and the broadcast (all 1)."
+  - "A device compares the destination with **its own** network: same network means send directly, otherwise send to the **gateway** (router)."
+refs:
+  - { title: "Subnet calculator (visual)", url: "https://www.davidc.net/sites/default/files/subnets/subnets.html", note: "Click to split a network and see the ranges." }
+  - { title: "RFC 4632: CIDR", url: "https://www.rfc-editor.org/rfc/rfc4632", note: "The notation and the idea behind /24." }
+---
+
+## Where does the line go?
+
+Take `192.168.1.10/24`. The `/24` means: the first **24 bits** (the first three numbers) name the network, and the last **8 bits** name the host.
+
+| | Binary view | Dotted |
+| --- | --- | --- |
+| Address | `11000000.10101000.00000001.00001010` | 192.168.1.10 |
+| Mask (/24) | `11111111.11111111.11111111.00000000` | 255.255.255.0 |
+| Network (address AND mask) | `11000000.10101000.00000001.00000000` | 192.168.1.0 |
+| Broadcast (host bits all 1) | `11000000.10101000.00000001.11111111` | 192.168.1.255 |
+| Usable hosts | `.1` to `.254` | 254 |
+
+The notation `address/prefix` is **CIDR** (Classless Inter-Domain Routing). Before 1993 networks came in fixed sizes (classes A, B, C), which wasted addresses. CIDR lets the line sit **anywhere**.
+
+## Counting hosts
+
+```text
+function hosts(prefix):
+  size = 1
+  for i in range(0, 32 - prefix):
+    size = size * 2
+  return size - 2
+for p in [24, 26, 30, 16]:
+  print("/" + text(p), "has", hosts(p), "usable host addresses")
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Every bit moved doubles or halves", "src": "function hosts(prefix):\n  size = 1\n  for i in range(0, 32 - prefix):\n    size = size * 2\n  return size - 2\nfor p in [24, 26, 30, 16]:\n  print(\"/\" + text(p), \"has\", hosts(p), \"usable host addresses\")"}]}} caption="A /24 has 8 host bits, so 2⁸ = 256 addresses, and 254 usable. /26 has 6 host bits, so 62. /30 has only 2 host bits, so 2 usable addresses: just enough for the two ends of a point-to-point link. /16 has 65,534. Moving the line one bit **doubles or halves** the size." />
+
+A quick table to memorise:
+
+| Prefix | Mask | Addresses | Usable |
+| --- | --- | --- | --- |
+| /8 | 255.0.0.0 | 16,777,216 | 16,777,214 |
+| /16 | 255.255.0.0 | 65,536 | 65,534 |
+| /24 | 255.255.255.0 | 256 | 254 |
+| /25 | 255.255.255.128 | 128 | 126 |
+| /26 | 255.255.255.192 | 64 | 62 |
+| /27 | 255.255.255.224 | 32 | 30 |
+| /28 | 255.255.255.240 | 16 | 14 |
+| /30 | 255.255.255.252 | 4 | 2 |
+
+## Are we on the same network?
+
+```text
+function to_number(address):
+  total = 0
+  for p in address.split("."):
+    total = total * 256 + number(p)
+  return total
+function same(a, b, prefix):
+  size = 1
+  for i in range(0, 32 - prefix):
+    size = size * 2
+  return to_number(a) // size == to_number(b) // size
+print(same("192.168.1.10", "192.168.1.200", 24))
+print(same("192.168.1.10", "192.168.2.10", 24))
+print(same("192.168.2.10", "192.168.3.10", 23))
+print(same("192.168.1.10", "192.168.2.10", 23))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Compare the network parts", "src": "function to_number(address):\n  total = 0\n  for p in address.split(\".\"):\n    total = total * 256 + number(p)\n  return total\nfunction same(a, b, prefix):\n  size = 1\n  for i in range(0, 32 - prefix):\n    size = size * 2\n  return to_number(a) // size == to_number(b) // size\nprint(same(\"192.168.1.10\", \"192.168.1.200\", 24))\nprint(same(\"192.168.1.10\", \"192.168.2.10\", 24))\nprint(same(\"192.168.2.10\", \"192.168.3.10\", 23))\nprint(same(\"192.168.1.10\", \"192.168.2.10\", 23))"}]}} caption="Two addresses are on the same network if they agree on all the **network bits**. `192.168.1.10` and `.200` agree in a /24, so they are neighbours. `192.168.2.10` and `192.168.3.10` differ in the third number, so as /24 they are **different** networks, but as a /23 (a wider network, blocks 2 to 3) they are the same. Yet `.1.10` and `.2.10` stay apart even as /23, because the /23 blocks are 0 to 1 and 2 to 3. Where you draw the line decides who counts as a neighbour." />
+
+Every device does this test before it sends anything:
+
+1. **Same network:** the destination is a neighbour. Find its MAC (using ARP, a later lesson) and send the frame **directly**.
+2. **Different network:** send the frame to the **default gateway** (the router), and let it carry on.
+
+A **wrong mask** is a classic fault: a host thinks a neighbour is far away (or the other way round), so the traffic goes to the wrong place and "the network is half broken".
+
+## Splitting a network
+
+A company with `192.168.10.0/24` wants separate networks for staff, guests and printers. It **borrows host bits** to make subnets:
+
+- Borrow 2 bits: four `/26` subnets of 64 addresses: `.0/26`, `.64/26`, `.128/26`, `.192/26`.
+- Each subnet has its own network address, broadcast, and gateway.
+- Traffic between subnets must go through a **router**, where firewall rules can apply.
+
+**Why subnet?** To (1) reduce **broadcast noise**, which stays inside each subnet, (2) separate **security zones**, (3) match the physical layout (a floor, a building), and (4) use addresses efficiently. A **VLAN** (the Ethernet lesson) is usually paired with one subnet.
+
+**VLSM** (variable-length subnet masks) means using different sizes in one design: a /24 for staff, a /28 for servers and a /30 for each router link.
+
+## Aggregation: the other direction
+
+Routers like **short routing tables**. `192.168.0.0/24` and `192.168.1.0/24` can be announced as one `192.168.0.0/23` (**route summarisation**, or supernetting). The internet's global table is kept manageable (still about a million prefixes) only because addresses are handed out in blocks that can be aggregated.
+
+## Real-world details
+
+| | Notes |
+| --- | --- |
+| **Home** | Almost always `192.168.0.0/24` or `192.168.1.0/24`, with the router at `.1` and DHCP handing out the rest |
+| **Cloud** (AWS, Azure, Google) | You choose a **VPC** range like `10.0.0.0/16`, then carve it into subnets per zone and tier (public, private, database) |
+| **Linux / macOS / Windows** | Each shows its prefix and gateway (`ip route`, `netstat -rn`, `route print`). A wrong prefix is a classic cause of "can ping some, not others" |
+| **IPv6** | The standard subnet is a **/64**: 64 bits for the network and 64 for the host (so 2^64 hosts per subnet, which means subnets are never "full") |
+
+**Why do they differ?** The theory is identical. Clouds hide the physical network, so they let you pick whatever private ranges you like, and charge in subnets and routes. IPv6 has so many addresses that nobody counts them, so the rule is simple: **/64** per LAN.
+
+## Going deeper: the AND operation
+
+A device computes `network = address AND mask`, bit by bit. A 1 in the mask keeps the address bit, and a 0 clears it. The code in the second sample does the same with division: `address ÷ 2^hostbits` throws away the host bits and keeps the network number. Hardware routers do the equivalent of the AND in one step, billions of times a second, to find the **longest matching prefix** in the routing table (the next lesson).
+
+<Note kind="trap" title="Common mistakes">
+
+- **Counting 256 usable hosts in a /24.** Two are reserved: network and broadcast.
+- **Overlapping subnets** in one design, which makes routers confused about where to send.
+- **Choosing a subnet too small** to grow, and re-addressing later.
+- **Using the same private range at home and at the office,** then failing to connect over a VPN because both sides use `192.168.1.0/24`.
+
+</Note>
+
+<Note kind="life" title="Subnetting around you">
+
+- A phone number: the country and area code (network), then the line number (host).
+- A building: the floor is the subnet and the room is the host. You use the lift to change floors, which is the router.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "How many usable hosts are in a /26?", o: ["64", "62", "32", "30"], a: 1, why: "64 addresses minus network and broadcast." },
+  { q: "What is the mask for /24?", o: ["255.0.0.0", "255.255.0.0", "255.255.255.0", "255.255.255.255"], a: 2, why: "24 one-bits." },
+  { q: "Two hosts on different subnets want to talk. What carries the traffic?", o: ["A switch", "A router", "A hub", "Nothing"], a: 1, why: "A gateway between networks." },
+  { q: "Why do we subnet?", o: ["To make addresses longer", "To contain broadcasts, separate zones and use addresses efficiently", "To change MAC addresses", "To speed up the CPU"], a: 1, why: "Smaller, separate networks." }]} />
+
+<Exercise title="how many hosts?">
+
+How many usable hosts are in a /28 and in a /22? Print both.
+<Fragment slot="solution">
+
+```text
+function hosts(prefix):
+  size = 1
+  for i in range(0, 32 - prefix):
+    size = size * 2
+  return size - 2
+print(hosts(28), hosts(22))
+```
+
+A /28 has 4 host bits, so 16 − 2 = 14. A /22 has 10 host bits, so 1,024 − 2 = 1,022.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,201 @@
+---
+summary: "Some questions about a list have an answer that is easier to find from two places at once. A marker at the left end and a marker at the right end, walking towards each other, visit every useful pair in O(n) steps instead of O(n²). The same idea works with a slow marker and a fast marker, and with a window that grows on one side and shrinks on the other."
+mission: "A customer wants two spare parts whose prices add up to 13 coins, and the price list is sorted. The old way tries every pair and takes too long at the counter. Show me a way to find the pair with two fingers walking the list once. Then teach me the other two-finger tricks, because one of them checks if a serial number reads the same backwards?"
+minutes: 35
+needs: ["arrays", "big-o"]
+takeaways:
+  - "Two pointers means using two positions in the list, usually called `left` and `right`, and moving them by rule instead of with two nested loops. Each move is justified by something you already know, so no pair is checked twice."
+  - "On a sorted list, if `a[left] + a[right]` is too small, no partner of `a[left]` can work (every other choice on the right is even smaller), so `left` moves forward. If the sum is too big, `right` moves back."
+  - "A slow marker keeps the end of the clean part and a fast marker scans the rest, so one pass can remove duplicates in place."
+  - "A sliding window keeps a piece of the list between `left` and `right`: grow it on the right, and shrink it from the left while it still meets the condition."
+refs:
+  - { title: "Two-pointer technique (GeeksforGeeks)", url: "https://www.geeksforgeeks.org/two-pointers-technique/", note: "The classic patterns on sorted lists and strings, with pictures." }
+  - { title: "LeetCode 167: Two Sum II", url: "https://leetcode.com/problems/two-sum-ii-input-array-is-sorted/", note: "The sorted pair-sum problem, ready to solve with two pointers." }
+  - { title: "LeetCode 125: Valid Palindrome", url: "https://leetcode.com/problems/valid-palindrome/", note: "Walk from both ends of the text at the same time." }
+---
+
+## Two fingers on a sorted list
+
+Here is the question: in a sorted list, find two positions whose values add up to `target`. The slow way checks every pair: n choices for the first, and for each one a scan of the rest, which is O(n²).
+
+Start with one finger on the smallest value and one on the largest. Look at their sum:
+
+- If it equals the target, done.
+- If it is **too small**, the small value cannot be part of the answer with anything else: the large finger is already on the biggest partner it has. So move the left finger one step right.
+- If it is **too big**, the large value cannot be part of the answer either: the left finger is already on its smallest possible partner. Move the right finger one step left.
+
+Every step throws away one position for good, so the two fingers meet after at most n steps: O(n).
+
+<Sim name="rangeviz" opts={{"mode": "window", "a": [2, 1, 3, 2, 1, 1], "target": 4}} caption="This is the window cousin of the idea. The numbers are positive and we want a window whose sum is exactly 4. Press Grow right while the sum is smaller than 4, and Shrink left when it is bigger. Every window with sum 4 lights up at the bottom. How many can you find?" />
+
+```text
+function pair_sum(a, target):
+  left = 0
+  right = length(a) - 1
+  while left < right:
+    total = a[left] + a[right]
+    if total == target:
+      return [left, right]
+    if total < target:
+      left = left + 1
+    else:
+      right = right - 1
+  return []
+a = [1, 2, 4, 7, 11, 15]
+print(pair_sum(a, 13))
+print(pair_sum(a, 18))
+print(pair_sum(a, 5))
+print(pair_sum(a, 100))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Pair sum with two fingers", "src": "function pair_sum(a, target):\n  left = 0\n  right = length(a) - 1\n  while left < right:\n    total = a[left] + a[right]\n    if total == target:\n      return [left, right]\n    if total < target:\n      left = left + 1\n    else:\n      right = right - 1\n  return []\na = [1, 2, 4, 7, 11, 15]\nprint(pair_sum(a, 13))\nprint(pair_sum(a, 18))\nprint(pair_sum(a, 5))\nprint(pair_sum(a, 100))"}]}} caption="For 13 the fingers start on 1 and 15: sum 16 is too big, so the right finger steps back to 11; 1 + 11 = 12 is too small, so the left finger moves to 2; 2 + 11 = 13, answer positions 1 and 4. For 18 the answer is 7 + 11. For 5 it is 1 + 4. For 100 the fingers meet with nothing found, and the function returns an empty list. Notice that every move ignored a whole set of pairs at once." />
+
+## A slow finger and a fast finger
+
+The next trick does not need the list sorted. To remove copies of the same value from a sorted list **in place** (without building a new list), keep two markers: `slow` marks the end of the answer you are building at the front of the list, and `fast` scans every position.
+
+- When `a[fast]` is the same as `a[slow]`, it is a copy, skip it.
+- When it is different, move `slow` one step and copy `a[fast]` into `a[slow]`.
+
+At the end the answer is the first `slow + 1` slots of the list; the rest is left-over junk that nobody should read.
+
+```text
+function unique(a):
+  if length(a) == 0:
+    return 0
+  slow = 0
+  for fast in range(1, length(a)):
+    if a[fast] != a[slow]:
+      slow = slow + 1
+      a[slow] = a[fast]
+  return slow + 1
+a = [1, 1, 2, 2, 2, 3, 5, 5]
+k = unique(a)
+print(k)
+print(a)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Duplicates removed in one pass", "src": "function unique(a):\n  if length(a) == 0:\n    return 0\n  slow = 0\n  for fast in range(1, length(a)):\n    if a[fast] != a[slow]:\n      slow = slow + 1\n      a[slow] = a[fast]\n  return slow + 1\na = [1, 1, 2, 2, 2, 3, 5, 5]\nk = unique(a)\nprint(k)\nprint(a)"}]}} caption="The list 1, 1, 2, 2, 2, 3, 5, 5 becomes 1, 2, 3, 5 in the first four slots, so `unique` returns 4. Positions 4 to 7 still hold old values (3, 5, 5, 5); they are outside the answer. The fast marker only moves forward, so the cost is O(n) with O(1) extra memory." />
+
+## The sliding window: grow on the right, shrink on the left
+
+Some questions ask about a **piece** of the list that meets a condition, for example the shortest piece whose sum is at least `target`. If all numbers are positive, a piece can be described by its two ends, and the two ends behave like this:
+
+- Move `right` forward one step, adding a number to the running total.
+- While the total is good enough (at least `target`), write down the window's length, then remove `a[left]` from the total and move `left` forward to try a shorter window.
+
+Both markers only move forward, so the inner `while` does not make it O(n²): each number enters the window once and leaves once, O(n) in total.
+
+```text
+function shortest(a, target):
+  left = 0
+  total = 0
+  best = length(a) + 1
+  for right in range(0, length(a)):
+    total = total + a[right]
+    while total >= target:
+      size = right - left + 1
+      if size < best:
+        best = size
+      total = total - a[left]
+      left = left + 1
+  return best
+a = [2, 3, 1, 2, 4, 3]
+print(shortest(a, 7))
+print(shortest(a, 4))
+print(shortest(a, 100))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Shortest window for 7", "src": "function shortest(a, target):\n  left = 0\n  total = 0\n  best = length(a) + 1\n  for right in range(0, length(a)):\n    total = total + a[right]\n    while total >= target:\n      size = right - left + 1\n      if size < best:\n        best = size\n      total = total - a[left]\n      left = left + 1\n  return best\na = [2, 3, 1, 2, 4, 3]\nprint(shortest(a, 7))\nprint(shortest(a, 4))\nprint(shortest(a, 100))"}]}} caption="For 2, 3, 1, 2, 4, 3 and target 7 the best window is the last two numbers, 4 + 3 = 7, of length 2. For target 4 a single number is enough: the 4 itself, length 1. For target 100 no window works, and the answer stays at length + 1 = 7, a sentinel meaning “none found”." />
+
+Positivity matters here: moving `left` forward must make the sum smaller, otherwise shrinking would be pointless. With negative numbers you need a different tool, such as prefix sums with a record.
+
+## Checking both ends of a word
+
+A palindrome reads the same forwards and backwards. Instead of reversing the word, put one finger on the first letter and one on the last, and compare while walking towards the middle.
+
+```text
+function is_pal(s):
+  left = 0
+  right = length(s) - 1
+  while left < right:
+    if s[left] != s[right]:
+      return false
+    left = left + 1
+    right = right - 1
+  return true
+for w in ["level", "radar", "world", "noon"]:
+  print(w, is_pal(w))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Palindromes at the counter", "src": "function is_pal(s):\n  left = 0\n  right = length(s) - 1\n  while left < right:\n    if s[left] != s[right]:\n      return false\n    left = left + 1\n    right = right - 1\n  return true\nfor w in [\"level\", \"radar\", \"world\", \"noon\"]:\n  print(w, is_pal(w))"}]}} caption="level and radar match on every pair, noon too. world fails at once: w against d. Each letter is compared at most once, O(n) time and no copy of the word is made." />
+
+## What it costs
+
+| Pattern | Time | Extra memory | Key condition |
+| --- | --- | --- | --- |
+| Two pointers from both ends | O(n) | O(1) | the list is sorted, or the condition says which way to move |
+| Slow and fast markers | O(n) | O(1) | the list is sorted |
+| Sliding window | O(n) | O(1) | numbers are positive, or the condition only improves when shrinking |
+| Two nested loops for comparison | O(n²) | O(1) | always works, but slow |
+
+## Going deeper: how do you know which finger to move?
+
+Every two-pointer solution rests on one sentence: **when a pair fails, which pairs can I forget for ever?** For pair sum on a sorted list the sentence is: if the sum is too big, every pair using the right finger is also too big, because the left finger is already the smallest partner available. Write that sentence down before you write the loop. If you cannot write it, two pointers will skip answers by mistake.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using two pointers from both ends on an unsorted list.** The rule "too big, so move right" is only true when the left value is the smallest and the right value the largest. Sort first, or use a different method.
+- **Moving both fingers on every step.** Only one side moves per step (unless both values must be used up, as when counting pairs). Moving both can skip a pair.
+- **A sliding window with negative numbers.** Shrinking from the left might make the sum bigger, so the window stops shrinking correctly.
+- **Forgetting to record the answer before shrinking.** The window is at its best the moment it first meets the condition; if you shrink first and record later, you miss the shortest one.
+- **In-place removal without returning the new length.** The tail of the list still holds old values; callers must read only the first `k` positions.
+
+</Note>
+
+<Note kind="life" title="Two pointers around you">
+
+- Matching socks or bolts: sort them, then walk one finger from each end.
+- Checking a ticket number or serial code by reading from both ends towards the middle.
+- Measuring the shortest stretch of road that contains all the shops on a list, while walking along it once.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "In pair sum on a sorted list, `a[left] + a[right]` is smaller than the target. What do you do?", o: ["Move right one step left", "Move left one step right", "Move both fingers at once", "Return \"not found\""], a: 1, why: "The right finger is already on the biggest value it could pair with, and the sum is still too small. So left can never work with any number on its right; drop it and move left forward." },
+  { q: "What has to be true about a list for two pointers from both ends to be safe?", o: ["It has no duplicates", "It is sorted", "Its length is even", "It holds only positive numbers"], a: 1, why: "The rule \"too big, move right back\" depends on the right value being the largest remaining and the left value the smallest. That is what sorted gives you." },
+  { q: "You run `unique` on 1, 1, 2, 2, 2, 3, 5, 5. What does it return and what does the list look like?", o: ["Returns 8, list unchanged", "Returns 4, list is 1, 2, 3, 5", "Returns 4, first four slots are 1, 2, 3, 5", "Returns 5, list is 1, 2, 3, 5, 5"], a: 2, why: "slow ends at position 3, so the answer length is 4. The copies are overwritten in place, and the slots after position 3 keep old leftovers that must be ignored." },
+  { q: "Why is the sliding window O(n) and not O(n²) even though it has a loop inside a loop?", o: ["Because the inner loop rarely runs", "Because left and right both only move forward, at most n steps each", "Because the list is small", "Because the sum is positive"], a: 1, why: "The inner while moves left forward, and left never moves back. Across the whole program it makes at most n moves, whatever the outer loop does." },
+  { q: "What goes wrong with a sliding window when some numbers are negative?", o: ["Nothing, it still works", "Shrinking from the left can make the sum bigger, so the window logic breaks", "The sum becomes zero", "The list is no longer sorted by itself"], a: 1, why: "The window rules assume removing a left number makes the sum smaller. A negative number does the opposite, so the window can pass over good answers." }]} />
+
+<Exercise title="How many pairs?">
+
+For a sorted list with no repeated numbers, count how many pairs of positions i &lt; j have `a[i] + a[j] == target`. Use two fingers from both ends: when the sum matches, count it and move both fingers. For `[1, 2, 3, 4, 5, 6, 7]` print the answer for 8 and for 5.
+<Fragment slot="solution">
+
+```text
+function count_pairs(a, target):
+  left = 0
+  right = length(a) - 1
+  count = 0
+  while left < right:
+    total = a[left] + a[right]
+    if total == target:
+      count = count + 1
+      left = left + 1
+      right = right - 1
+    else:
+      if total < target:
+        left = left + 1
+      else:
+        right = right - 1
+  return count
+a = [1, 2, 3, 4, 5, 6, 7]
+print(count_pairs(a, 8))
+print(count_pairs(a, 5))
+```
+For 8 the pairs are 1 + 7, 2 + 6 and 3 + 5, and the 4 meets itself so it is not a pair: 3. For 5 the pairs are 1 + 4 and 2 + 3: 2. Both answers come from one walk across the list, O(n).
+
+</Fragment>
+</Exercise>

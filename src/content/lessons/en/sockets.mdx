@@ -1,0 +1,162 @@
+---
+summary: "A program does not talk to the network cards directly. It asks the operating system for a socket: a handle that behaves like a file you can read and write. Learn the sockets API (create, bind, listen, accept, connect, send, receive), how a server handles thousands of clients, blocking against non-blocking and event loops, and how Linux, macOS and Windows differ."
+mission: "The post office counter has a window. A visitor hands over an envelope and the clerk takes care of everything else: stamps, routes, trucks. For a program, that window is a socket. I want to learn the exact words a program says at the window, how a shop with thousands of customers keeps its queue, and why different post offices run their windows differently."
+minutes: 30
+needs: ["congestion"]
+takeaways:
+  - "A **socket** is the operating system's handle for one end of a network conversation. Programs use it like a file: write to send, read to receive."
+  - "A **server** creates a socket, **binds** it to a port, **listens**, then **accepts** each client. A **client** creates a socket and **connects**."
+  - "A **listening** socket accepts connections, and each accepted one is a **new** socket for that client."
+  - "Many clients need **concurrency**: threads, or an **event loop** (`epoll`, `kqueue`, **IOCP**). The three big systems differ here."
+refs:
+  - { title: "Beej's Guide to Network Programming", url: "https://beej.us/guide/bgnet/", note: "The classic free guide to the sockets API in C." }
+  - { title: "Python: socket programming HOWTO", url: "https://docs.python.org/3/howto/sockets.html", note: "A gentle first server and client." }
+  - { title: "The C10K problem (Kegel)", url: "http://www.kegel.com/c10k.html", note: "Why handling many connections needs more than one thread each." }
+---
+
+## The window to the network
+
+Your program lives in user space. The TCP/IP stack lives in the kernel (the first lesson of this story). The doorway between them is the **sockets API**, designed in **1983** in Berkeley's BSD Unix, and copied by almost every system since.
+
+Two kinds you will use:
+
+- **Stream sockets** (`SOCK_STREAM`): TCP. A reliable byte stream.
+- **Datagram sockets** (`SOCK_DGRAM`): UDP. Individual messages.
+
+An endpoint is an **address and a port**. `127.0.0.1` (loopback) always means "this machine", so servers can be tried without a network.
+
+## A server's life
+
+A TCP server follows a fixed script:
+
+1. `socket()`: ask the OS for a socket.
+2. `bind(address, port)`: claim a port ("I am the web server on 8080").
+3. `listen()`: start accepting connections (the OS queues waiting ones in a **backlog**).
+4. `accept()`: wait for a client and get a **new socket** for that client. The listening socket stays open.
+5. `recv()` and `send()`: talk.
+6. `close()`.
+
+A client does only: `socket()`, `connect(address, port)`, `send()`/`recv()`, `close()`. It does not bind, since the OS picks an ephemeral source port.
+
+In real code (Python, which wraps the same C calls):
+
+```python
+import socket
+s = socket.socket()                 # socket()
+s.bind(("127.0.0.1", 8080))         # bind()
+s.listen()                          # listen()
+conn, addr = s.accept()             # accept(): a new socket for this client
+data = conn.recv(1024)              # recv()
+conn.sendall(b"echo: " + data)      # send()
+conn.close()
+```
+
+```text
+inbox = {}
+inbox["server"] = []
+inbox["client"] = []
+function send(to, data):
+  inbox[to].add(data)
+function receive(who):
+  return inbox[who].pop(0)
+send("server", "hello")
+request = receive("server")
+send("client", "echo: " + request)
+print(receive("client"))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "A message in, an echo out", "src": "inbox = {}\ninbox[\"server\"] = []\ninbox[\"client\"] = []\nfunction send(to, data):\n  inbox[to].add(data)\nfunction receive(who):\n  return inbox[who].pop(0)\nsend(\"server\", \"hello\")\nrequest = receive(\"server\")\nsend(\"client\", \"echo: \" + request)\nprint(receive(\"client\"))"}]}} caption="The simulation uses two mailboxes instead of a real network, but the shape is the same: the client sends, the server receives and replies, and the client reads the answer. Each `send` and `receive` is a call into the operating system, which holds the data in a **buffer** until the other side reads it." />
+
+## Many clients at once
+
+If the server handles one client fully before accepting the next, the others queue up and wait.
+
+```text
+queue = ["Maya: hi", "Omar: hello", "Lina: salam"]
+while length(queue) > 0:
+  msg = queue.pop(0)
+  parts = msg.split(": ")
+  print("the server answers", parts[0], "- you said", parts[1])
+```
+
+<Sim name="code" opts={{"programs": [{"name": "One at a time", "src": "queue = [\"Maya: hi\", \"Omar: hello\", \"Lina: salam\"]\nwhile length(queue) > 0:\n  msg = queue.pop(0)\n  parts = msg.split(\": \")\n  print(\"the server answers\", parts[0], \"- you said\", parts[1])"}]}} caption="A single loop answered Maya, then Omar, then Lina. If Maya's connection were slow, the others would wait behind her. Real servers avoid that with one of three designs:" />
+
+| Design | How | Good | Bad |
+| --- | --- | --- | --- |
+| **Process or thread per client** | A new thread handles each connection | Simple to write | Thousands of threads use lots of memory and switching time (the "C10K problem") |
+| **Thread pool** | A fixed team of workers takes connections from a queue | Bounded resources | Slow clients can hold workers |
+| **Event loop** | One thread asks the OS "which sockets are ready?" and handles only those | Handles **tens of thousands** of mostly idle connections | You must never block, and code is harder to follow |
+
+**Blocking** calls (the default) make the program wait. **Non-blocking** sockets return at once with "not ready", which an event loop uses. Modern languages hide this with `async`/`await` (the programming story's async lesson).
+
+## The three operating systems differ
+
+| | Event notification API | Notes |
+| --- | --- | --- |
+| **Linux** | **epoll** | Scales to hundreds of thousands of sockets. Newer **io_uring** submits I/O in batches without system calls |
+| **macOS / BSD** | **kqueue** | Very clean design, handles sockets, files, signals and timers in one |
+| **Windows** | **IOCP** (I/O completion ports) | Different idea: you start the operation and are **told when it completed**, instead of being told it is ready |
+| **Before all of them** | `select` / `poll` | Portable, but slow with many sockets (the OS scans the whole list each time) |
+
+The sockets API itself is also not identical: **Winsock** on Windows needs `WSAStartup()` first, uses `closesocket()` rather than `close()`, and has its own error codes (`WSAGetLastError`). Languages and libraries (Python, Node.js, libuv, Rust's Tokio, Java's NIO) hide all this behind one interface.
+
+**Why do they differ?** They were designed for different eras and goals. Unix treats a socket as a file descriptor that can be watched; Windows was built around **asynchronous completion** from the start, which suits its kernel's design. The result: the same web server needs a different back end on each, even though the packets it makes are the same.
+
+## Useful tools and details
+
+- **`ss -tlnp`** (Linux), **`netstat -an`** (everywhere), **`lsof -i`** (Linux/macOS) show which program listens on which port.
+- **`nc` (netcat)**: connect to any port by hand and type. `nc example.com 80` then `GET / HTTP/1.0` followed by a blank line fetches a real page.
+- **"Address already in use":** the port is taken, or the old socket lingers in TIME-WAIT. `SO_REUSEADDR` allows a quick restart.
+- **Binding to `0.0.0.0`** means "all interfaces", while `127.0.0.1` accepts only local connections. A database bound to `0.0.0.0` with no password is a classic security mistake.
+
+## Going deeper: the buffers and back-pressure
+
+A socket has a **send buffer** and a **receive buffer** in the kernel. If the receiver reads slowly, its buffer fills, TCP tells the sender (a window of zero), and the sender's `send` **blocks or returns "would block"**. This **back-pressure** travels from the slow reader back to the fast writer, without any code of yours. A server that reads too slowly stalls its clients. A server that **ignores** back-pressure and queues unlimited data in memory runs out of memory under load.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Assuming one `recv` returns one message.** TCP is a stream. Loop until you have a whole message.
+- **Assuming `send` sends everything.** It may send part. Use `sendall` or loop.
+- **Not closing sockets,** leaking file descriptors until the process cannot accept anything.
+- **Binding a private service to `0.0.0.0`.** Bind to `127.0.0.1` unless it must be public.
+- **Blocking the event loop** with a slow call, which freezes every client.
+
+</Note>
+
+<Note kind="life" title="Sockets around you">
+
+- A shop counter with a queue: the counter (listening socket), and each customer served at a till (accepted socket).
+- A telephone switchboard: the main number picks up, then moves each caller to a private line.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does `bind` do on a server?", o: ["Sends data", "Claims an address and port for the socket", "Closes it", "Resolves a name"], a: 1, why: "\"I am the service on this port\"." },
+  { q: "What does `accept` return?", o: ["Nothing", "A new socket for that client", "A port", "An IP address"], a: 1, why: "The listening socket stays open." },
+  { q: "Why use an event loop?", o: ["To use more disk", "To handle many mostly-idle connections with few threads", "To avoid TCP", "To encrypt"], a: 1, why: "One thread watches many sockets." },
+  { q: "Which API is Windows' high-scale mechanism?", o: ["epoll", "kqueue", "IOCP", "select"], a: 2, why: "Completion ports." }]} />
+
+<Exercise title="a tiny echo">
+
+Write a client message "ping" to a server queue, make the server reply with "pong: " followed by the message, and print what the client gets.
+<Fragment slot="solution">
+
+```text
+inbox = {}
+inbox["server"] = []
+inbox["client"] = []
+function send(to, data):
+  inbox[to].add(data)
+function receive(who):
+  return inbox[who].pop(0)
+send("server", "ping")
+msg = receive("server")
+send("client", "pong: " + msg)
+print(receive("client"))
+```
+
+It prints `pong: ping`.
+
+</Fragment>
+</Exercise>

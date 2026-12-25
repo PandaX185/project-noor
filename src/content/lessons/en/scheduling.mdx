@@ -1,0 +1,178 @@
+---
+summary: "When more programs are ready than there are cores, someone must choose who runs next, and for how long. That choice is the scheduler. Fairness, speed and responsiveness pull in different directions, and each of Linux, macOS and Windows settled on a different answer."
+mission: "Five planes want the runway and only one can use it. If the tower lets the biggest plane go first, the small ones wait for ages. If it switches too often, nobody takes off. I need a rule for who goes next, and I want to know why real towers chose different rules."
+minutes: 34
+needs: ["processes", "threads"]
+takeaways:
+  - "The scheduler decides which ready thread runs on which core, and for how long (the time slice or quantum)."
+  - "Goals conflict: low waiting time, quick response, fairness, and high throughput."
+  - "First come first served is simple but a long job makes everyone wait. Round robin gives everyone short turns. Priorities let important work go first, and aging stops the low ones starving."
+  - "Linux uses a fair-share scheduler (EEVDF), Windows a priority-based one with boosts, and macOS priorities grouped into quality-of-service classes."
+refs:
+  - { title: "OSTEP: Scheduling: Introduction", url: "https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf", note: "The classic comparison of FIFO, shortest job first and round robin." }
+  - { title: "Linux kernel: EEVDF scheduler", url: "https://docs.kernel.org/scheduler/sched-eevdf.html", note: "The scheduler that replaced CFS in Linux 6.6." }
+---
+
+## Who goes next?
+
+Whenever the processor becomes free (a process ended, started waiting, or its time ran out), the kernel must pick the next **ready** thread. The part that picks is the **scheduler**. It cannot be perfect, because we want several things at once:
+
+- **Low waiting time:** nobody should wait forever.
+- **Responsiveness:** a click should get an answer in a blink.
+- **Throughput:** as much total work as possible per second.
+- **Fairness:** every program gets a reasonable share.
+
+## First come, first served
+
+The simplest rule is a queue: whoever arrived first runs until it finishes. It is easy, but it has the **convoy effect**: one long job in front makes all the short ones wait.
+
+```text
+function fcfs(bursts):
+  t = 0
+  total_wait = 0
+  for b in bursts:
+    total_wait = total_wait + t
+    t = t + b
+  return total_wait / length(bursts)
+print(fcfs([24, 3, 3]))
+print(fcfs([3, 3, 24]))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The same jobs, a different order", "src": "function fcfs(bursts):\n  t = 0\n  total_wait = 0\n  for b in bursts:\n    total_wait = total_wait + t\n    t = t + b\n  return total_wait / length(bursts)\nprint(fcfs([24, 3, 3]))\nprint(fcfs([3, 3, 24]))"}]}} caption="Jobs of 24, 3 and 3 units wait 17 on average when the long one is first, and only 3 when it is last. Order alone changes the waiting by a factor of five." />
+
+This suggests **shortest job first**, which gives the lowest average wait. The catch: the kernel does not know how long a job will take, and it could starve long jobs forever.
+
+## Round robin
+
+Give every ready thread a small **time slice** (the **quantum**) in turn. If it is not finished, it goes to the back of the line. Nobody waits long to get **some** processor time.
+
+```text
+function round_robin(bursts, quantum):
+  left = bursts.copy()
+  finish = []
+  for i in range(0, length(bursts)):
+    finish.add(0)
+  t = 0
+  while true:
+    all_done = true
+    for i in range(0, length(left)):
+      if left[i] > 0:
+        all_done = false
+        run = quantum
+        if left[i] < quantum:
+          run = left[i]
+        t = t + run
+        left[i] = left[i] - run
+        if left[i] == 0:
+          finish[i] = t
+    if all_done:
+      return finish
+print(round_robin([5, 3, 1], 2))
+```
+
+<Sim name="code" opts={{"programs": [{"name": "Quantum of 2", "src": "function round_robin(bursts, quantum):\n  left = bursts.copy()\n  finish = []\n  for i in range(0, length(bursts)):\n    finish.add(0)\n  t = 0\n  while true:\n    all_done = true\n    for i in range(0, length(left)):\n      if left[i] > 0:\n        all_done = false\n        run = quantum\n        if left[i] < quantum:\n          run = left[i]\n        t = t + run\n        left[i] = left[i] - run\n        if left[i] == 0:\n          finish[i] = t\n    if all_done:\n      return finish\nprint(round_robin([5, 3, 1], 2))"}]}} caption="The short job (1) finishes at time 5 even though it was last in line. The longest job finishes last, at 9." />
+
+The quantum is a trade-off. Too long, and it behaves like first come first served. Too short, and the context switches (which are not free) eat the time. Real systems use slices of a few to tens of milliseconds.
+
+## Priorities and starvation
+
+Some work matters more: the mouse pointer more than a backup. So each thread gets a **priority**, and the higher ones go first. The danger is **starvation**: low-priority work never runs. The usual cure is **aging**: the longer something waits, the more its priority is raised.
+
+```text
+tasks = [{name: "video", prio: 1, waited: 0}, {name: "backup", prio: 5, waited: 0}]
+order = []
+for tick in range(0, 8):
+  best = tasks[0]
+  for t in tasks:
+    if t["prio"] - t["waited"] < best["prio"] - best["waited"]:
+      best = t
+  order.add(best["name"])
+  for t in tasks:
+    if t["name"] == best["name"]:
+      t["waited"] = 0
+    else:
+      t["waited"] = t["waited"] + 1
+print(order)
+```
+
+<Sim name="code" opts={{"programs": [{"name": "The backup finally gets a turn", "src": "tasks = [{name: \"video\", prio: 1, waited: 0}, {name: \"backup\", prio: 5, waited: 0}]\norder = []\nfor tick in range(0, 8):\n  best = tasks[0]\n  for t in tasks:\n    if t[\"prio\"] - t[\"waited\"] < best[\"prio\"] - best[\"waited\"]:\n      best = t\n  order.add(best[\"name\"])\n  for t in tasks:\n    if t[\"name\"] == best[\"name\"]:\n      t[\"waited\"] = 0\n    else:\n      t[\"waited\"] = t[\"waited\"] + 1\nprint(order)"}]}} caption="The video wins at first. After a while the waiting backup is better ranked than the video, runs once, and the cycle begins again." />
+
+## Many cores, and I/O-bound versus CPU-bound
+
+- An **I/O-bound** thread (a text editor) runs for a moment and then waits. A **CPU-bound** thread (a video encoder) wants all the time it can get. Good schedulers favour I/O-bound threads, because a quick reply to a keypress feels alive.
+- On many cores each core usually has its **own queue**, and the kernel balances them. It tries to keep a thread on the same core, because that core's caches still hold the thread's data (**affinity**).
+- Phones and new laptops have fast and slow cores (**big.LITTLE**). The scheduler has to decide which kind each thread deserves.
+
+## Linux, macOS and Windows
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Idea | **Fair share**: each runnable thread should get an equal slice of time. CFS (up to 2023) and then **EEVDF** | **Priorities** inside **quality-of-service** classes (user interactive, utility, background) | **Priority-based and preemptive**, 32 levels, with temporary boosts |
+| Who is favoured | Threads that used less than their share | Work the user is waiting for. Background work goes to the efficiency cores | The foreground window gets a longer quantum, and a thread waking from I/O gets a boost |
+| Real-time | Special policies (`SCHED_FIFO`, `SCHED_RR`) above normal ones | Real-time threads with a time budget | Levels 16 to 31 are the real-time class |
+| Tuned for | Servers and everything from phones to supercomputers | Battery and a smooth interface | The desktop, and old programs |
+
+**Why?** Linux serves servers and desktops with one design, so it chose a general idea of fairness. Apple sees the whole device, so the programmer says *how important* the work is, and the system does the rest. Windows aims at a desktop where one window is in front, so it boosts what you are looking at.
+
+## Going deeper: preemption and priority inversion
+
+- **Preemptive** schedulers can take the processor away when the time is up or a more important thread wakes. Old **cooperative** systems waited for the program to give it up, so one stuck program froze everything.
+- **Priority inversion:** a low-priority thread holds a lock that a high-priority thread needs, while a medium-priority thread keeps the processor. The high one waits behind the medium one! This bug nearly lost the Mars Pathfinder mission in 1997. The cure is **priority inheritance**: the lock holder temporarily gets the priority of the waiter.
+- **Real-time systems** (car brakes, pacemakers) need a **guarantee** that a job finishes before its deadline, and speed is secondary.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Assuming shortest job first is always the answer.** It is optimal for average waiting, but the kernel cannot know the length and long jobs may starve.
+- **Making the quantum very small to feel responsive.** The switching cost grows until it dominates.
+- **Using priorities without aging.** A busy high-priority task can keep a low one waiting indefinitely.
+
+</Note>
+
+<Note kind="life" title="Scheduling around you">
+
+- One cashier and a queue: first come first served. A shop with an express lane for few items uses something like shortest job first.
+- A teacher giving every pupil two minutes to speak in turn: round robin.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is the convoy effect?", o: ["Many jobs finishing together", "One long job at the front of the queue makes short jobs wait", "Jobs with the same priority", "Switching too often"], a: 1, why: "It is the main weakness of first come first served." },
+  { q: "What happens when the quantum is made very small?", o: ["Jobs finish sooner", "Fairness disappears", "Context-switch overhead takes a growing share of the time", "Priorities stop working"], a: 2, why: "Switching costs time, so it should not happen too often." },
+  { q: "What does aging fix?", o: ["Slow disks", "Memory leaks", "Starvation of low-priority work", "The quantum size"], a: 2, why: "A waiting thread's priority rises until it gets a turn." },
+  { q: "Which describes Linux's modern scheduler best?", o: ["Strict priorities only", "First come first served", "Fair share of time, which favours threads that used less than their share", "Random choice"], a: 2, why: "CFS and then EEVDF both aim at giving each runnable thread its fair share." }]} />
+
+<Exercise title="finish times">
+
+Run `round_robin` with the bursts `[2, 2, 2]` and a quantum of 2. When does each job finish? Then use a quantum of 1 and compare.
+<Fragment slot="solution">
+
+```text
+function round_robin(bursts, quantum):
+  left = bursts.copy()
+  finish = []
+  for i in range(0, length(bursts)):
+    finish.add(0)
+  t = 0
+  while true:
+    all_done = true
+    for i in range(0, length(left)):
+      if left[i] > 0:
+        all_done = false
+        run = quantum
+        if left[i] < quantum:
+          run = left[i]
+        t = t + run
+        left[i] = left[i] - run
+        if left[i] == 0:
+          finish[i] = t
+    if all_done:
+      return finish
+print(round_robin([2, 2, 2], 2))
+print(round_robin([2, 2, 2], 1))
+```
+
+With a quantum of 2 each job runs once and finishes at 2, 4 and 6. With a quantum of 1 the jobs share the processor and finish at 4, 5 and 6. The last job ends at the same time, but the first job finishes **later**, and there were more switches. The small quantum only paid off if the jobs were of very different lengths.
+
+</Fragment>
+</Exercise>
