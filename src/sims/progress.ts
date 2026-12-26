@@ -5,7 +5,12 @@ export function done(): string[] {
     return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
   } catch { return []; }
 }
-export function save(list: string[]) { localStorage.setItem(KEY, JSON.stringify([...new Set(list)])); paint(); }
+export function save(list: string[]) {
+  const before = done().length;
+  localStorage.setItem(KEY, JSON.stringify([...new Set(list)])); paint();
+  // Finishing something new counts as a day of learning. Undoing does not.
+  if (new Set(list).size > before) import('./stats').then((m) => m.touch());
+}
 export function toggle(slug: string) {
   const d = done();
   save(d.includes(slug) ? d.filter((x) => x !== slug) : [...d, slug]);
@@ -18,9 +23,10 @@ export function paint() {
 }
 
 /** Download the progress as a small file the reader can keep. */
-export function exportFile() {
+export async function exportFile() {
+  const { backupExtra } = await import('./stats');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ nour: 1, done: done() })], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ nour: 1, done: done(), ...backupExtra() })], { type: 'application/json' }));
   a.download = 'nour-progress.json'; a.click(); URL.revokeObjectURL(a.href);
 }
 /** Merge a file made by exportFile. Returns false when the file is not one of ours. */
@@ -28,6 +34,6 @@ export async function importFile(f: File) {
   try {
     const v = JSON.parse(await f.text());
     if (v.nour !== 1 || !Array.isArray(v.done) || !v.done.every((x: unknown) => typeof x === 'string')) return false;
-    save([...done(), ...v.done]); return true;
+    (await import('./stats')).restoreExtra(v); save([...done(), ...v.done]); return true;
   } catch { return false; }
 }

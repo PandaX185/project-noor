@@ -21,7 +21,7 @@ export const wire = (d: string, on = false, flow = true) => s('path', { d, class
 export const btn = (label: string, onclick: () => void, a: Attrs = {}) => h('button', { type: 'button', onclick, ...a }, label);
 export const row = (...k: Kid[]) => h('div', { class: 'row' }, ...k);
 export const say = () => h('p', { class: 'say', 'aria-live': 'polite' });
-export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('calm');
 export const bin = (n: number, w = 8) => (n >>> 0).toString(2).padStart(w, '0').slice(-w);
 export const hex = (n: number, w = 2) => (n >>> 0).toString(16).toUpperCase().padStart(w, '0').slice(-w);
 /** A row of buttons where exactly one is pressed. */

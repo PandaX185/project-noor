@@ -11,8 +11,8 @@ const lang = Astro.params.lang as Lang;
 const title = lang === 'ar' ? 'ساحة التمارين' : 'Exercise Arena';
 const description =
   lang === 'ar'
-    ? 'حل تحديات برمجة وخوارزميات ومنطق بلغة Sahl مع فحص تلقائي فوري. نور جنبك هنا ويديك تلميح لو علقت.'
-    : 'Solve Programming, DSA, and Math & Logic challenges in Sahl with instant auto-checked tests. Nour is here too, and will give you a hint if you get stuck.';
+    ? 'حل تحديات برمجة وخوارزميات ومنطق بـ Sahl أو JavaScript، براحتك، مع فحص تلقائي فوري. نور جنبك هنا ويديك تلميح لو علقت.'
+    : 'Solve Programming, DSA, and Math & Logic challenges in Sahl or real JavaScript, your choice, with instant auto-checked tests. Nour is here too, and will give you a hint if you get stuck.';
 ---
 
 <Base lang={lang} title={title} description={description} path="arena/" current="arena">

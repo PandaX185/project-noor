@@ -1,0 +1,130 @@
+---
+summary: "أداة صغيرة بتعمل حاجة واحدة كويس مفيدة. وأدوات كتير متوصّلة قوية جدًا. هتتعلم ناتج الأمر بيروح فين، وتبعته لملف بـ > و>>، وتديّه للأداة اللي بعدها بـ pipe، وكام فلتر (grep وsort وuniq وwc وhead وtail) هتستخدمهم كل أسبوع."
+mission: "ملف الـ log في الورشة فيه ألفين سطر وأنا محتاج تلاتة منهم. قراية بالعين هتاخد اليوم كله، بس الترمنال فيه أدوات كل واحدة بتعمل شغلانة صغيرة: واحدة تختار سطور، وواحدة ترتّب، وواحدة تعدّ. متوصّلين مع بعض، بيجاوبوا في ثانية."
+minutes: 28
+needs: ["cli-files"]
+takeaways:
+  - "كل أمر له **input** (stdin) و**output** (stdout). والأخطاء بتروح لـ stream منفصل (stderr)."
+  - "الـ `>` بيبعت الناتج لملف و**بيكتب فوقه**، والـ `>>` **بيضيف**. والـ pipe `|` بيبعت ناتج أمر لـ input الأمر اللي بعده."
+  - "الفلاتر اللي هتستخدمها طول الوقت: `grep` (اختار سطور)، و`sort`، و`uniq -c` (عدّ المتكرر)، و`wc -l` (عدّ سطور)، و`head` و`tail`."
+  - "أدوات صغيرة متوصّلة بـ pipes بتغلب أداة واحدة عملاقة: دي فلسفة Unix، وعشان كده الترمنال بيكبر مع الشغل."
+refs:
+  - { title: "The Linux Command Line, ch. 6: Redirection", url: "https://linuxcommand.org/tlcl.php", note: "الـ standard output والـ error والـ pipes بشرح هادي." }
+  - { title: "The Art of Unix Programming: the Unix philosophy", url: "http://www.catb.org/~esr/writings/taoup/html/ch01s06.html", note: "منين جت فكرة \"اعمل حاجة واحدة كويس\" و\"وصّلها بـ pipe\"." }
+  - { title: "Microsoft Learn: about_Pipelines (PowerShell)", url: "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pipelines", note: "نفس الفكرة، بتمرير objects بدل النص." }
+---
+
+## الناتج بيروح فين؟
+
+لما أمر بيطبع حاجة، بيكتب في stream اسمه **standard output**. افتراضيًا ده شاشتك. وبيقرا من **standard input**، وافتراضيًا الكيبورد. والشكاوى بتروح لـ stream تالت، **standard error**، وهو كمان الشاشة افتراضيًا، عشان تفرّق بين النتايج العادية والمشاكل.
+
+الـ shell بيسمحلك **توصّل الـ streams بشكل تاني**:
+
+```bash
+echo "bolt" > parts.txt        # output goes into the file (replacing what was there!)
+echo "nut" >> parts.txt        # output is added to the end of the file
+cat parts.txt                  # prints: bolt, then nut
+```
+
+الفرق بين السهمين من أهم تفاصيل الدرس ده:
+
+- الـ `>` **بيعمل الملف أو بيفضّيه** الأول. تشغيل `echo two > a.txt` بعد `echo one > a.txt` بيسيب `two` بس.
+- الـ `>>` **بيضيف في الآخر**. عمره ما بيرمي اللي موجود.
+
+## الفلاتر
+
+الأدوات دي بتقرا نص وبتكتب نص، عشان كده تتوصّل:
+
+| الأداة | بتعمل إيه | مثال |
+| --- | --- | --- |
+| `cat file` | بتطبع ملف | `cat app.log` |
+| `grep word` | بتسيب السطور اللي فيها الكلمة بس (`-i` تتجاهل الحالة، و`-n` أرقام السطور، و`-v` الباقي، و`-c` تعدّهم) | `grep ERROR app.log` |
+| `sort` | بترتّب السطور (`-r` عكسي، و`-n` كأرقام) | `sort names.txt` |
+| `uniq` | بتدمج المتكرر **المتجاور** (`-c` بتعدّه) | `sort names.txt \| uniq -c` |
+| `wc -l` | بتعدّ السطور (`-w` كلمات، و`-c` بايتات) | `wc -l app.log` |
+| `head -n 3` و`tail -n 3` | أول أو آخر سطور | `tail -n 3 app.log` |
+| `find . -name "*.txt"` | بتعرض ملفات بالاسم | `find . -name "*.log"` |
+
+## الـ Pipe
+
+الـ **pipe** (`|`) بيوصّل ناتج الأمر اللي على شماله بـ input الأمر اللي على يمينه. مفيش حاجة بتتحفظ في النص، البيانات بتجري وخلاص.
+
+```bash
+grep ERROR app.log | wc -l
+```
+
+اقراها من الشمال لليمين كجملة: "هات السطور اللي فيها ERROR في `app.log`، **وبعدين** عدّ السطور." وتقدر تسلسل مراحل قد ما تحب:
+
+```bash
+cat visits.txt | sort | uniq -c | sort -r | head -n 3
+```
+
+ده معناه: اقرا الزيارات، رتّبها عشان الأسامي المتشابهة تقعد جنب بعض، عدّ كل اسم، حط أكبر عدد الأول، وسيب أول تلاتة. خمس أدوات صغيرة، إجابة واحدة، من غير ما تكتب برنامج.
+
+خد بالك ليه `sort` قبل `uniq`: الـ `uniq` بيدمج المتكرر اللي **جنب بعض** بس، فلو الداتا مش مرتّبة العد بيطلع غلط.
+
+## جرّب: جاوب أسئلة عن ملفين
+
+<Sim name="terminal" opts={{"files":{"visits.txt":"mona\nomar\nmona\nlina\nomar\nmona\n","app.log":"INFO start\nERROR disk full\nINFO saved\nERROR timeout\nINFO done\n"},"tasks":[{"en":"Count the lines of visits.txt","ar":"عدّ سطور visits.txt","check":{"any":[{"ran":"^wc -l visits\\.txt"},{"ran":"^cat visits\\.txt [|] wc -l"}]}},{"en":"Show only the ERROR lines of app.log","ar":"اعرض سطور الـ ERROR بس من app.log","check":{"ran":"^grep ERROR app\\.log$"}},{"en":"Count the ERROR lines with a pipe into wc -l","ar":"عدّ سطور الـ ERROR بـ pipe لـ wc -l","check":{"ran":"ERROR.*[|] wc -l"}},{"en":"Count how many times each visitor came (sort, then uniq -c)","ar":"عدّ كل زائر جه كام مرة (sort وبعدين uniq -c)","check":{"ran":"sort.*[|] uniq -c"}},{"en":"Save the ERROR lines into a file called errors.txt","ar":"احفظ سطور الـ ERROR في ملف اسمه errors.txt","check":{"contains":["errors.txt","disk full"]}}],"chips":["cat app.log","wc -l app.log","grep ERROR app.log","grep -c ERROR app.log","sort visits.txt","cat visits.txt \u007c sort \u007c uniq -c"],"solve":["wc -l visits.txt","grep ERROR app.log","grep ERROR app.log \u007c wc -l","cat visits.txt \u007c sort \u007c uniq -c","grep ERROR app.log > errors.txt"]}} caption="جرّب الـ chips، وبعدين اكتب بنفسك. ضيف `| sort -r` في آخر pipeline العدّ عشان الزائر الأكتر تكرارًا يجي الأول." />
+
+## نص ولا objects
+
+كل اللي فات بيمرّر **نص عادي** من أداة لأداة. الـ PowerShell بيمرّر **objects**: كل ملف بيوصل كحاجة ليها اسم وحجم وتاريخ، فتفلتر على خاصية بدل ما تقطّع نص.
+
+| الشغلانة | bash وzsh | PowerShell |
+| --- | --- | --- |
+| اختار سطور فيها كلمة | `grep ERROR app.log` | `Select-String ERROR app.log` |
+| عدّ السطور | `wc -l app.log` | `(Get-Content app.log).Count` |
+| رتّب | `sort` | `Sort-Object` |
+| أول تلاتة | `head -n 3` | `Select-Object -First 3` |
+| ملفات أكبر من 1 KB | `find . -size +1k` | `Get-ChildItem \| Where-Object Length -gt 1KB` |
+
+**ليه مختلفين؟** فكرة Unix (السبعينات) كانت إن أبسط حاجة أي برنامج يقدر يقراها ويكتبها هي النص، فأي أداة تتوصّل بأي أداة. عشان كده الأدوات صغيرة والأوامر قصيرة، وعشان كده برضو ساعات بتتخانق مع الأعمدة والمسافات. والـ PowerShell (2006) قبل أسامي أوامر أطول مقابل الهيكل: لأن الـ pipe بيشيل objects، فـ `Where-Object Length -gt 1KB` مش محتاجة أي تقطيع نص. ولينكس وماك بيشتركوا في أدوات Unix (والماك جاي بنسخ BSD، وكام option بيختلفوا)، وتقدر تستخدم bash على ويندوز بالـ WSL أو Git Bash.
+
+## نغوص أكتر: التلات streams والأخطاء
+
+البرنامج له تلات streams مرقّمين: **0** input، و**1** output، و**2** error. لما تكتب `>`، انت فعلًا بتحوّل stream رقم 1. ولو عايز تمسك الأخطاء تكتب `2>`:
+
+```bash
+ls missing 2> problems.txt     # the error message goes into the file
+ls missing > out.txt 2>&1      # send both streams to the same file
+```
+
+عشان كده الـ pipe مبيشيلش رسايل الأخطاء: هو بيوصّل stream 1 بـ stream 0 للأداة اللي بعدها بس، فالأخطاء لسه بتظهر على شاشتك. والـ redirection بيدّيك كمان سلة مهملات للناتج اللي مش عايزه: `command > /dev/null` بيرميه (على لينكس وماك).
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تستخدم `>` وانت قصدك `>>`.** هو بيمسح الملف بصمت الأول. لو شاكك، ابعت الناتج لملف باسم جديد.
+- **`uniq` من غير `sort`.** بيدمج الجيران بس، فالعدّ يطلع غلط.
+- **تقرا وتكتب في نفس الملف.** `sort a.txt > a.txt` بيفضّي `a.txt` قبل ما `sort` يقراه. اكتب في اسم تاني وبعدين غيّر الاسم.
+- **تتوقع إن الـ pipe يشيل الأخطاء.** استخدم `2>&1` لو محتاجها.
+
+</Note>
+
+<Note kind="life" title="الـ Pipes حواليك">
+
+- مغسلة العربيات: كل محطة بتعمل شغلانة (صابون، فرشة، شطف، تنشيف) وبتمرّر العربية لللي بعدها. والسير هو الـ pipe.
+- خط المطبخ: واحد بيقطّع، والتاني بيطبخ، والتالت بيقدّم. محدش محتاج يعرف التاني بيشتغل إزاي، بس إيه اللي بيدخل وإيه اللي بيطلع.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "شغّلت `echo one > a.txt` وبعدها `echo two > a.txt`. إيه اللي في `a.txt`؟", o: ["one وtwo", "two", "one", "مفيش حاجة"], a: 1, why: "الـ `>` بيفضّي الملف الأول، فآخر كتابة بس هي اللي بتفضل." },
+  { q: "ليه `sort` بييجي قبل `uniq -c` في pipeline العدّ؟", o: ["عشان `uniq` محتاج ملف مرتّب يفتحه", "عشان `uniq` بيدمج السطور اللي جنب بعض بس", "عشان أسرع", "مجرد عادة"], a: 1, why: "الـ input الغير مرتّب بيدّي عدّ غلط." },
+  { q: "الـ pipe `|` بيعمل إيه؟", o: ["بيحفظ الناتج في ملف", "بيشغّل أمرين مع بعض على ملف واحد", "بيبعت ناتج أمر لـ input الأمر اللي بعده", "بيخبّي الأخطاء"], a: 2, why: "بيوصّل ناتج الشمال بـ input اليمين." },
+  { q: "الـ PowerShell بيمرّر إيه في الـ pipe بتاعه؟", o: ["نص عادي بس", "أرقام", "Objects ليها خصايص", "مفيش حاجة"], a: 2, why: "وده اللي بيخلّي `Where-Object Length` تفلتر على الحجم." }]} />
+
+<Exercise title="مين جه أكتر؟">
+
+الملف `visits.txt` فيه اسم في كل سطر. اكتب سطر أوامر واحد بيطبع الاسم الأكتر تكرارًا مع عدده.
+<Fragment slot="solution">
+
+```bash
+sort visits.txt | uniq -c | sort -rn | head -n 1
+```
+
+رتّب عشان الأسامي المتساوية تبقى جنب بعض، وعدّها بـ `uniq -c`، ورتّب الأعداد من الأكبر للأصغر (`-rn` عكسي ورقمي)، وخد أول سطر.
+
+</Fragment>
+</Exercise>

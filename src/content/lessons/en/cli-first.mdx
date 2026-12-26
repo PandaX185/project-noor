@@ -1,0 +1,135 @@
+---
+summary: "Before windows and icons, people told computers what to do with words, and the terminal is still the fastest way to move around, find things and automate work. Learn what a terminal, a shell and a command are, how to read a prompt, and how to find your way with pwd, ls and cd."
+mission: "The workshop has one old terminal in the corner. No icons, no mouse, only a blinking cursor that waits. I cannot see a single folder from here, but I am told that if we ask in words, it will show us everything. So let us learn to ask."
+minutes: 26
+needs: []
+takeaways:
+  - "A **terminal** is the window you type in. The **shell** (bash, zsh, PowerShell) is the program that reads your words and runs them."
+  - "A command is a program name, then options, then arguments: `ls -l notes`."
+  - "Every command starts from a **current folder**. `pwd` shows it, `ls` lists it, `cd` changes it."
+  - "A **path** is an address. An absolute path starts at the root (`/home/nour/notes`), a relative one starts from here (`notes`, `../photos`). `~` is home, `.` is here, `..` is one level up."
+refs:
+  - { title: "The Linux Command Line (William Shotts, free book)", url: "https://linuxcommand.org/tlcl.php", note: "A friendly, complete book that starts exactly where this lesson does." }
+  - { title: "MDN: Command line crash course", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Environment_setup/Command_line", note: "The same first steps, with Windows, macOS and Linux side by side." }
+  - { title: "Microsoft Learn: What is PowerShell?", url: "https://learn.microsoft.com/en-us/powershell/scripting/overview", note: "Why Windows chose objects instead of text." }
+---
+
+## Why talk in words?
+
+A mouse is wonderful when you can see what you want. But there are things that pictures do badly:
+
+- **Repeating** a task a hundred times. A command can be typed once, saved in a file, and run again.
+- **Combining** small jobs: "find all the big photos, then copy them somewhere" is one line in a terminal and a long afternoon of clicking.
+- **Far-away computers.** Most servers have no screen at all. You reach them over the network and give them words.
+- **Tools.** Git, compilers, databases and cloud tools are all used from the terminal first.
+
+This is not about the terminal being better than windows and icons. They are good at different things, and a developer uses both.
+
+## Terminal, shell, prompt, command
+
+These four words are often mixed up, so let us separate them:
+
+- The **terminal** (or terminal emulator) is only the window. It shows text and sends your keys.
+- The **shell** is the program inside it that understands what you type. Common shells are **bash**, **zsh**, **fish** and **PowerShell**.
+- The **prompt** is the text that waits for you, ending in `$` or `>`. It usually shows who and where you are.
+- A **command** is one instruction you type and send with Enter.
+
+```bash
+nour@workshop:~$ ls -l notes
+                 │  │  └── argument: what to work on
+                 │  └───── option (a flag): how to do it
+                 └──────── command: which program to run
+```
+
+Everything after the prompt is split on spaces. The first word is the **program**. Words that start with a dash are **options**. The rest are **arguments**. That is nearly all of the grammar.
+
+## Try it: look around
+
+This is a pretend computer inside the page, so nothing you do here can harm anything. Do the tasks in any order. The panel on the right draws the folders, so you can see where each command takes you.
+
+<Sim name="terminal" opts={{"files":{"notes.txt":"buy milk\nfix the bike\n","todo.txt":"learn the shell\n","projects/site/index.html":"<h1>Hello</h1>\n","projects/site/style.css":"h1 { color: teal; }\n","projects/todo.txt":"write the intro\n","photos/cat.jpg":"(pretend this is a photo)","photos/dog.jpg":"(pretend this is a photo)"},"tasks":[{"en":"Find out which folder you are in","ar":"اعرف انت في أنهي فولدر","check":{"ran":"^pwd$"}},{"en":"List what is in this folder","ar":"اعرض اللي موجود في الفولدر ده","check":{"ran":"^ls"}},{"en":"Go into the projects folder","ar":"ادخل فولدر projects","check":{"cwd":"/home/nour/projects"}},{"en":"Go down into projects/site","ar":"انزل لـ projects/site","check":{"cwd":"/home/nour/projects/site"}},{"en":"Go back home in one command","ar":"ارجع للـ home بأمر واحد","check":{"cwd":"/home/nour"}}],"chips":["pwd","ls","ls -l","ls -a","cd projects","cd ..","cd ~","cd projects/site"],"solve":["pwd","ls","cd projects","cd site","cd ~"]}} caption="The panel shows the folders as a tree, with an arrow where you are. Type `pwd`, then `ls`, then `cd projects`, and watch the arrow move." />
+
+## Paths: addresses for files
+
+Every file has an address, called its **path**. There are two ways to write one.
+
+- An **absolute path** starts with `/`, the root of everything, and works from anywhere: `/home/nour/projects/site`.
+- A **relative path** starts from where you are now: `projects/site`, or `../photos` to go up one level first.
+
+| Symbol | Means | Example |
+| --- | --- | --- |
+| `/` | the root, the top of the tree | `cd /` |
+| `~` | your home folder | `cd ~` or just `cd` |
+| `.` | the folder you are in | `ls .` |
+| `..` | the folder above | `cd ..` |
+
+If you are in `/home/nour/projects/site`, these all reach the photos folder:
+
+```bash
+cd /home/nour/photos       # absolute: works from anywhere
+cd ~/photos                # from home
+cd ../../photos            # relative: up out of site, up out of projects, then down
+```
+
+Use absolute paths in scripts that must work from anywhere, and relative paths when you are already close. Pressing **Tab** completes names for you, and the **up arrow** brings back your last command. Both save a lot of typing.
+
+## Not every computer speaks the same way
+
+The ideas are the same everywhere. The details are not:
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Default shell | bash (often), or zsh or fish | **zsh** (since 2019) | **PowerShell** (also the old `cmd`, and Linux shells through WSL) |
+| Folder separator | `/` | `/` | `\` (PowerShell accepts `/` too) |
+| Top of the tree | `/` | `/` | a drive such as `C:\` |
+| Your home | `/home/nour` | `/Users/nour` | `C:\Users\nour` |
+| Show where I am | `pwd` | `pwd` | `pwd` (a nickname for `Get-Location`) |
+| List a folder | `ls` | `ls` | `ls` (a nickname for `Get-ChildItem`) or `dir` |
+| What comes out | plain text | plain text | **objects** in PowerShell, text in `cmd` |
+
+**Why do they differ?** Linux and macOS both come from the Unix family, which began in 1969 with the idea that every tool should do one small job and pass plain text along. Windows grew from MS-DOS and its own design, which gave it drive letters (a leftover from floppy disks) and the backslash. When PowerShell arrived it made a different bet: pass **objects** with named properties, so you can ask for a file's size without cutting up text. It also added Unix-style nicknames such as `ls` so people moving between systems feel at home. If you want the Unix commands on Windows, **WSL** runs real Linux inside Windows.
+
+## Going deeper: how a command is found
+
+When you type `ls`, the shell does not know what that is. It looks through the folders listed in a variable called **PATH**, one by one, for a program with that name, and runs the first one it finds. That is why a freshly installed tool sometimes says "command not found": its folder is not in `PATH` yet.
+
+A few commands, such as `cd`, are **built into the shell** itself. They cannot be separate programs, because a separate program runs in its own process and could never change the folder *your* shell is in.
+
+Spaces split words, so a folder called `my photos` needs quotes: `cd "my photos"`. Two other keys worth knowing: **Ctrl+C** stops a command that is running, and **Ctrl+L** clears the screen.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting where you are.** Most surprises come from running the right command in the wrong folder. When in doubt, `pwd`.
+- **Spaces in names.** `cd my photos` means two arguments. Use quotes or a backslash.
+- **Pasting commands you do not understand.** A single line from the internet can delete things. Read it first, and be extra careful with `sudo` and `rm -rf`.
+- **Using Windows paths on Linux.** `C:\Users` means nothing there, and `/home` means nothing on a Windows drive.
+
+</Note>
+
+<Note kind="life" title="The terminal around you">
+
+- Ordering at a restaurant. The menu with pictures is the mouse. Telling the waiter exactly what you want, in words, is the terminal. The waiter is the shell.
+- A street address is a path. "Second door on the left" is relative. "12 Tahrir Street, Cairo" is absolute.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "In `ls -l notes`, which part is the program?", o: ["`-l`", "`ls`", "`notes`", "the whole line"], a: 1, why: "The first word is the program. `-l` is an option and `notes` is an argument." },
+  { q: "You are in `/home/nour/projects`. What does `cd ..` do?", o: ["Goes to the root", "Goes up to `/home/nour`", "Stays where you are", "Goes into a folder called `..`"], a: 1, why: "Two dots mean the folder above." },
+  { q: "What does `~` stand for?", o: ["The root of the disk", "The current folder", "Your home folder", "The previous folder"], a: 2, why: "`cd ~` and plain `cd` both take you home." },
+  { q: "Why is `cd` built into the shell and not a separate program?", o: ["It is too small", "A separate program could not change the folder of the shell that started it", "It is older", "Windows needs it"], a: 1, why: "Each program has its own current folder." }]} />
+
+<Exercise title="a relative path">
+
+You are in `/home/nour/projects/site`. Write one command that goes to `/home/nour/photos` using a **relative** path.
+<Fragment slot="solution">
+
+```bash
+cd ../../photos
+```
+
+Each `..` climbs one level: out of `site`, then out of `projects`, which leaves you in `/home/nour`. Then `photos` goes down into the folder you want.
+
+</Fragment>
+</Exercise>

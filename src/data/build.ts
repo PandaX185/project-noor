@@ -126,4 +126,12 @@ export const parts: Record<string, { name: Text; at?: [number, number, number, n
   'probability': { name: { en: 'Loaded dice', ar: 'زهر الاحتمالات' }, icon: 'M8 8h32v32H8zM16 16h2M30 16h2M23 24h2M16 32h2M30 32h2' },
   'induction': { name: { en: 'Domino chain', ar: 'صف الدومينو' }, icon: 'M8 14l8 24M20 12l6 26M34 10v28' },
   'modular-arithmetic': { name: { en: 'Clock dial', ar: 'ساعة الباقي' }, icon: 'M24 6a18 18 0 1 0 .1 0M24 14v10l7 5' },
+  'cli-first': { name: { en: 'Terminal screen', ar: 'شاشة الـ Terminal' }, icon: 'M5 8h38v28H5zM11 16l6 5-6 5M21 27h9M16 42h16' },
+  'cli-files': { name: { en: 'Parts drawer', ar: 'دُرج القطع' }, icon: 'M7 10h34v28H7zM7 24h34M20 17h8M20 31h8' },
+  'cli-pipes': { name: { en: 'Tool conveyor', ar: 'سير الأدوات' }, icon: 'M4 18h14v12H4zM30 18h14v12H30zM18 21h12M18 27h12M24 21v-8M21 13h6' },
+  'git-why': { name: { en: 'Snapshot camera', ar: 'كاميرا اللقطات' }, icon: 'M5 14h10l3-5h12l3 5h10v26H5zM24 31a7 7 0 1 0 .1 0' },
+  'git-history': { name: { en: 'Time dial', ar: 'مؤشر الزمن' }, icon: 'M24 8a16 16 0 1 0 15 11M39 6v10H29M24 16v9l6 4' },
+  'git-branches': { name: { en: 'Track switch', ar: 'محوّل السكة' }, icon: 'M12 8a4 4 0 1 0 .1 0M12 40a4 4 0 1 0 .1 0M36 16a4 4 0 1 0 .1 0M12 14v20M36 22c0 8-24 4-24 12' },
+  'git-conflicts': { name: { en: 'Referee whistle', ar: 'صفّارة الحكم' }, icon: 'M6 24h14M14 17l7 7-7 7M42 24H28M34 17l-7 7 7 7' },
+  'git-remotes': { name: { en: 'Shared shelf', ar: 'الرف المشترك' }, icon: 'M14 36a8 8 0 0 1-1-16 11 11 0 0 1 21-2 9 9 0 0 1 1 18zM24 34V22M18 27l6-6 6 6' },
 };

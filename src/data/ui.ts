@@ -1,4 +1,5 @@
 import type { Lang } from './curriculum';
+import { more, journeyText, bossText } from './ui-more';
 const en = {
   name: 'Nour', dir: 'ltr', other: 'عربي', otherLang: 'ar',
   map: 'Home', index: 'All lessons', paths: 'Paths', arena: 'Arena', language: 'Rule book', glossary: 'Glossary', search: 'Search',
@@ -16,7 +17,7 @@ const en = {
     ['Understand it fully', 'Then read a complete explanation in plain words, with the exact rules and a deeper section for the ideas that matter most.'],
     ['Install it', 'Answer a few questions, solve the exercises, and add the piece to Nour’s workplace.'],
   ],
-  parts: 'Pieces', stagesTitle: 'Seven stories, one robot', guideTitle: 'Build it', guideText: 'Take your time. Every step can be repeated, and nothing can break.', readTitle: 'The full explanation', readText: 'Now that you have built it, here is everything behind it, from the beginning.', readyPart: 'You are building:',
+  parts: 'Pieces', stagesTitle: 'Eight stories, one robot', guideTitle: 'Build it', guideText: 'Take your time. Every step can be repeated, and nothing can break.', readTitle: 'The full explanation', readText: 'Now that you have built it, here is everything behind it, from the beginning.', readyPart: 'You are building:',
   mission: 'Nour', minutes: 'min', needs: 'Read first', contents: 'In this lesson',
   takeaways: 'What to remember', refs: 'Read elsewhere', markDone: 'I finished this lesson', done: 'Saved as finished. Undo?',
   arenaNext: 'Try it in the Arena', arenaNextText: 'These short challenges use exactly what this lesson taught. Solve one and it counts towards your Arena progress.',
@@ -62,7 +63,7 @@ const ar: typeof en = {
     ['افهمها للآخر', 'بعدها اقرا الشرح الكامل بكلام بسيط، ومعاه القواعد بالظبط، وجزء أعمق للأفكار المهمة.'],
     ['ركّبها', 'جاوب كام سؤال، وحل التمارين، وضيف الحتة لمكان شغل نور.'],
   ],
-  parts: 'القطع', stagesTitle: '7 قصص وروبوت واحد', guideTitle: 'يلا نبنيها', guideText: 'خد وقتك. كل خطوة تقدر تعيدها، ومفيش حاجة هتبوظ.', readTitle: 'الشرح الكامل', readText: 'دلوقتي بعد ما بنيتها، ده كل اللي وراها من الأول خالص.', readyPart: 'انت بتبني:',
+  parts: 'القطع', stagesTitle: '8 قصص وروبوت واحد', guideTitle: 'يلا نبنيها', guideText: 'خد وقتك. كل خطوة تقدر تعيدها، ومفيش حاجة هتبوظ.', readTitle: 'الشرح الكامل', readText: 'دلوقتي بعد ما بنيتها، ده كل اللي وراها من الأول خالص.', readyPart: 'انت بتبني:',
   mission: 'نور', minutes: 'دقيقة', needs: 'اقرا الأول', contents: 'في الدرس ده',
   takeaways: 'اللي تطلع بيه من هنا', refs: 'اقرا برّه', markDone: 'خلّصت الدرس ده', done: 'اتحفظ إنك خلّصته. ترجّع؟',
   arenaNext: 'جرّبها في ساحة التمارين', arenaNextText: 'التحديات القصيرة دي بتستخدم اللي الدرس ده علّمهولك بالظبط. حل واحدة وهتتحسب في تقدّمك في الساحة.',
@@ -91,7 +92,7 @@ const ar: typeof en = {
   },
   notFound: 'الصفحة دي مش في الصندوق', notFoundText: 'الصفحة اللي بتدور عليها مش موجودة.', footer: 'مجاني للكل. اتعلّم، وبعدها قوم ابني حاجة.', support: 'ادّي نجمة لنور على GitHub', visitors: 'الزوّار',
 };
-export const ui = { en, ar };
+export const ui = { en: { ...en, ...more.en, ...journeyText.en, ...bossText.en }, ar: { ...ar, ...more.ar, ...journeyText.ar, ...bossText.ar } };
 export const t = (l: Lang) => ui[l];
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 export const href = (p: string) => `${base}/${p.replace(/^\//, '')}`;

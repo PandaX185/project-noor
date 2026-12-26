@@ -1,0 +1,130 @@
+---
+summary: "One small tool that does one thing well is useful. Many of them connected are powerful. Learn where a command's output goes, how to send it into a file with > and >>, how to feed it into the next tool with a pipe, and the handful of filters (grep, sort, uniq, wc, head, tail) you will use every week."
+mission: "The workshop's log file has two thousand lines and I need three of them. Reading it by eye would take all day, but the terminal has tools that each do one small job: one picks lines, one sorts, one counts. Joined together, they can answer in a blink."
+minutes: 28
+needs: ["cli-files"]
+takeaways:
+  - "Every command has an **input** (stdin) and an **output** (stdout). Errors go to a separate stream (stderr)."
+  - "`>` sends output into a file and **overwrites** it, `>>` **appends**. A pipe `|` sends one command's output into the next command's input."
+  - "The filters you will use constantly: `grep` (pick lines), `sort`, `uniq -c` (count repeats), `wc -l` (count lines), `head` and `tail`."
+  - "Small tools joined by pipes beat one giant tool: this is the Unix philosophy, and it is why the terminal scales."
+refs:
+  - { title: "The Linux Command Line, ch. 6: Redirection", url: "https://linuxcommand.org/tlcl.php", note: "Standard output, error and pipes, explained slowly." }
+  - { title: "The Art of Unix Programming: the Unix philosophy", url: "http://www.catb.org/~esr/writings/taoup/html/ch01s06.html", note: "Where \"do one thing well\" and \"pipe it\" come from." }
+  - { title: "Microsoft Learn: about_Pipelines (PowerShell)", url: "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pipelines", note: "The same idea, passing objects instead of text." }
+---
+
+## Where does the output go?
+
+When a command prints something, it writes to a stream called **standard output**. By default that stream is your screen. It reads from **standard input**, by default the keyboard. And complaints go to a third stream, **standard error**, also your screen by default, so you can tell normal results from problems.
+
+The shell lets you **rewire** these streams:
+
+```bash
+echo "bolt" > parts.txt        # output goes into the file (replacing what was there!)
+echo "nut" >> parts.txt        # output is added to the end of the file
+cat parts.txt                  # prints: bolt, then nut
+```
+
+The difference between the two arrows is one of the most important details in this lesson:
+
+- `>` **creates or empties** the file first. Running `echo two > a.txt` after `echo one > a.txt` leaves only `two`.
+- `>>` **adds to the end**. It never throws away what is there.
+
+## The filters
+
+These tools read text and write text, so they can be joined:
+
+| Tool | What it does | Example |
+| --- | --- | --- |
+| `cat file` | prints a file | `cat app.log` |
+| `grep word` | keeps only lines containing the word (`-i` ignores case, `-n` shows line numbers, `-v` keeps the others, `-c` counts them) | `grep ERROR app.log` |
+| `sort` | sorts lines (`-r` reversed, `-n` as numbers) | `sort names.txt` |
+| `uniq` | collapses **neighbouring** repeats (`-c` counts them) | `sort names.txt \| uniq -c` |
+| `wc -l` | counts lines (`-w` words, `-c` bytes) | `wc -l app.log` |
+| `head -n 3` and `tail -n 3` | the first or last lines | `tail -n 3 app.log` |
+| `find . -name "*.txt"` | lists files by name | `find . -name "*.log"` |
+
+## The pipe
+
+A **pipe** (`|`) connects the output of the command on its left to the input of the command on its right. Nothing is saved in between, the data just flows.
+
+```bash
+grep ERROR app.log | wc -l
+```
+
+Read it left to right as a sentence: "take the lines with ERROR in `app.log`, **then** count the lines." You can chain as many stages as you need:
+
+```bash
+cat visits.txt | sort | uniq -c | sort -r | head -n 3
+```
+
+That is: read the visits, sort them so equal names sit together, count each name, put the biggest count first, keep the top three. Five tiny tools, one answer, no program written.
+
+Notice why `sort` comes before `uniq`: `uniq` only merges repeats that sit **next to each other**, so unsorted input gives wrong counts.
+
+## Try it: answer questions about two files
+
+<Sim name="terminal" opts={{"files":{"visits.txt":"mona\nomar\nmona\nlina\nomar\nmona\n","app.log":"INFO start\nERROR disk full\nINFO saved\nERROR timeout\nINFO done\n"},"tasks":[{"en":"Count the lines of visits.txt","ar":"عدّ سطور visits.txt","check":{"any":[{"ran":"^wc -l visits\\.txt"},{"ran":"^cat visits\\.txt [|] wc -l"}]}},{"en":"Show only the ERROR lines of app.log","ar":"اعرض سطور الـ ERROR بس من app.log","check":{"ran":"^grep ERROR app\\.log$"}},{"en":"Count the ERROR lines with a pipe into wc -l","ar":"عدّ سطور الـ ERROR بـ pipe لـ wc -l","check":{"ran":"ERROR.*[|] wc -l"}},{"en":"Count how many times each visitor came (sort, then uniq -c)","ar":"عدّ كل زائر جه كام مرة (sort وبعدين uniq -c)","check":{"ran":"sort.*[|] uniq -c"}},{"en":"Save the ERROR lines into a file called errors.txt","ar":"احفظ سطور الـ ERROR في ملف اسمه errors.txt","check":{"contains":["errors.txt","disk full"]}}],"chips":["cat app.log","wc -l app.log","grep ERROR app.log","grep -c ERROR app.log","sort visits.txt","cat visits.txt \u007c sort \u007c uniq -c"],"solve":["wc -l visits.txt","grep ERROR app.log","grep ERROR app.log \u007c wc -l","cat visits.txt \u007c sort \u007c uniq -c","grep ERROR app.log > errors.txt"]}} caption="Try the chips, then type your own. Add `| sort -r` to the end of the counting pipeline to put the most frequent visitor first." />
+
+## Text against objects
+
+Everything above passes **plain text** from one tool to the next. PowerShell passes **objects**: each file arrives as a thing with a name, a size and a date, so you can filter on a property instead of cutting up text.
+
+| Job | bash, zsh | PowerShell |
+| --- | --- | --- |
+| Pick lines with a word | `grep ERROR app.log` | `Select-String ERROR app.log` |
+| Count lines | `wc -l app.log` | `(Get-Content app.log).Count` |
+| Sort | `sort` | `Sort-Object` |
+| First three | `head -n 3` | `Select-Object -First 3` |
+| Files bigger than 1 KB | `find . -size +1k` | `Get-ChildItem \| Where-Object Length -gt 1KB` |
+
+**Why do they differ?** The Unix idea (1970s) was that the simplest thing every program can read and write is text, so any tool joins to any other. That is why the tools are tiny and the commands are short, and also why you sometimes fight with columns and spaces. PowerShell (2006) accepted longer command names in return for structure: because the pipe carries objects, `Where-Object Length -gt 1KB` needs no text cutting at all. Linux and macOS share the Unix tools (macOS ships BSD versions, a few options differ), and you can use bash on Windows through WSL or Git Bash.
+
+## Going deeper: the three streams, and errors
+
+A program has three numbered streams: **0** input, **1** output, **2** error. When you write `>`, you really redirect stream 1. To catch errors you write `2>`:
+
+```bash
+ls missing 2> problems.txt     # the error message goes into the file
+ls missing > out.txt 2>&1      # send both streams to the same file
+```
+
+This is why a pipe does not carry error messages: it only joins stream 1 to the next tool's stream 0, so errors still appear on your screen. Redirection also gives you a trash can for output you do not want: `command > /dev/null` throws it away (on Linux and macOS).
+
+<Note kind="trap" title="Common mistakes">
+
+- **Using `>` when you meant `>>`.** It silently erases the file first. When in doubt, send the output to a new file name.
+- **`uniq` without `sort`.** It only merges neighbours, so the counts are wrong.
+- **Reading and writing the same file.** `sort a.txt > a.txt` empties `a.txt` before `sort` reads it. Write to a different name, then rename.
+- **Expecting a pipe to carry errors.** Use `2>&1` if you need them.
+
+</Note>
+
+<Note kind="life" title="Pipes around you">
+
+- A car wash: each station does one job (soap, brush, rinse, dry) and passes the car on to the next. The belt is the pipe.
+- A kitchen line: one person chops, the next cooks, the next plates. Nobody needs to know how the others work, only what comes in and what goes out.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "You run `echo one > a.txt` and then `echo two > a.txt`. What is in `a.txt`?", o: ["one and two", "two", "one", "Nothing"], a: 1, why: "`>` empties the file first, so only the last write remains." },
+  { q: "Why does `sort` come before `uniq -c` in a counting pipeline?", o: ["`uniq` needs a sorted file to open it", "`uniq` only merges lines that sit next to each other", "It runs faster", "It is only a habit"], a: 1, why: "Unsorted input gives wrong counts." },
+  { q: "What does the pipe `|` do?", o: ["Saves output into a file", "Runs two commands at the same time on one file", "Sends one command's output into the next command's input", "Hides errors"], a: 2, why: "It joins the output on the left to the input on the right." },
+  { q: "What does PowerShell pass through its pipe?", o: ["Plain text only", "Numbers", "Objects with properties", "Nothing"], a: 2, why: "That is how `Where-Object Length` can filter on a size." }]} />
+
+<Exercise title="who came most?">
+
+`visits.txt` has one name per line. Write one command line that prints the single most frequent name together with its count.
+<Fragment slot="solution">
+
+```bash
+sort visits.txt | uniq -c | sort -rn | head -n 1
+```
+
+Sort so equal names are neighbours, count them with `uniq -c`, sort the counts from biggest to smallest (`-rn` is reversed and numeric), and keep the first line.
+
+</Fragment>
+</Exercise>

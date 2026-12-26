@@ -3,17 +3,25 @@ import Base from '../../layouts/Base.astro';
 import Robot from '../../components/Robot.astro';
 import Bench from '../../components/Bench.astro';
 import { t, href } from '../../data/ui';
-import type { Lang } from '../../data/curriculum';
+import { allLessons, type Lang } from '../../data/curriculum';
+import { ARENA_CHALLENGES } from '../../data/arena';
 export const getStaticPaths = () => [{ params: { lang: 'en' } }, { params: { lang: 'ar' } }];
 const lang = Astro.params.lang as Lang;
 const u = t(lang);
 const first = href(`${lang}/machine/why-binary/`);
+const l = lang === 'ar' ? 1 : 0;
+const quick = ARENA_CHALLENGES.map((c) => ({ id: c.id, t: c.title[l], u: href(`${lang}/arena/?exercise=${c.id}`) }));
+const lessons = allLessons.map((x) => ({ s: x.slug, t: x.title[lang], u: href(`${lang}/${x.district.id}/${x.slug}/`) }));
 ---
 <Base lang={lang} title={u.name} path="" current="map">
   <div class="wrap">
     <section class="hero">
       <div class="herohead"><Robot story="machine" mood="happy" label={u.name} /><h1>{u.heroTitle}</h1></div>
       <div><p>{u.heroText}</p><div class="actions"><a class="btn primary" id="go" href={first} data-resume={u.resume} data-build={u.nextPart} data-root={href(`${lang}/`)}>{u.start}</a></div></div>
+    </section>
+    <section class="today" id="today" hidden data-morning={u.helloMorning} data-day={u.helloDay} data-evening={u.helloEvening} data-night={u.helloNight} data-back={u.helloBack} data-lit={u.todayLit} data-dark={u.todayDark} data-all={u.todayAllDone} data-streak={lang === 'ar' ? 'اليوم %n في سلسلتك.' : 'Day %n of your streak.'}>
+      <div class="tg"><h2>{u.todayTitle}</h2><p id="hello" aria-live="polite"></p><p class="tflame" id="t-flame"></p></div>
+      <div class="tcards"><a class="tcard" id="t-lesson" href="#"><small>{u.todayNext}</small><b></b></a><a class="tcard" id="t-quick" href="#"><small>{u.todayQuick}</small><b></b></a></div>
     </section>
     <Bench lang={lang} />
     <section class="how"><h2>{u.howTitle}</h2><ol>{u.how.map(([h, p]) => <li><h3>{h}</h3><p>{p}</p></li>)}</ol></section>
@@ -23,14 +31,34 @@ const first = href(`${lang}/machine/why-binary/`);
     </section>
   </div>
 </Base>
+<script type="application/json" id="td" set:html={JSON.stringify({ quick, lessons })} />
 <script>
   import { done, exportFile, importFile } from '../../sims/progress';
+  import { arenaDone, streak, dayKey } from '../../sims/stats';
   const go = document.getElementById('go') as HTMLAnchorElement;
   const last = localStorage.getItem('nour:last');
   if (last && /^[a-z]+\/[a-z0-9-]+$/.test(last)) { go.href = `${go.dataset.root}${last}/`; go.textContent = go.dataset.resume!; }
   // A finished lesson is not where to continue: go to the next part that is still missing.
   const d = done();
   if (!last || d.includes(last.split('/')[1])) { const n = d.length ? [...document.querySelectorAll<HTMLElement>('#bench [data-for]')].find((x) => !d.includes(x.dataset.for!)) : undefined; if (n) { go.href = n.getAttribute('href')!; go.textContent = `${go.dataset.build} ${n.querySelector('b')!.textContent}`; } }
+  // Today's five minutes: the next lesson, one small challenge, and a hello from Nour.
+  {
+    const box = document.getElementById('today')!, td = JSON.parse(document.getElementById('td')!.textContent!), st = streak(), h = new Date().getHours();
+    const dn = new Set(d), todo = td.lessons.filter((x: any) => !dn.has(x.s)), lastSlug = last?.split('/')[1];
+    const next = todo.find((x: any) => x.s === lastSlug) ?? todo[0];
+    const ad = new Set(arenaDone()), open = td.quick.filter((x: any) => !ad.has(x.id)), pool = open.length ? open : td.quick;
+    let seed = 0; for (const c of dayKey()) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+    const q = pool[seed % pool.length];
+    const L = document.getElementById('t-lesson') as HTMLAnchorElement, Q = document.getElementById('t-quick') as HTMLAnchorElement;
+    if (next) { L.href = next.u; L.querySelector('b')!.textContent = next.t; } else L.hidden = true;
+    Q.href = q.u; Q.querySelector('b')!.textContent = q.t;
+    const greet = h >= 23 || h < 5 ? box.dataset.night : h < 12 ? box.dataset.morning : h < 18 ? box.dataset.day : box.dataset.evening;
+    const bits = [st.any && st.gap > 2 ? box.dataset.back : greet];
+    if (st.n >= 2) bits.push(box.dataset.streak!.replace('%n', String(st.n + (st.today ? 0 : 1))));
+    document.getElementById('hello')!.textContent = bits.join(' ');
+    document.getElementById('t-flame')!.textContent = !todo.length ? box.dataset.all! : st.today ? box.dataset.lit! : box.dataset.dark!;
+    box.hidden = false;
+  }
   const file = document.getElementById('file') as HTMLInputElement;
   const msg = document.getElementById('pmsg')!;
   document.getElementById('exp')!.addEventListener('click', exportFile);

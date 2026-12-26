@@ -1,0 +1,44 @@
+---
+import { BOSS_JS_STARTERS, BOSS_JS_HINTS } from '../../../data/bosses-js';
+import CodeSwitch from '../../../components/CodeSwitch.astro';
+import Base from '../../../layouts/Base.astro';
+import Robot from '../../../components/Robot.astro';
+import { t, href } from '../../../data/ui';
+import { districts, type Lang } from '../../../data/curriculum';
+import { BOSSES } from '../../../data/bosses';
+export const getStaticPaths = () => ['en', 'ar'].flatMap((lang) => BOSSES.map((b) => ({ params: { lang, district: b.id }, props: { b } })));
+const lang = Astro.params.lang as Lang;
+const { b } = Astro.props;
+const u = t(lang), l = lang === 'ar' ? 1 : 0;
+const d = districts.find((x) => x.id === b.id)!;
+const mins = Math.round(b.seconds / 60);
+const copy = { timeout: lang === 'ar' ? 'الكود أخد وقت طويل جدًا وفضلت أستناه. غالبًا فيه loop مبتخلصش.' : 'The code ran for too long and was stopped. A loop probably never ends.', pass: u.pass, fail: u.fail, expected: u.expected, got: u.got, error: u.error, hit: u.bossHit, miss: u.bossMiss, won: u.bossNourWon, lost: u.bossNourLost, run: u.bossRunning, say: u.bossSay, used: u.bossHintUsed, hint: u.bossHint, gold: u.bossGold, silver: u.bossSilver, best: u.bossBest, time: u.bossTime };
+const data = { id: b.id, seconds: b.seconds, starter: b.starter, jsStarter: BOSS_JS_STARTERS[b.id] ?? b.starter, jsHints: b.hints.map((x, i) => BOSS_JS_HINTS[b.id]?.[i]?.[l] ?? x[l]), slugs: d.lessons.map((x) => x.slug), terminal: b.terminal ?? null, tests: b.tests.map((x) => ({ label: x.label[l], call: x.call, expected: x.expected })), hints: b.hints.map((x) => x[l]) };
+---
+<Base lang={lang} title={`${u.bossTitle}: ${b.name[l]}`} description={b.story[l]} path={`boss/${b.id}/`} district={b.id}>
+  <div class="wrap boss" data-lang={lang} data-copy={JSON.stringify(copy)}>
+    <header class="pagehead withbot"><div><p class="crumb"><a href={href(`${lang}/${b.id}/`)}>{d.n}. {d.place[lang]}</a>{lang === 'ar' ? '، ' : ', '}{u.bossTitle}</p><h1>{b.name[l]}</h1></div><Robot story={b.id} mood="think" label={u.name} /></header>
+    <div class="mission"><Robot story={b.id} /><blockquote><cite>{u.mission}</cite><p>{b.story[l]}</p></blockquote></div>
+    <p class="bossnote" id="b-soft" hidden>{u.bossSoft}</p>
+    <section class="bossbar" aria-label={u.bossTitle}>
+      <div class="clock" id="b-clock" role="timer" aria-live="off"><small>{u.bossTime}</small><b>{String(mins).padStart(2, '0')}:00</b></div>
+      <div class="hp"><small>{u.bossHp}</small><div class="hpbar" id="b-hp" aria-hidden="true">{(b.terminal ? b.terminal.tasks : b.tests).map(() => <i></i>)}</div></div>
+      <div class="actions"><button class="btn primary" id="b-start" type="button">{u.bossStart} · {mins} {u.minShort}</button><button class="btn" id="b-run" type="button" disabled>{u.bossRun}</button><button class="btn" id="b-reset" type="button">{u.bossReset}</button></div>
+    </section>
+    <p class="task" id="b-task">{b.task[l]}</p>
+    <div hidden={!!b.terminal}><CodeSwitch lang={lang} />
+    <div class="bosscode" dir="ltr"><div class="vs-title"><span class="vs-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="vs-title-name" id="b-file">{b.id}-boss.sahl</span></div><textarea id="b-code" spellcheck="false" autocapitalize="off" autocomplete="off" rows={14} readonly aria-label="Sahl code" dir="ltr"></textarea></div>
+    </div>
+    {b.terminal && <div id="b-term" class="bossterm"></div>}
+    <p class="bossnote" id="b-locked">{u.bossNeeds}</p>
+    <div id="b-banner" class="bossbanner" aria-live="polite"></div>
+    <div id="b-results" class="arena-results" aria-live="polite"></div>
+    <div class="actions after" id="b-after" hidden><a class="btn primary" href={href(`${lang}/journey/`)}>{u.bossToJourney}</a><a class="btn" href={href(`${lang}/${b.id}/`)}>{u.bossNext}</a></div>
+  </div>
+  <div class="buddy on nour-float" id="b-buddy"><Robot story={b.id} /><div class="say"><span id="b-say">{u.bossSay}</span><button type="button" id="b-hint" class="nour-hint-btn" disabled>{u.bossHint}</button><p id="b-hint-text" class="nour-hint-text" hidden></p></div></div>
+  <script type="application/json" id="b-data" set:html={JSON.stringify(data)} />
+</Base>
+<script>
+  import { mountBoss } from '../../../sims/boss';
+  mountBoss(document.querySelector<HTMLElement>('.boss')!);
+</script>

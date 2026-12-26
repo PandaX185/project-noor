@@ -1,0 +1,124 @@
+---
+summary: "Git بيشتغل على جهازك، بس المشاريع بتتشارك. الـ remote نسخة تانية من الـ repository على سيرفر. هتتعلم clone وpush وfetch وpull، وليه الـ push ساعات بيترفض، وإزاي الـ pull requests والـ forks بيخلّوا ناس غريبة تساهم بأمان، وإزاي تثبت انت مين."
+mission: "خطة الورشة على سيرفر مشترك، وزميلي لسه معدّل فيها. عايز آخد شغله، وأضيف شغلي، وأبعتها تاني، من غير ما حد يكتب فوق التاني. Git عنده أربع أوامر صغيرة للشغل ده، وطريقة مؤدبة تطلب بيها إن التغييرات تتقبل."
+minutes: 34
+needs: ["git-conflicts"]
+takeaways:
+  - "الـ **remote** نسخة تانية من الـ repository، غالبًا على سيرفر. اسمه المعتاد `origin`."
+  - "`git clone url` بينسخ repository كامل بتاريخه. `git push` **بيبعت** commits بتاعتك. `git fetch` **بينزّل** commits جديدة من غير ما يلمس ملفاتك. و`git pull` هو fetch زائد merge."
+  - "الـ push بيتـ**رفض** لو السيرفر فيه commits انت معندكش. اعمل pull الأول وبعدين push."
+  - "في مواقع زي GitHub بتقترح تغييراتك بـ**pull request**. ولو مش قادر تكتب في المشروع، بتعمل نسخة خاصة بيك منه اسمها **fork**."
+refs:
+  - { title: "Pro Git, ch. 2.5 and 5: Working with Remotes and Distributed Git", url: "https://git-scm.com/book/en/v2/Git-Basics-Working-with-Remotes", note: "clone وfetch وpull وpush وطرق الشغل حواليهم." }
+  - { title: "GitHub Docs: About pull requests", url: "https://docs.github.com/en/pull-requests", note: "الـ pull requests والـ forks بتشتغل إزاي على GitHub." }
+  - { title: "GitHub Docs: Connecting to GitHub with SSH", url: "https://docs.github.com/en/authentication/connecting-to-github-with-ssh", note: "الـ keys والـ tokens خطوة بخطوة." }
+---
+
+## محلي وبعيد
+
+لحد دلوقتي كل repository كان على جهازك بس. الـ **remote** نسخة في مكان تاني: GitHub أو GitLab أو سيرفر شركة، حتى فولدر تاني. Git بقواعده هو مبيعتبرش نسخة منهم "الحقيقية". بالعادة الناس بتتفق إن نسخة مشتركة واحدة هي الأساسية، والكل بيبعتلها.
+
+الـ remote الافتراضي اسمه **`origin`**. شغّل `git remote -v` وشوف بيشاور فين.
+
+## الأربع أوامر
+
+| الأمر | الاتجاه | بيعمل إيه |
+| --- | --- | --- |
+| `git clone url` | السيرفر ← انت | بينسخ الـ repository كله وبيجهّز `origin` |
+| `git push` | انت ← السيرفر | بيبعت commits الجديدة بتاعتك |
+| `git fetch` | السيرفر ← انت | بينزّل commits جديدة، بس **مبيغيّرش ملفاتك** |
+| `git pull` | السيرفر ← انت | `fetch` وبعدين `merge`: بينزّل ويجمع |
+
+الـ `fetch` هو الحريص: تقدر تبص على اللي اتغيّر (`git log origin/main`) قبل ما تقرر تدمج. والـ `pull` السريع. واسم `origin/main` ده **remote-tracking branch**: آخر ذكرى عند جهازك لمكان `main` على السيرفر.
+
+## جرّب: يوم شغل مشترك
+
+اتبع المهام الست بالترتيب. سيرفر التجربة جاهز.
+
+<Sim name="terminal" opts={{"cwd":".","tasks":[{"en":"Copy the shared project onto your computer with git clone","ar":"انسخ المشروع المشترك على جهازك بـ git clone","check":{"exists":"workshop/plan.txt"}},{"en":"Go into the new folder workshop","ar":"ادخل الفولدر الجديد workshop","check":{"cwd":"~/workshop"}},{"en":"Add a line to plan.txt and commit it","ar":"ضيف سطر في plan.txt واعمله commit","check":{"commits":3}},{"en":"Your teammate pushed while you worked. Press the Teammate button, then run git fetch","ar":"زميلك عمل push وانت شغّال. دوس زرار Teammate وبعدين شغّل git fetch","check":{"ran":"^git fetch"}},{"en":"Bring their work into yours with git pull","ar":"هات شغلهم جوّه شغلك بـ git pull","check":{"all":[{"ran":"^git pull"},{"exists":"notes.txt"}]}},{"en":"Now push your work to the shared copy","ar":"دلوقتي ابعت شغلك للنسخة المشتركة بـ push","check":{"all":[{"pushed":true},{"commits":4},{"ran":"^git push"}]}}],"servers":{"https://git.example/workshop.git":["mkdir w","cd w","git init","echo plan the table > plan.txt","git add .","git commit -m \"Start the plan\"","echo cut four legs >> plan.txt","git commit -am \"Add legs\"","git remote add origin {url}","git push origin main"]},"teammate":{"url":"https://git.example/workshop.git","file":"notes.txt","text":"call the supplier","msg":"Add notes"},"chips":["git clone https://git.example/workshop.git","cd workshop","echo paint it blue >> plan.txt","git commit -am \"Add paint\"","git push","git fetch","git pull","git log --oneline","git remote -v"],"solve":["git clone https://git.example/workshop.git","cd workshop","echo paint it blue >> plan.txt","git commit -am \"Add paint\"","!teammate","git push","git fetch","git pull","git push"]}} caption="دوس **Teammate** قبل ما تعمل push: حد تاني سبقك، وGit هيرفض لحد ما تعمل pull." />
+
+## ليه الـ push بيترفض
+
+انت وزميلك بدأتوا من نفس الـ commit. هو عمل push الأول. دلوقتي `main` على السيرفر **قدّام** بتاعك بشكل مش قادر يتبعه ببساطة. لو Git سمحلك تعمل push، هيمسح commit زميلك. عشان كده بيقول:
+
+```bash
+! [rejected]  main -> main (fetch first)
+```
+
+ده نظام أمان، مش error. الحل دايمًا واحد: **pull** (شغلهم بيوصل وبيتدمج مع شغلك، ممكن بـ conflict زي الدرس اللي فات)، وبعدين **push** تاني. وعمرك ما تحلها بـ `git push --force`. ده بيكتب فوق السيرفر عن قصد، ويمسح شغل زميلك عند الكل.
+
+## الـ Pull requests والـ forks
+
+في مشروع كبير مينفعش كل الناس تعمل push على `main`. مواقع الاستضافة ضافت فكرتين مش جزء من Git نفسه:
+
+1. **Fork**: بتعمل نسخة خاصة بيك من المشروع تحت حسابك. تقدر تعمل push فيها براحتك.
+2. **Pull request** (واسمه **merge request** في GitLab): بتطلب من أصحاب المشروع "لو سمحتوا اعملوا pull للـ branch بتاعي". هما بيقروا التغييرات ويعلّقوا ويطلبوا تعديلات، وبعدين يدمجوا.
+
+الدورة المعتادة: fork، وclone للـ fork بتاعك، وbranch، وcommit، وpush للـ branch، وافتح pull request. ولو انت في فريق بيقدر يكتب في المشروع، بتفوّت الـ fork وبتعمل push لـ branch على طول.
+
+## مواقع الاستضافة متقارنة
+
+| | GitHub | GitLab | Bitbucket | Gitea / Forgejo |
+| --- | --- | --- | --- | --- |
+| الاقتراح اسمه | Pull request | Merge request | Pull request | Pull request |
+| الأتمتة المدمجة | GitHub Actions | GitLab CI/CD، كاملة جدًا | Pipelines | Actions (بنفس الأسلوب) |
+| استضافة ذاتية | Enterprise بس | أيوه، نسخة مجانية | Data Center | أيوه، خفيف جدًا |
+| مشهور بإيه | أكبر مجتمع open source | الكل في واحد للشركة | بيشتغل مع Jira | سيرفرات صغيرة وخصوصية |
+
+**ليه مختلفين؟** كلهم بيستضيفوا Git repositories، والـ repository نفسه هو هو في كل مكان. بيتنافسوا على اللي حواليه: GitHub كبر حوالين ناس بتشارك كود عام، وGitLab حوالين منتج واحد للشركة كلها، وBitbucket حوالين أدوات Atlassian، وGitea حوالين إنه صغير وبتشغّله بنفسك. تقدر تنقل repository بينهم بـ `git remote set-url`، لأن التاريخ هو هو.
+
+## تثبت انت مين
+
+السيرفر لازم يعرف إنك مسموحلك تعمل push. طريقتين شائعتين:
+
+- **HTTPS مع token.** بتلزق **personal access token** (باسورد طويل متولّد، مش باسورد حسابك) مرة واحدة، وـ**credential helper** بيفتكره.
+- **SSH keys.** بتعمل زوج مفاتيح، وبتدّي النص **العام** للموقع، وبتحتفظ بالنص **الخاص** سري على جهازك. شكل الـ URL `git@host:user/repo.git` بيستخدم SSH.
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| فين الباسوردات بتتحفظ | `libsecret` أو credential cache | الـ Keychain | **Git Credential Manager** |
+| الـ SSH agent | `ssh-agent` | مدمج، بيستخدم الـ Keychain | خدمة OpenSSH أو Git Bash |
+
+**ليه الفرق؟** كل نظام تشغيل عنده مكان آمن يحفظ فيه الأسرار، فـ Git بيتوصّل بيه بدل ما يخترع حاجة. نادرًا هتحتاج تفكّر فيها بعد أول login.
+
+## نغوص أكتر: الـ origin بجد إيه؟
+
+الـ `origin` مجرد **اسم دلع** لـ URL، متخزّن في `.git/config`. ممكن يبقى عندك remotes كتير: `origin` للـ fork بتاعك و`upstream` للمشروع الأصلي. `git remote add upstream url` بيضيف واحد، و`git fetch upstream` بيخليك تحدّث الـ fork بتاعك من الأصلي.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تنسى الـ pull قبل الـ push.** هتاخد "rejected". اعمل pull وحل وبعدين push.
+- **`git push --force`.** بيكتب فوق السيرفر. استخدمه لوحده على branch خاص بيك بس.
+- **تعمل commit للأسرار.** أول ما password أو token يتعمله push، اعتبره **اتسرّب** وغيّره، حتى لو مسحت الملف بعدين.
+- **تعمل push لـ `main` على طول في مشروع مشترك.** استخدم branch وpull request عشان حد يراجع.
+
+</Note>
+
+<Note kind="life" title="الـ Remotes حواليك">
+
+- مستند مشترك أونلاين: جهازك فيه نسخة محلية، والمزامنة بتبعت تغييراتك وبتجيب تغييراتهم.
+- مكتبة عندها نسخة أم من كتاب: بتستلف نسخة (clone)، وبتكتب عليها ملاحظات، وبتبعت اقتراحات (pull request).
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "`git fetch` بيعمل إيه؟", o: ["بيبعت commits بتاعتك", "بينزّل commits جديدة من غير ما يغيّر ملفاتك", "بيمسح نسخة السيرفر", "بيدمج أوتوماتيك"], a: 1, why: "بتبص الأول قبل ما تدمج." },
+  { q: "الـ `git pull` متكوّن من إيه؟", o: ["`push` و`clone`", "`commit` و`push`", "`fetch` وبعدين `merge`", "`branch` و`switch`"], a: 2, why: "بينزّل وبعدين بيجمع." },
+  { q: "الـ push اترفض بـ \"fetch first\". تعمل إيه؟", o: ["`git push --force`", "تمسح الـ repository", "`git pull` وتحل أي conflict وبعدين `git push`", "تستنى يوم"], a: 2, why: "حد عمل push قبلك. هات شغله الأول." },
+  { q: "إيه هو الـ fork؟", o: ["branch في فولدرك", "نسخة خاصة بيك من مشروع حد تاني على موقع الاستضافة", "commit اتمسح", "merge conflict"], a: 1, why: "تقدر تعمل push في الـ fork براحتك." }]} />
+
+<Exercise title="تتبّع الشغل">
+
+عملت clone لمشروع، وعملت commit واحد وشغّلت `git push`. اترفض. زميلك كان عامل push لـ commit قبلك. اكتب الأمرين اللي بيصلّحوا الموضوع بالترتيب.
+<Fragment slot="solution">
+
+```bash
+git pull
+git push
+```
+
+الـ `git pull` بينزّل commit زميلك وبيدمجه مع بتاعك (وبتحل conflict لو فيه). بعدها الـ branch عندك فيه كل اللي على السيرفر، فـ `git push` بيتقبل.
+
+</Fragment>
+</Exercise>

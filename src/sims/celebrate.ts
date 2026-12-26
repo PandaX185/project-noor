@@ -4,7 +4,7 @@
 const COLORS = ['#ffc24b', '#6fdc9b', '#6cc9ff', '#ff9a76', '#cfa9ff', '#58e0c2'];
 
 export function celebrate(cx: number, cy: number) {
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('calm');
   const layer = document.createElement('div');
   layer.className = 'celebrate-layer';
   layer.setAttribute('aria-hidden', 'true');

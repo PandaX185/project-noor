@@ -1,0 +1,131 @@
+---
+summary: "Everyone has met files called report_final_v2_REAL.docx. Version control replaces that mess with a proper history: every change saved with a message, any older state one command away. Learn what Git is, the three places a change lives (working folder, staging area, repository), and make your first commits."
+mission: "The workshop has plans for a table, and three people have already edited them. Nobody knows which copy is the newest, who removed the legs, or why. I do not want to keep copies named final_v2. I want a machine that remembers every version and why it changed. Git is that machine."
+minutes: 30
+needs: ["cli-first"]
+takeaways:
+  - "**Version control** keeps a history of your project: a chain of snapshots called **commits**, each with a message, an author and a time."
+  - "Git has three places for a change: the **working folder** (your files), the **staging area** (what goes into the next commit) and the **repository** (the saved history)."
+  - "The basic loop is edit, `git add`, `git commit`. `git status` tells you where everything is, and `git log` shows the history."
+  - "A commit is a **snapshot of the whole project** plus a pointer to its parent, identified by a long hash such as `3f2a9c1`."
+refs:
+  - { title: "Pro Git (Scott Chacon and Ben Straub, free book)", url: "https://git-scm.com/book", note: "The reference book, chapters 1 and 2 match this lesson." }
+  - { title: "Git documentation: gittutorial", url: "https://git-scm.com/docs/gittutorial", note: "A short official tutorial for the first commit." }
+  - { title: "Linus Torvalds: Tech Talk on Git (2007)", url: "https://www.youtube.com/watch?v=4XpnKHJAok8", note: "Why Git was built the way it was, from its creator." }
+---
+
+## The problem Git solves
+
+Before version control, people copied folders: `plan`, `plan_old`, `plan_final`, `plan_final_REAL`. It breaks down fast:
+
+- Which copy is the latest? Who changed what, and **why**?
+- Two people edit the same file and one silently overwrites the other.
+- You break something and the working version was overwritten yesterday.
+
+A **version control system** fixes all three. It records every change you decide to keep, with a message in your own words, so you can go back to any earlier state, compare two states, and combine the work of several people.
+
+**Git** is the one nearly everyone uses. Linus Torvalds wrote it in 2005, in a few weeks, because the Linux kernel's thousands of contributors needed a fast tool that did not depend on a central server. It is free, and it runs on your computer, so you can work on a plane.
+
+## Three places for a change
+
+This is the most important picture in Git. A change travels through three places:
+
+1. The **working folder**: the ordinary files you edit.
+2. The **staging area** (also called the **index**): a waiting room where you choose exactly what goes into the next commit.
+3. The **repository**: the saved history, kept in a hidden `.git` folder.
+
+You move changes forward with two commands: `git add` (working folder → staging area) and `git commit` (staging area → repository). The staging area exists so that a commit can be **one clean idea**: you can fix two unrelated things in one afternoon and still make two separate commits.
+
+## Your first repository
+
+```bash
+git init                      # start a repository in this folder (creates .git)
+git status                    # what is new, changed, staged?
+git add plan.txt              # stage a file (or: git add . for everything)
+git commit -m "Add the plan"  # save a snapshot, with a message
+git log --oneline             # the history, newest first
+```
+
+Write messages that finish the sentence "This commit will...": *Add the plan*, *Fix the missing leg*. Your future self will search them.
+
+## Try it: make a history
+
+The panel on the right now has a new part: **Inside Git**. It shows the three places, and a drawing of your commits. Watch a file move from the left box to the middle box, and then become a dot.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","tasks":[{"en":"Start a repository here with git init","ar":"ابدأ repository هنا بـ git init","check":{"exists":".git"}},{"en":"Create plan.txt with a first line","ar":"اعمل plan.txt بأول سطر","check":{"exists":"plan.txt"}},{"en":"Run git status and see the file is untracked","ar":"شغّل git status وشوف إن الملف untracked","check":{"ran":"^git status"}},{"en":"Stage plan.txt with git add","ar":"حط plan.txt في الـ staging بـ git add","check":{"staged":1}},{"en":"Make your first commit","ar":"اعمل أول commit","check":{"commits":1}},{"en":"Add a second line to the plan and commit it again","ar":"ضيف سطر تاني في الخطة واعمل commit تاني","check":{"commits":2}},{"en":"Look at the history with git log","ar":"بُص على التاريخ بـ git log","check":{"ran":"^git log"}}],"chips":["git init","echo build a table > plan.txt","git status","git add plan.txt","git commit -m \"First plan\"","echo add four legs >> plan.txt","git commit -am \"Add the legs\"","git log --oneline"],"solve":["git init","echo build a table > plan.txt","git status","git add plan.txt","git commit -m \"First plan\"","echo add four legs >> plan.txt","git commit -am \"Add the legs\"","git log --oneline"]}} caption="Run `git status` after every step. It always tells you what to do next, in plain words." />
+
+## What a commit really is
+
+A commit is not "the changes". It is a **snapshot of every tracked file** at that moment, plus:
+
+- a **message**, an **author** and a **time**,
+- a pointer to its **parent** commit (the one before it), which is what makes a chain,
+- an **id**: a long hash such as `3f2a9c1e...`, computed from all of the above. Change anything, and the id changes, so history cannot be rewritten without everyone noticing.
+
+Git stores files by their **content**: two identical files are kept once. That is why snapshots are cheap, even though each commit looks like a full copy.
+
+```bash
+git log --oneline
+7d1e0aa Add the legs
+3f2a9c1 First plan
+```
+
+## Other tools, other designs
+
+| | Git | Mercurial | Subversion (SVN) | Perforce |
+| --- | --- | --- | --- | --- |
+| Design | **Distributed**: everyone has the full history | Distributed | **Centralised**: one server has the history | Centralised |
+| Works offline | Yes, almost everything | Yes | Needs the server to commit | Needs the server |
+| Branching | Cheap and constant | Cheap | Possible, heavier | Heavy, built for big files |
+| Typical home | Almost everywhere, open source and companies | Some large companies | Older projects | Games and huge binary assets |
+
+**Why do they differ?** Subversion (2000) fixed the first generation by having one trusted server, which is simple, but every commit needs the network and the server is a single point of failure. Git and Mercurial both appeared in 2005 when the Linux kernel lost its previous tool, and both chose a distributed design. Git won mostly because it was fast, handled huge histories and was cheap at branching, and because sites like GitHub made sharing easy. Perforce is still strong where projects contain enormous files such as game art, which Git handles poorly.
+
+## Installing and the small differences
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Install | `sudo apt install git` (or your distribution's package manager) | `xcode-select --install`, or Homebrew | **Git for Windows** (includes Git Bash) |
+| Line endings in text files | LF | LF | **CRLF**: Git can convert for you (`core.autocrlf`) |
+| Remembers your login | a credential helper | the Keychain | **Git Credential Manager** |
+
+Before your first commit, tell Git who you are, once: `git config --global user.name "Nour"` and `git config --global user.email "nour@example.com"`. The practice terminal here already knows.
+
+**Why the line-ending difference?** Windows inherited carriage return plus line feed (CRLF) from typewriters and teleprinters via DOS, while Unix chose the single line feed (LF). A file edited on both systems can look completely changed in Git, which is why teams agree on one setting.
+
+## Going deeper: Git is a content-addressed database
+
+Underneath the commands, Git is a simple database with four kinds of object, each named by the hash of its content: a **blob** (a file's contents), a **tree** (a folder: names pointing to blobs and other trees), a **commit** (a tree, a parent, a message) and a **tag**. A **branch** is just a small file holding one commit id. Everything else in Git, including branching and merging, is built from these few ideas, which is why the next lessons feel so lightweight.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Committing without staging.** `git commit` saves only what is staged. Run `git status` first, or use `git commit -am` for files Git already tracks.
+- **Vague messages.** "stuff" and "fix" are useless in six months. Say what and why.
+- **Committing everything.** Passwords, huge build folders and personal files do not belong in history, and are hard to remove once committed (the next lesson shows `.gitignore`).
+- **Running `git init` inside another repository.** Nested repositories confuse everything. Run `git status` before `git init` to check.
+
+</Note>
+
+<Note kind="life" title="Version control around you">
+
+- A document's "version history" in an online editor is version control, with less control.
+- A photographer keeping numbered contact sheets: each sheet is a snapshot, and the notes in the margin are the messages.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "After `git add plan.txt`, where does the change live?", o: ["In the repository", "In the staging area", "Only in the working folder", "On the server"], a: 1, why: "Staged changes wait for the next commit." },
+  { q: "What does `git commit` save?", o: ["All the files in the folder", "Whatever is in the staging area", "Only the last line you typed", "The staging area and the working folder"], a: 1, why: "Staging chooses what goes in." },
+  { q: "What is a commit made of?", o: ["Only a list of changes", "A snapshot of the project, a message, an author, a time and a parent", "A copy of the whole disk", "Just a number"], a: 1, why: "The parent pointer makes the chain." },
+  { q: "Why can Git work without internet?", o: ["It stores nothing", "Every copy of the repository holds the full history", "It uses a local server", "It cannot"], a: 1, why: "That is what distributed means." }]} />
+
+<Exercise title="name the places">
+
+You edited `menu.txt` and ran `git add menu.txt`. Then you edited `menu.txt` again. Which version will `git commit` save, and what does `git status` say about the file?
+<Fragment slot="solution">
+
+`git commit` saves the version you **staged** (the first edit). The second edit is only in the working folder, so `git status` lists `menu.txt` twice: once under "Changes to be committed" (the staged version) and once under "Changes not staged for commit" (the newer edit). To include the second edit, run `git add menu.txt` again.
+
+</Fragment>
+</Exercise>

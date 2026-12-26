@@ -1,0 +1,8 @@
+---
+import { levelOf } from '../data/levels';
+import type { Lang } from '../data/curriculum';
+interface Props { slug: string; lang: Lang; long?: boolean }
+const { slug, lang, long } = Astro.props;
+const lv = levelOf(slug);
+---
+<span class={`lvl lv${lv.n}`} title={lv.line[lang]}><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" set:html={lv.icon} /><b>{lv.name[lang]}</b>{long && <em>{lv.line[lang]}</em>}</span>

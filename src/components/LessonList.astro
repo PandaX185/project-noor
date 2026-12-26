@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import type { District, Lang } from '../data/curriculum';
 import { t, href } from '../data/ui';
+import LevelBadge from './LevelBadge.astro';
 const { lang, district: d } = Astro.props as { lang: Lang; district: District };
 const u = t(lang);
 const entries = new Map((await getCollection('lessons')).map((e) => [e.id, e]));
@@ -9,6 +10,6 @@ const entries = new Map((await getCollection('lessons')).map((e) => [e.id, e]));
 <ol class="list" data-d={d.id}>
   {d.lessons.map((l) => {
     const e = entries.get(`${lang}/${l.slug}`);
-    return <li><i data-slug={l.slug}></i>{e ? <a href={href(`${lang}/${d.id}/${l.slug}/`)}>{l.title[lang]}</a> : <span class="off">{l.title[lang]}</span>}<small>{e ? `${e.data.minutes} ${u.minutes}` : u.soon}</small></li>;
+    return <li><i data-slug={l.slug}></i>{e ? <a href={href(`${lang}/${d.id}/${l.slug}/`)}>{l.title[lang]}</a> : <span class="off">{l.title[lang]}</span>}<small>{e ? `${e.data.minutes} ${u.minutes}` : u.soon}</small><LevelBadge slug={l.slug} lang={lang} /></li>;
   })}
 </ol>

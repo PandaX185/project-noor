@@ -2,6 +2,7 @@
 import type { Lang } from '../data/curriculum';
 import { ARENA_CATEGORIES, ARENA_CHALLENGES, ARENA_HINTS } from '../data/arena';
 import Robot from './Robot.astro';
+import CodeSwitch from './CodeSwitch.astro';
 
 interface Props {
   lang: Lang;
@@ -20,6 +21,7 @@ const copy = {
   expected: lang === 'ar' ? 'المتوقع' : 'Expected',
   got: lang === 'ar' ? 'اللي طلع' : 'Got',
   error: lang === 'ar' ? 'خطأ' : 'Error',
+  timeout: lang === 'ar' ? 'الكود أخد وقت طويل جدًا وفضلت أستناه. غالبًا فيه loop مبتخلصش.' : 'The code ran for too long and was stopped. A loop probably never ends.',
   allPassed: lang === 'ar' ? 'عاش! كل الاختبارات نجحت واتحفظت.' : 'All tests passed! Challenge saved.',
   progress: lang === 'ar' ? 'تم حل' : 'Solved',
   of: lang === 'ar' ? 'من' : 'of',
@@ -28,6 +30,14 @@ const copy = {
   nourHintIntro: lang === 'ar' ? 'بص على التلميح ده:' : 'Look at this hint:',
   nourTry: lang === 'ar' ? 'جرّب تاني، انت قريب!' : 'Try again, you are close!',
   nourStart: lang === 'ar' ? 'يلا بينا! حل المشكلة دي خطوة بخطوة.' : 'Let us go! Solve this one step by step.',
+  inside: lang === 'ar' ? 'بص جوّه' : 'See inside',
+  insideTitle: lang === 'ar' ? 'بص جوّه الكود بتاعك' : 'See inside your code',
+  insideWith: lang === 'ar' ? 'شغّله مع' : 'Run it with',
+  insideOnly: lang === 'ar' ? 'الكود بتاعي بس' : 'only my code',
+  stepWord: lang === 'ar' ? 'خطوة' : 'Step',
+  first: lang === 'ar' ? 'أول خطوة' : 'First step', back: lang === 'ar' ? 'خطوة لورا' : 'Back', fwd: lang === 'ar' ? 'خطوة لقدام' : 'Next step', last: lang === 'ar' ? 'آخر خطوة' : 'Last step',
+  play: lang === 'ar' ? 'شغّل لوحده' : 'Play', pause: lang === 'ar' ? 'وقّف' : 'Pause', close: lang === 'ar' ? 'اقفل' : 'Close',
+  insideSay: lang === 'ar' ? 'دوس «خطوة لقدام» وأنا هقولك اللي بيحصل في كل سطر.' : 'Press Next step and I will tell you what happens on every line.',
   nourDone: lang === 'ar' ? 'عاش! حلّيتها!' : 'Brilliant — you solved it!',
 };
 ---
@@ -67,6 +77,8 @@ const copy = {
         <p id="arena-desc">{ARENA_CHALLENGES[0].description[l]}</p>
       </div>
 
+      <CodeSwitch lang={lang} />
+
       <div class="vscode" dir="ltr">
         <div class="vs-title">
           <span class="vs-dots" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -75,7 +87,7 @@ const copy = {
         </div>
         <div class="vs-tabs">
           <div class="vs-tab active">
-            <span class="vs-fic" aria-hidden="true">S</span>
+            <span class="vs-fic" id="ed-ic" aria-hidden="true">S</span>
             <span id="ed-filename">{ARENA_CHALLENGES[0].id}.sahl</span>
             <span class="vs-dirty" id="ed-dirty" hidden aria-hidden="true"></span>
             <span class="vs-close" aria-hidden="true">×</span>
@@ -111,7 +123,7 @@ const copy = {
             <span id="ed-pos">Ln 1, Col 1</span>
             <span>Spaces: 4</span>
             <span>UTF-8</span>
-            <span>Sahl</span>
+            <span id="ed-lang">Sahl</span>
             <span aria-hidden="true">🔔</span>
           </span>
         </div>
@@ -120,8 +132,23 @@ const copy = {
       <div class="arena-actions">
         <button type="button" id="arena-run" class="btn-primary">{copy.run}</button>
         <button type="button" id="arena-reset" class="btn-secondary">{copy.reset}</button>
+        <button type="button" id="arena-inspect" class="btn-secondary">{copy.inside}</button>
         <span id="arena-banner" class="arena-banner" aria-live="polite"></span>
       </div>
+
+      <section id="arena-inside" class="inside" hidden aria-label={copy.insideTitle}>
+        <div class="inside-head"><h3>{copy.insideTitle}</h3><label>{copy.insideWith} <select id="inside-test"></select></label><button type="button" id="inside-close" class="btn-secondary">{copy.close}</button></div>
+        <div id="inside-view" class="inside-view"></div>
+        <div class="inside-ctl" dir="ltr">
+          <button type="button" id="in-first" title={copy.first} aria-label={copy.first}>⏮</button>
+          <button type="button" id="in-back" title={copy.back} aria-label={copy.back}>◀</button>
+          <button type="button" id="in-play" aria-label={copy.play}>▶ {copy.play}</button>
+          <button type="button" id="in-fwd" title={copy.fwd} aria-label={copy.fwd}>{copy.fwd} ▶</button>
+          <button type="button" id="in-last" title={copy.last} aria-label={copy.last}>⏭</button>
+          <input type="range" id="in-range" min="-1" max="0" value="-1" aria-label={copy.stepWord} />
+          <span id="in-count" class="in-count"></span>
+        </div>
+      </section>
 
       <div id="arena-results" class="arena-results" aria-live="polite"></div>
     </div>
@@ -139,8 +166,13 @@ const copy = {
 
 <script>
   import { run, paint } from '../sims/mini';
+  import { runJs, paintJs } from '../sims/jsrun';
+  import { ARENA_JS_STARTERS, ARENA_JS_HINTS, ARENA_JS_DESC } from '../data/arena-js';
+  import { codeLang, setCodeLang, langInfo, type Code } from '../sims/code-lang';
   import { celebrateEl, nourCheer } from '../sims/celebrate';
   import { talk } from '../sims/nour';
+  import { touch } from '../sims/stats';
+  import { tracer, type Tracer } from '../sims/tracer';
   import { ARENA_CHALLENGES, ARENA_HINTS } from '../data/arena';
 
   const STORAGE_KEY = 'nour:arena:done';
@@ -181,6 +213,16 @@ const copy = {
     const filters = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-btn'));
 
     let current = ARENA_CHALLENGES[0];
+    let code: Code = codeLang();
+    const drafts = new Map<string, string>(); // what was typed, per language and exercise, so switching never loses work
+    const starterOf = (c: typeof current) => (code === 'js' ? ARENA_JS_STARTERS[c.id] ?? c.starter : c.starter);
+    const descOf = (c: typeof current) => (code === 'js' ? ARENA_JS_DESC[c.id]?.[l] : undefined) ?? c.description[l];
+    const hintOf = (c: typeof current) => (code === 'js' ? ARENA_JS_HINTS[c.id]?.[l] : undefined) ?? ARENA_HINTS[c.id]?.[l];
+    const draftKey = () => `${code}:${current.id}`;
+    const sw = root.querySelector<HTMLElement>('.cswitch')!;
+    const swBtns = Array.from(sw.querySelectorAll<HTMLButtonElement>('[data-code]'));
+    const swNote = sw.querySelector<HTMLElement>('.cs-note')!;
+    const inspectBtn = document.getElementById('arena-inspect') as HTMLButtonElement;
 
     /* --- editor chrome: highlighting, line numbers, smart keys --- */
 
@@ -198,7 +240,7 @@ const copy = {
       const lines = codeEl.value.split('\n');
       lines.forEach((line, i) => {
         if (i > 0) frag.appendChild(document.createTextNode('\n'));
-        for (const [cls, txt] of paint(line)) {
+        for (const [cls, txt] of (code === 'js' ? paintJs : paint)(line)) {
           if (cls) {
             const sp = document.createElement('span');
             sp.className = cls;
@@ -351,19 +393,23 @@ const copy = {
     }
 
     function setFileChrome(id: string) {
-      const name = id + '.sahl';
+      const name = id + '.' + langInfo(code).ext;
+      (document.getElementById('ed-ic') as HTMLElement).textContent = langInfo(code).icon;
+      (document.getElementById('ed-lang') as HTMLElement).textContent = langInfo(code).label;
+      codeEl.setAttribute('aria-label', lang === 'ar' ? `محرر كود ${langInfo(code).label}` : `${langInfo(code).label} code editor`);
       fileEl.textContent = name;
       crumbFileEl.textContent = name;
       titleEl2.textContent = name + ' — Nour Arena';
-      const m = current.starter.match(/function\s+([A-Za-z_][\w]*)/);
+      const m = starterOf(current).match(/function\s+([A-Za-z_][\w]*)/);
       crumbFnEl.textContent = m ? 'ƒ ' + m[1] : '';
-      dirtyEl.hidden = codeEl.value.replace(/\r\n/g, '\n').trimEnd() === current.starter.trimEnd();
+      dirtyEl.hidden = codeEl.value.replace(/\r\n/g, '\n').trimEnd() === starterOf(current).trimEnd();
     }
 
     function markDone(id: string) {
       const done = new Set(getDone());
       done.add(id);
       localStorage.setItem(STORAGE_KEY, JSON.stringify([...done]));
+      touch();
       paintDone();
     }
 
@@ -382,8 +428,8 @@ const copy = {
       if (!found) return;
       current = found;
       titleEl.textContent = found.title[l];
-      descEl.textContent = found.description[l];
-      codeEl.value = found.starter;
+      descEl.textContent = descOf(found);
+      codeEl.value = drafts.get(draftKey()) ?? starterOf(found);
       codeEl.scrollTop = 0;
       renderHL();
       setFileChrome(id);
@@ -409,7 +455,8 @@ const copy = {
     });
 
     resetBtn.addEventListener('click', () => {
-      codeEl.value = current.starter;
+      drafts.delete(draftKey());
+      codeEl.value = starterOf(current);
       renderHL();
       setFileChrome(current.id);
       bannerEl.textContent = '';
@@ -418,9 +465,9 @@ const copy = {
     });
 
     hintBtn.addEventListener('click', () => {
-      const hint = ARENA_HINTS[current.id];
+      const hint = hintOf(current);
       if (!hint) return;
-      hintText.textContent = hint[l];
+      hintText.textContent = hint;
       hintText.hidden = false;
       hintBtn.disabled = true;
       hintBtn.textContent = copy.hintUsed;
@@ -428,15 +475,31 @@ const copy = {
       if (nourFace) talk(nourFace as unknown as Element, 1600);
     });
 
-    runBtn.addEventListener('click', () => {
+    runBtn.addEventListener('click', async () => {
       const src = codeEl.value;
-      let passed = 0;
+      const asked = code;
       resultsEl.innerHTML = '';
+      (runBtn as HTMLButtonElement).disabled = true;
 
-      for (const test of current.tests) {
-        const trace = run(`${src}\n${test.call}`);
-        const actual = trace.out[trace.out.length - 1] ?? '';
-        const ok = !trace.error && actual === test.expected;
+      // One row per test: what came out, and the error if there was one. Sahl runs here; JavaScript runs in a worker.
+      type Row = { actual: string; error: string | null };
+      let rows: Row[];
+      if (asked === 'js') {
+        const res = await runJs(src, current.tests.map((t) => t.call));
+        rows = res.map((r) => ({ actual: r.out, error: r.timeout ? copy.timeout : r.error }));
+      } else {
+        rows = current.tests.map((test) => {
+          const trace = run(`${src}\n${test.call}`);
+          return { actual: trace.out[trace.out.length - 1] ?? '', error: trace.error ? `(L${trace.error.line}): ${trace.error.msg[l]}` : null };
+        });
+      }
+      (runBtn as HTMLButtonElement).disabled = false;
+      if (asked !== code) return; // the language was switched while the tests ran
+
+      let passed = 0;
+      current.tests.forEach((test, i) => {
+        const { actual, error } = rows[i];
+        const ok = !error && actual === test.expected;
         if (ok) passed++;
 
         const row = document.createElement('div');
@@ -452,15 +515,15 @@ const copy = {
 
         const detail = document.createElement('span');
         detail.className = 'test-detail';
-        if (trace.error) {
-          detail.textContent = `${copy.error} (L${trace.error.line}): ${trace.error.msg[l]}`;
+        if (error) {
+          detail.textContent = asked === 'js' ? error : `${copy.error} ${error}`;
         } else if (!ok) {
           detail.textContent = `${copy.expected}: ${test.expected} · ${copy.got}: ${actual || '—'}`;
         }
 
         row.append(badge, label, detail);
         resultsEl.appendChild(row);
-      }
+      });
 
       const fails = current.tests.length - passed;
       errEl.textContent = fails === 0 ? '⊗ 0  ⚠ 0' : `⊗ ${fails}  ⚠ 0`;
@@ -481,11 +544,72 @@ const copy = {
       }
     });
 
-    codeEl.value = current.starter;
+    /* --- language switch: Sahl or JavaScript, same exercise --- */
+    function applyCode(next: Code, save = true) {
+      if (save) drafts.set(draftKey(), codeEl.value);
+      code = next; setCodeLang(next);
+      swBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.code === next)));
+      swNote.textContent = swNote.dataset[next] || '';
+      inspectBtn.hidden = next !== 'sahl'; // the step-by-step viewer only understands Sahl
+      if (next !== 'sahl') { stopPlay(); panel.hidden = true; }
+      descEl.textContent = descOf(current);
+      codeEl.value = drafts.get(draftKey()) ?? starterOf(current);
+      codeEl.scrollTop = 0;
+      renderHL(); setFileChrome(current.id);
+      bannerEl.textContent = ''; bannerEl.className = 'arena-banner'; resultsEl.innerHTML = '';
+      hintText.hidden = true; hintBtn.disabled = false; hintBtn.textContent = copy.hintBtn;
+    }
+    swBtns.forEach((b) => b.addEventListener('click', () => { if (b.dataset.code !== code) applyCode(b.dataset.code as Code); }));
+    codeEl.addEventListener('input', () => drafts.set(draftKey(), codeEl.value));
+
+    /* --- See inside: step through any code, with memory and Nour narrating --- */
+    const panel = document.getElementById('arena-inside')!;
+    const inView = document.getElementById('inside-view')!;
+    const inSel = document.getElementById('inside-test') as HTMLSelectElement;
+    const range = document.getElementById('in-range') as HTMLInputElement;
+    const countEl2 = document.getElementById('in-count')!;
+    const playBtn = document.getElementById('in-play') as HTMLButtonElement;
+    let tr: Tracer | null = null, timer = 0;
+    const lastStep = () => (tr ? tr.trace.snaps.length - 1 : -1);
+    function stopPlay() { clearInterval(timer); timer = 0; playBtn.textContent = '▶ ' + copy.play; }
+    function goTo(n: number) {
+      if (!tr) return;
+      n = Math.max(-1, Math.min(lastStep(), n)); tr.go(n); range.value = String(n);
+      countEl2.textContent = `${copy.stepWord} ${n + 1} / ${lastStep() + 1}`;
+      if (n >= lastStep()) stopPlay();
+    }
+    function buildInside() {
+      stopPlay();
+      const call = inSel.value;
+      const src = call ? `${codeEl.value}\n${call}` : codeEl.value;
+      tr = tracer(l, src, { heap: true, note: (text, bad) => { sayText.textContent = text; if (nourFace) { talk(nourFace as unknown as Element, 900); } hintText.hidden = true; if (bad && nourFace) window.dispatchEvent(new CustomEvent('nour:feel', { detail: { mood: 'oops', ms: 1500 } })); } });
+      inView.replaceChildren(tr.el); range.min = '-1'; range.max = String(lastStep()); sayText.textContent = copy.insideSay; goTo(-1);
+    }
+    function openInside() {
+      inSel.replaceChildren(...[{ call: '', label: copy.insideOnly }, ...current.tests.map((t) => ({ call: t.call, label: t.call }))].map((o) => { const e = document.createElement('option'); e.value = o.call; e.textContent = o.label; return e; }));
+      inSel.selectedIndex = current.tests.length ? 1 : 0;
+      panel.hidden = false; buildInside(); panel.scrollIntoView({ block: 'nearest', behavior: document.documentElement.classList.contains('calm') ? 'auto' : 'smooth' });
+    }
+    document.getElementById('arena-inspect')!.addEventListener('click', openInside);
+    document.getElementById('inside-close')!.addEventListener('click', () => { stopPlay(); panel.hidden = true; });
+    inSel.addEventListener('change', buildInside);
+    document.getElementById('in-first')!.addEventListener('click', () => { stopPlay(); goTo(-1); });
+    document.getElementById('in-back')!.addEventListener('click', () => { stopPlay(); goTo((tr?.at() ?? -1) - 1); });
+    document.getElementById('in-fwd')!.addEventListener('click', () => { stopPlay(); goTo((tr?.at() ?? -1) + 1); });
+    document.getElementById('in-last')!.addEventListener('click', () => { stopPlay(); goTo(lastStep()); });
+    range.addEventListener('input', () => { stopPlay(); goTo(Number(range.value)); });
+    playBtn.addEventListener('click', () => {
+      if (timer) { stopPlay(); return; }
+      if (!tr) return; if (tr.at() >= lastStep()) goTo(-1);
+      playBtn.textContent = '⏸ ' + copy.pause; timer = window.setInterval(() => goTo((tr?.at() ?? -1) + 1), 650);
+    });
+    // Changing the exercise closes the old trace.
+    items.forEach((btn) => btn.addEventListener('click', () => { stopPlay(); panel.hidden = true; }));
+
     paintDone();
-    renderHL();
-    setFileChrome(current.id);
+    applyCode(code, false);
     codeEl.addEventListener('input', () => setFileChrome(current.id));
+    swBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.code === code)));
 
     // Deep link: /arena/?exercise=<id> (used from the end of lessons).
     const wanted = new URLSearchParams(location.search).get('exercise');
@@ -499,6 +623,16 @@ const copy = {
 </script>
 
 <style>
+  .inside { margin-top: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 14px; }
+  .inside-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+  .inside-head h3 { font-size: 1.05rem; margin-inline-end: auto; }
+  .inside-head select { background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: 0.85rem var(--mono); max-width: 46vw; }
+  .inside-view { overflow-x: auto; }
+  .inside-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .inside-ctl button { background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 40px; font: inherit; }
+  .inside-ctl button:hover { border-color: var(--accent); }
+  .inside-ctl input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+  .in-count { color: var(--muted); font: 0.85rem var(--mono); min-width: 7em; }
   .arena {
     margin-top: 1.5rem;
   }

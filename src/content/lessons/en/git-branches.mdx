@@ -1,0 +1,118 @@
+---
+summary: "A branch lets you try an idea without touching the working version. If the idea is good, you merge it in. If not, you throw it away and nothing was harmed. Learn what a branch really is (a tiny label), how to create, switch and merge, and the two kinds of merge."
+mission: "I want to add a salad to the workshop menu, but the menu must keep working while I experiment. Copying the folder is the old way. Git has a better one: a branch is a second line of history that starts from here and can come back later."
+minutes: 32
+needs: ["git-history"]
+takeaways:
+  - "A **branch** is just a **label that points at one commit**. Making one costs almost nothing, so use them freely."
+  - "`HEAD` says which branch you are on. A new commit moves the branch you are on forward."
+  - "`git switch -c name` makes a branch and moves onto it. `git switch name` moves between branches. `git branch` lists them."
+  - "`git merge name` brings another branch into the one you are on. If nothing new happened here, Git just **slides the label forward** (fast-forward). If both sides changed, Git makes a **merge commit** with two parents."
+refs:
+  - { title: "Pro Git, ch. 3: Git Branching", url: "https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell", note: "Branches explained with pictures, from the Git authors." }
+  - { title: "Learn Git Branching (interactive)", url: "https://learngitbranching.js.org", note: "A free visual game for practising branches." }
+  - { title: "Atlassian: Comparing Git workflows", url: "https://www.atlassian.com/git/tutorials/comparing-workflows", note: "Trunk-based, feature branches and Gitflow side by side." }
+---
+
+## The idea, with a story
+
+Imagine the menu is finished and customers read it every day. You want to try a salad. If you edit the menu directly and change your mind halfway, customers see a half-written menu.
+
+So you take a **copy of history** to play in. That is a branch. The customers keep the main menu. You experiment on your branch. When it is good, you add it to the main one. If it is bad, you delete your branch and nobody ever knew.
+
+## A branch is a sticky note
+
+This surprises most beginners, so read it slowly. Git does **not** copy your files for a branch. A branch is a **sticky note with one commit's name on it**. That is all: about 40 characters in a tiny file.
+
+- `main` is a sticky note on your latest commit.
+- You make a branch called `salad`: Git puts a second sticky note on the same commit.
+- `HEAD` is a pointer to the sticky note you are standing on.
+- You commit. The note you are standing on moves to the new commit. The other note stays behind.
+
+That is why making a branch is instant, even in a project with a million lines.
+
+## The commands
+
+```bash
+git branch                # list branches (the * marks where you are)
+git switch -c salad       # make a branch called salad and move onto it
+git switch main           # go back to main
+git merge salad           # bring salad into the branch you are on
+git branch -d salad       # delete a branch you have merged
+```
+
+Older tutorials use `git checkout` for switching. It still works. `git switch` was added later because `checkout` did too many unrelated things.
+
+When you switch branches, Git **changes the files in your folder** to match that branch. That is the first time it feels like magic: a file you made on `salad` disappears when you go back to `main`, and returns when you come back.
+
+## Try it: the easy merge
+
+Do the five tasks in order. After each command, look at the **Inside Git** panel.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo soup > menu.txt","git add .","git commit -m \"Start the menu\""],"tasks":[{"en":"Make a new branch called salad and move onto it","ar":"اعمل branch جديد اسمه salad وانقل عليه","check":{"all":[{"hasBranch":"salad"},{"branch":"salad"}]}},{"en":"Add a line to menu.txt and commit it on salad","ar":"ضيف سطر في menu.txt واعمله commit على salad","check":{"all":[{"branch":"salad"},{"commits":2}]}},{"en":"Go back to main. Notice the salad line is gone from menu.txt","ar":"ارجع لـ main. لاحظ إن سطر الـ salad اختفى من menu.txt","check":{"all":[{"branch":"main"},{"ran":"^git (switch|checkout) main"}]}},{"en":"Merge salad into main","ar":"اعمل merge لـ salad جوّه main","check":{"all":[{"branch":"main"},{"contains":["menu.txt","salad"]}]}},{"en":"Delete the branch salad, you do not need it any more","ar":"امسح الـ branch اسمه salad، مبقاش محتاجه","check":{"noBranch":"salad"}}],"chips":["git branch","git switch -c salad","echo salad >> menu.txt","git commit -am \"Add salad\"","git switch main","cat menu.txt","git merge salad","git branch -d salad"],"solve":["git switch -c salad","echo salad >> menu.txt","git commit -am \"Add salad\"","git switch main","cat menu.txt","git merge salad","git branch -d salad"]}} caption="Watch the two labels in **Inside Git**. The branch name moves when you commit, and `main` stays put until you merge." />
+
+## Two kinds of merge
+
+When you run `git merge salad` while standing on `main`, Git asks one question: **did main move since salad started?**
+
+1. **No, main stayed still.** Then `salad` is just `main` plus some extra commits in a straight line. Git simply **slides the `main` label forward** to the same place as `salad`. No new commit. This is called a **fast-forward**.
+2. **Yes, both moved.** The two lines have gone different ways. Git builds a **merge commit**: a new commit that has **two parents**, one from each line, and combines their changes.
+
+## Try it: when both sides moved
+
+Here `main` got a bread file while `drinks` got a drinks file.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo soup > menu.txt","git add .","git commit -m \"Start the menu\"","git switch -c drinks","echo juice > drinks.txt","git add .","git commit -m \"Add drinks\"","git switch main","echo bread > bread.txt","git add .","git commit -m \"Add bread\""],"tasks":[{"en":"Look at the files on main (ls). There is bread, but no drinks yet","ar":"بُص على الملفات في main (ls). فيه bread، لكن مفيش drinks لسه","check":{"ran":"^ls"}},{"en":"Merge drinks into main. This time Git has to make a merge commit","ar":"اعمل merge لـ drinks جوّه main. المرة دي Git لازم يعمل merge commit","check":{"mergeCommit":true}},{"en":"Check that both drinks.txt and bread.txt exist now","ar":"اتأكد إن drinks.txt و bread.txt الاتنين موجودين دلوقتي","check":{"all":[{"exists":"drinks.txt"},{"exists":"bread.txt"},{"ran":"^ls"},{"mergeCommit":true}]}}],"chips":["ls","git log --oneline","git merge drinks -m \"Merge drinks\"","ls"],"solve":["ls","git merge drinks -m \"Merge drinks\"","ls"]}} caption="Here both branches moved, so Git cannot just slide the pointer. It makes a new commit with two parents." />
+
+If both branches had changed the **same line** of the same file, Git could not decide alone. That is a **conflict**, and the next lesson is all about it. Today the two branches touched different files, so the merge is automatic.
+
+## How teams use branches
+
+| Style | How it works | Who uses it |
+| --- | --- | --- |
+| **Trunk-based** | Everyone merges into `main` several times a day, with very short branches | Google, many fast-moving web teams |
+| **GitHub flow** | One short branch per feature, opened as a pull request, merged to `main` and deployed | Most open source projects and start-ups |
+| **Gitflow** | Long-lived `develop` and `release` branches next to `main` | Teams that ship numbered versions, such as desktop software |
+
+**Why do they differ?** It is a question of how often you release and how much you can afford to break. A website can deploy ten times a day, so tiny branches and constant merging keep conflicts small. Software that ships as version 4.2 on a disk or an app store needs a calm release branch to fix bugs while new work continues. Git does not care: they are all the same sticky notes used in different habits.
+
+## Other tools
+
+In **Subversion** a branch is a whole copy of a folder inside the repository, which is why branching there is rare and heavy. **Mercurial** has named branches and lighter "bookmarks". Git's cheap sticky-note branches are one of the biggest reasons it won.
+
+## Going deeper: HEAD, and the detached state
+
+`HEAD` normally points at a branch name, and the branch name points at a commit. If you check out a commit directly, for example `git switch --detach 3f2a9c1`, `HEAD` points straight at a commit with no branch. This is called a **detached HEAD**. It is fine for looking around, but any commit you make there has no sticky note, and will be lost once you leave. If you want to keep it, run `git switch -c rescue` before you go.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Committing on the wrong branch.** Run `git branch` or `git status` before you start, the same way you check which tab you are typing in.
+- **Switching with uncommitted changes.** Git may refuse, or carry the changes along. Commit them first, or stash them (next lesson).
+- **Merging the wrong way round.** You stand on the branch that **receives**. To bring `salad` into `main`, first `git switch main`, then `git merge salad`.
+- **Keeping branches for months.** The longer two branches live apart, the harder they are to merge. Merge small and often.
+
+</Note>
+
+<Note kind="life" title="Branches around you">
+
+- A writer keeps `final.docx` safe and drafts a risky new chapter in a copy. If it works, they paste it in.
+- A film editor tries an alternate ending as a separate cut. The main cut is never touched until the director agrees.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What is a Git branch?", o: ["A full copy of all your files", "A label that points to one commit", "A separate repository", "A backup on the server"], a: 1, why: "Branches are tiny, which is why they are cheap." },
+  { q: "You are on `salad` and commit. What moves?", o: ["`main`", "Both `main` and `salad`", "Only `salad`, the branch you are on", "Nothing"], a: 2, why: "The branch you are standing on moves forward." },
+  { q: "When does Git do a fast-forward?", o: ["When there are conflicts", "When the branch you are on has not moved since the other branch started", "Always", "Never"], a: 1, why: "The label can just slide forward in a straight line." },
+  { q: "You want `salad` inside `main`. What do you run?", o: ["`git merge main` while on `salad`", "`git switch main`, then `git merge salad`", "`git branch salad`", "`git delete salad`"], a: 1, why: "You stand on the branch that receives." }]} />
+
+<Exercise title="name the result">
+
+`main` has commits A, B. You branch `fix` from B and add C. Meanwhile nobody touches `main`. You merge `fix` into `main`. Is it a fast-forward or a merge commit, and where does `main` point afterwards?
+<Fragment slot="solution">
+
+It is a **fast-forward**. `main` never moved after B, so Git just slides the `main` label forward from B to C. There is no new commit, and `main` points at C.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,118 @@
+---
+summary: "الـ branch بيخليك تجرّب فكرة من غير ما تلمس النسخة الشغّالة. لو الفكرة حلوة بتدمجها، ولو وحشة بترميها ومحدش اتأذى. هتتعلم الـ branch بجد يعني إيه (علامة صغيرة)، وإزاي تعمل وتنقل وتدمج، وأنهي نوعين من الـ merge."
+mission: "عايز أضيف سلطة لمنيو الورشة، بس المنيو لازم يفضل شغّال وانا بجرّب. نسخ الفولدر طريقة قديمة. Git عنده طريقة أحسن: الـ branch خط تاني من التاريخ بيبدأ من هنا، وممكن يرجع يتدمج بعدين."
+minutes: 32
+needs: ["git-history"]
+takeaways:
+  - "الـ **branch** مجرد **علامة بتشاور على commit واحد**. عمل واحد تقريبًا ببلاش، فاستخدمهم براحتك."
+  - "الـ `HEAD` بيقولك انت واقف على أنهي branch. أي commit جديد بيحرّك الـ branch اللي انت واقف عليه لقدام."
+  - "`git switch -c name` بيعمل branch وينقلك عليه. و`git switch name` بينقلك بين الـ branches. و`git branch` بيعرضهم."
+  - "`git merge name` بيجيب branch تاني جوّه اللي انت واقف عليه. لو مفيش حاجة جديدة هنا، Git بيعمل **زحلقة للعلامة** لقدام (fast-forward). ولو الاتنين اتغيّروا، بيعمل **merge commit** ليه أبوين."
+refs:
+  - { title: "Pro Git, ch. 3: Git Branching", url: "https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell", note: "الـ branches متشرحة بالصور من كاتبي Git." }
+  - { title: "Learn Git Branching (interactive)", url: "https://learngitbranching.js.org", note: "لعبة مجانية بالصور لتتمرن على الـ branches." }
+  - { title: "Atlassian: Comparing Git workflows", url: "https://www.atlassian.com/git/tutorials/comparing-workflows", note: "مقارنة بين الـ trunk-based والـ feature branches والـ Gitflow." }
+---
+
+## الفكرة بحكاية
+
+تخيّل المنيو خلص والزباين بيقروه كل يوم. انت عايز تجرّب سلطة. لو عدّلت المنيو على طول وغيّرت رأيك في النص، الزباين هيشوفوا منيو نصه مكتوب.
+
+فانت بتاخد **نسخة من التاريخ** تلعب فيها. ده الـ branch. الزباين بيفضلوا على المنيو الأساسي. وانت بتجرّب على الـ branch بتاعك. لما يبقى حلو بتضيفه للأساسي. ولو وحش بتمسح الـ branch ومحدش يعرف.
+
+## الـ branch ورقة لاصقة
+
+دي بتفاجئ أغلب المبتدئين، فاقراها براحة. Git **مش** بينسخ ملفاتك للـ branch. الـ branch **ورقة لاصقة مكتوب عليها اسم commit واحد**. بس كده: حوالي 40 حرف في ملف صغير.
+
+- `main` ورقة لاصقة على آخر commit.
+- تعمل branch اسمه `salad`: Git بيحط ورقة تانية على نفس الـ commit.
+- الـ `HEAD` مؤشر على الورقة اللي انت واقف عليها.
+- تعمل commit. الورقة اللي واقف عليها بتتنقل للـ commit الجديد. والورقة التانية بتفضل مكانها.
+
+عشان كده عمل branch لحظي، حتى في مشروع فيه مليون سطر.
+
+## الأوامر
+
+```bash
+git branch                # list branches (the * marks where you are)
+git switch -c salad       # make a branch called salad and move onto it
+git switch main           # go back to main
+git merge salad           # bring salad into the branch you are on
+git branch -d salad       # delete a branch you have merged
+```
+
+الشروحات القديمة بتستخدم `git checkout` للنقل. لسه شغّال. بس `git switch` اتضاف بعدين لأن `checkout` كان بيعمل حاجات كتير مش شبه بعض.
+
+لما بتنقل بين الـ branches، Git **بيغيّر الملفات في فولدرك** عشان تطابق الـ branch ده. ودي أول مرة تحس إنها سحر: ملف عملته على `salad` بيختفي لما ترجع لـ `main`، وبيرجع لما تيجي تاني.
+
+## جرّب: الـ merge السهل
+
+اعمل الخمس مهام بالترتيب. وبعد كل أمر بُص على لوحة **Inside Git**.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo soup > menu.txt","git add .","git commit -m \"Start the menu\""],"tasks":[{"en":"Make a new branch called salad and move onto it","ar":"اعمل branch جديد اسمه salad وانقل عليه","check":{"all":[{"hasBranch":"salad"},{"branch":"salad"}]}},{"en":"Add a line to menu.txt and commit it on salad","ar":"ضيف سطر في menu.txt واعمله commit على salad","check":{"all":[{"branch":"salad"},{"commits":2}]}},{"en":"Go back to main. Notice the salad line is gone from menu.txt","ar":"ارجع لـ main. لاحظ إن سطر الـ salad اختفى من menu.txt","check":{"all":[{"branch":"main"},{"ran":"^git (switch|checkout) main"}]}},{"en":"Merge salad into main","ar":"اعمل merge لـ salad جوّه main","check":{"all":[{"branch":"main"},{"contains":["menu.txt","salad"]}]}},{"en":"Delete the branch salad, you do not need it any more","ar":"امسح الـ branch اسمه salad، مبقاش محتاجه","check":{"noBranch":"salad"}}],"chips":["git branch","git switch -c salad","echo salad >> menu.txt","git commit -am \"Add salad\"","git switch main","cat menu.txt","git merge salad","git branch -d salad"],"solve":["git switch -c salad","echo salad >> menu.txt","git commit -am \"Add salad\"","git switch main","cat menu.txt","git merge salad","git branch -d salad"]}} caption="بص على العلامتين في **Inside Git**. اسم الـ branch بيتحرك لما تعمل commit، و`main` بيفضل مكانه لحد ما تعمل merge." />
+
+## نوعين من الـ merge
+
+لما بتشغّل `git merge salad` وانت واقف على `main`، Git بيسأل سؤال واحد: **هل main اتحرك من وقت ما salad بدأ؟**
+
+1. **لأ، main ثابت.** يبقى `salad` هو `main` زائد كام commit في خط مستقيم. Git ببساطة **بيزحلق علامة `main`** لقدام لنفس مكان `salad`. مفيش commit جديد. وده اسمه **fast-forward**.
+2. **أيوه، الاتنين اتحركوا.** الخطين مشيوا في اتجاهين. Git بيبني **merge commit**: commit جديد ليه **أبوين**، واحد من كل خط، وبيجمع تغييراتهم.
+
+## جرّب: لما الاتنين يتحركوا
+
+هنا `main` اتضاف فيه ملف bread، و`drinks` اتضاف فيه ملف drinks.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo soup > menu.txt","git add .","git commit -m \"Start the menu\"","git switch -c drinks","echo juice > drinks.txt","git add .","git commit -m \"Add drinks\"","git switch main","echo bread > bread.txt","git add .","git commit -m \"Add bread\""],"tasks":[{"en":"Look at the files on main (ls). There is bread, but no drinks yet","ar":"بُص على الملفات في main (ls). فيه bread، لكن مفيش drinks لسه","check":{"ran":"^ls"}},{"en":"Merge drinks into main. This time Git has to make a merge commit","ar":"اعمل merge لـ drinks جوّه main. المرة دي Git لازم يعمل merge commit","check":{"mergeCommit":true}},{"en":"Check that both drinks.txt and bread.txt exist now","ar":"اتأكد إن drinks.txt و bread.txt الاتنين موجودين دلوقتي","check":{"all":[{"exists":"drinks.txt"},{"exists":"bread.txt"},{"ran":"^ls"},{"mergeCommit":true}]}}],"chips":["ls","git log --oneline","git merge drinks -m \"Merge drinks\"","ls"],"solve":["ls","git merge drinks -m \"Merge drinks\"","ls"]}} caption="هنا الـ branches الاتنين اتحركوا، فـ Git مينفعش يزحلق المؤشر وخلاص. بيعمل commit جديد ليه أبوين." />
+
+ولو الـ branchين غيّروا **نفس السطر** في نفس الملف، Git مش هيقدر يقرر لوحده. ده **conflict**، والدرس الجاي كله عنه. النهارده الاتنين لمسوا ملفات مختلفة، فالـ merge أوتوماتيك.
+
+## الفرق بتستخدم الـ branches إزاي
+
+| الأسلوب | بيشتغل إزاي | مين بيستخدمه |
+| --- | --- | --- |
+| **Trunk-based** | الكل بيدمج في `main` كذا مرة في اليوم، بـ branches قصيرة جدًا | Google وفرق ويب كتير سريعة |
+| **GitHub flow** | branch قصير لكل feature، بيتفتح كـ pull request، وبيتدمج في `main` وبيتنشر | أغلب مشاريع الـ open source والشركات الناشئة |
+| **Gitflow** | branches طويلة العمر اسمها `develop` و`release` جنب `main` | فرق بتصدر نسخ مرقّمة، زي برامج الديسكتوب |
+
+**ليه مختلفين؟** المسألة كام مرة بتصدر، وقد إيه تقدر تكسر. موقع ممكن يتنشر عشر مرات في اليوم، فالـ branches الصغيرة والدمج المستمر بيخلّوا الـ conflicts صغيرة. برنامج بيتصدر كنسخة 4.2 على اسطوانة أو في متجر محتاج branch إصدار هادي يتصلّح فيه الـ bugs والشغل الجديد ماشي. Git مش فارق معاه: كلهم نفس الأوراق اللاصقة بعادات مختلفة.
+
+## الأدوات التانية
+
+في **Subversion** الـ branch نسخة كاملة من فولدر جوّه الـ repository، عشان كده عملها نادر وتقيل. و**Mercurial** عنده named branches و"bookmarks" أخف. والـ branches اللي زي الورق اللاصق الرخيصة في Git من أكبر أسباب إنه كسب.
+
+## نغوص أكتر: الـ HEAD وحالة الـ detached
+
+الـ `HEAD` عادةً بيشاور على اسم branch، واسم الـ branch بيشاور على commit. لو عملت checkout لـ commit مباشرةً، زي `git switch --detach 3f2a9c1`، الـ `HEAD` بيشاور على commit على طول من غير branch. دي اسمها **detached HEAD**. مفيدة للفرجة، بس أي commit تعمله هناك مالوش ورقة لاصقة، وهيضيع لما تمشي. لو عايز تحتفظ بيه، شغّل `git switch -c rescue` قبل ما تمشي.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تعمل commit على branch غلط.** شغّل `git branch` أو `git status` قبل ما تبدأ، زي ما بتتأكد انت بتكتب في أنهي تاب.
+- **تنقل وفيه تغييرات مش committed.** Git ممكن يرفض، أو ياخد التغييرات معاك. اعمل commit الأول أو stash (الدرس الجاي).
+- **تدمج بالعكس.** انت بتقف على الـ branch **اللي هيستقبل**. عشان تجيب `salad` جوّه `main`، اعمل `git switch main` الأول، وبعدين `git merge salad`.
+- **تسيب الـ branches شهور.** كل ما الـ branchين يبعدوا عن بعض أكتر، دمجهم أصعب. ادمج صغير وكتير.
+
+</Note>
+
+<Note kind="life" title="الـ Branches حواليك">
+
+- كاتب بيسيب `final.docx` في أمان وبيكتب فصل جديد مخاطرة في نسخة. لو نجح بيلزقه.
+- مونتير بيجرّب نهاية بديلة كنسخة منفصلة. والنسخة الأساسية متتلمسش لحد ما المخرج يوافق.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه هو الـ branch في Git؟", o: ["نسخة كاملة من كل ملفاتك", "علامة بتشاور على commit واحد", "repository منفصل", "نسخة احتياطية على السيرفر"], a: 1, why: "الـ branches صغيرة جدًا، وعشان كده رخيصة." },
+  { q: "انت على `salad` وعملت commit. إيه اللي اتحرك؟", o: ["`main`", "`main` و`salad` الاتنين", "`salad` بس، الـ branch اللي واقف عليه", "مفيش حاجة"], a: 2, why: "الـ branch اللي واقف عليه بيتحرك لقدام." },
+  { q: "إمتى Git بيعمل fast-forward؟", o: ["لما يبقى فيه conflicts", "لما الـ branch اللي انت عليه ميتحركش من وقت ما التاني بدأ", "دايمًا", "أبدًا"], a: 1, why: "العلامة بتزحلق لقدام في خط مستقيم." },
+  { q: "عايز `salad` يبقى جوّه `main`. تشغّل إيه؟", o: ["`git merge main` وانت على `salad`", "`git switch main` وبعدين `git merge salad`", "`git branch salad`", "`git delete salad`"], a: 1, why: "انت بتقف على الـ branch اللي هيستقبل." }]} />
+
+<Exercise title="سمّي النتيجة">
+
+`main` فيه commits هما A و B. عملت branch اسمه `fix` من B وضفت C. وفي نفس الوقت محدش لمس `main`. دمجت `fix` في `main`. ده fast-forward ولا merge commit، و`main` بيشاور على إيه بعدها؟
+<Fragment slot="solution">
+
+ده **fast-forward**. `main` ما اتحركش بعد B، فـ Git ببساطة بيزحلق علامة `main` من B لـ C. مفيش commit جديد، و`main` بيشاور على C.
+
+</Fragment>
+</Exercise>

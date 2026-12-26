@@ -1,0 +1,131 @@
+---
+summary: "كلنا شفنا ملفات اسمها report_final_v2_REAL.docx. الـ version control بيستبدل الفوضى دي بتاريخ حقيقي: كل تغيير محفوظ برسالة، وأي حالة قديمة على بعد أمر واحد. هتتعلم يعني إيه Git، والتلات أماكن اللي التغيير بيعدي بيهم (فولدر الشغل، ومنطقة الـ staging، والـ repository)، وتعمل أول commits."
+mission: "في الورشة خطة عمل ترابيزة، وتلات ناس عدّلوا فيها. محدش عارف أنهي نسخة الأحدث، ومين شال الرجلين، وليه. أنا مش عايز نسخ اسمها final_v2. عايز ماكينة بتفتكر كل نسخة وليه اتغيّرت. و Git هي الماكينة دي."
+minutes: 30
+needs: ["cli-first"]
+takeaways:
+  - "الـ **Version control** بيحتفظ بتاريخ مشروعك: سلسلة لقطات اسمها **commits**، كل واحدة ليها رسالة ومؤلف ووقت."
+  - "Git عنده تلات أماكن للتغيير: **فولدر الشغل** (ملفاتك)، و**منطقة الـ staging** (اللي هيدخل الـ commit الجاي)، و**الـ repository** (التاريخ المحفوظ)."
+  - "الدورة الأساسية: عدّل، `git add`، `git commit`. و`git status` بيقولك كل حاجة فين، و`git log` بيعرض التاريخ."
+  - "الـ commit **لقطة للمشروع كله** مع مؤشر لأبوه، ومتعرّف بـ hash طويل زي `3f2a9c1`."
+refs:
+  - { title: "Pro Git (Scott Chacon and Ben Straub, free book)", url: "https://git-scm.com/book", note: "الكتاب المرجعي، فصل 1 و2 بيطابقوا الدرس ده." }
+  - { title: "Git documentation: gittutorial", url: "https://git-scm.com/docs/gittutorial", note: "شرح رسمي قصير لأول commit." }
+  - { title: "Linus Torvalds: Tech Talk on Git (2007)", url: "https://www.youtube.com/watch?v=4XpnKHJAok8", note: "ليه Git اتعمل بالشكل ده، من صاحبه." }
+---
+
+## المشكلة اللي Git بيحلها
+
+قبل الـ version control، الناس كانت بتنسخ فولدرات: `plan` و`plan_old` و`plan_final` و`plan_final_REAL`. وده بيبوظ بسرعة:
+
+- أنهي نسخة الأحدث؟ مين غيّر إيه، و**ليه**؟
+- اتنين بيعدّلوا نفس الملف وواحد بيكتب فوق التاني من غير ما حد يحس.
+- بوّظت حاجة، والنسخة الشغّالة اتكتب فوقها امبارح.
+
+الـ **version control system** بيحل التلاتة. بيسجّل كل تغيير قررت تحتفظ بيه، برسالة بكلامك، فتقدر ترجع لأي حالة قديمة، وتقارن بين حالتين، وتدمج شغل ناس كتير.
+
+و**Git** هو اللي تقريبًا الكل بيستخدمه. لينوس تورفالدز كتبه سنة 2005 في كام أسبوع، لأن آلاف المساهمين في kernel لينكس كانوا محتاجين أداة سريعة مش معتمدة على سيرفر مركزي. هو مجاني، وبيشتغل على جهازك، فتقدر تشتغل في الطيارة.
+
+## تلات أماكن للتغيير
+
+دي أهم صورة في Git. التغيير بيعدي على تلات أماكن:
+
+1. **فولدر الشغل**: الملفات العادية اللي بتعدّل فيها.
+2. **منطقة الـ staging** (واسمها كمان **index**): غرفة انتظار بتختار فيها بالظبط إيه اللي هيدخل الـ commit الجاي.
+3. **الـ repository**: التاريخ المحفوظ، في فولدر مخفي اسمه `.git`.
+
+وانت بتحرّك التغييرات لقدام بأمرين: `git add` (فولدر الشغل ← الـ staging)، و`git commit` (الـ staging ← الـ repository). منطقة الـ staging موجودة عشان الـ commit يبقى **فكرة واحدة نضيفة**: تقدر تصلّح حاجتين مالهمش علاقة في بعض في نفس العصرية، وتعمل commitين منفصلين.
+
+## أول repository ليك
+
+```bash
+git init                      # start a repository in this folder (creates .git)
+git status                    # what is new, changed, staged?
+git add plan.txt              # stage a file (or: git add . for everything)
+git commit -m "Add the plan"  # save a snapshot, with a message
+git log --oneline             # the history, newest first
+```
+
+اكتب رسايل تكمّل جملة "الـ commit ده هـ...": *Add the plan*، *Fix the missing leg*. نفسك بعد ستة شهور هتدوّر فيها.
+
+## جرّب: اعمل تاريخ
+
+اللوحة اللي على الجنب فيها دلوقتي جزء جديد: **Inside Git**. بيوري التلات أماكن، ورسمة للـ commits بتاعتك. شوف ملف بيتحرك من الصندوق الشمال للصندوق اللي في النص، وبعدين بيبقى نقطة.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","tasks":[{"en":"Start a repository here with git init","ar":"ابدأ repository هنا بـ git init","check":{"exists":".git"}},{"en":"Create plan.txt with a first line","ar":"اعمل plan.txt بأول سطر","check":{"exists":"plan.txt"}},{"en":"Run git status and see the file is untracked","ar":"شغّل git status وشوف إن الملف untracked","check":{"ran":"^git status"}},{"en":"Stage plan.txt with git add","ar":"حط plan.txt في الـ staging بـ git add","check":{"staged":1}},{"en":"Make your first commit","ar":"اعمل أول commit","check":{"commits":1}},{"en":"Add a second line to the plan and commit it again","ar":"ضيف سطر تاني في الخطة واعمل commit تاني","check":{"commits":2}},{"en":"Look at the history with git log","ar":"بُص على التاريخ بـ git log","check":{"ran":"^git log"}}],"chips":["git init","echo build a table > plan.txt","git status","git add plan.txt","git commit -m \"First plan\"","echo add four legs >> plan.txt","git commit -am \"Add the legs\"","git log --oneline"],"solve":["git init","echo build a table > plan.txt","git status","git add plan.txt","git commit -m \"First plan\"","echo add four legs >> plan.txt","git commit -am \"Add the legs\"","git log --oneline"]}} caption="شغّل `git status` بعد كل خطوة. هو دايمًا بيقولك تعمل إيه بعدها، بكلام واضح." />
+
+## الـ commit بجد عبارة عن إيه
+
+الـ commit مش "التغييرات". هو **لقطة لكل ملف متتبَّع** في اللحظة دي، ومعاها:
+
+- **رسالة**، و**مؤلف**، و**وقت**،
+- مؤشر لـ**أبوه** (الـ commit اللي قبله)، وده اللي بيعمل السلسلة،
+- **id**: hash طويل زي `3f2a9c1e...` متحسوب من كل اللي فوق. غيّر أي حاجة والـ id بيتغيّر، فالتاريخ مينفعش يتعدّل من غير ما الكل يلاحظ.
+
+Git بيخزّن الملفات بـ**محتواها**: ملفين متطابقين بيتخزنوا مرة واحدة. عشان كده اللقطات رخيصة، مع إن كل commit شكله نسخة كاملة.
+
+```bash
+git log --oneline
+7d1e0aa Add the legs
+3f2a9c1 First plan
+```
+
+## أدوات تانية، تصاميم تانية
+
+| | Git | Mercurial | Subversion (SVN) | Perforce |
+| --- | --- | --- | --- | --- |
+| التصميم | **Distributed**: كل واحد معاه التاريخ كامل | Distributed | **Centralised**: سيرفر واحد عنده التاريخ | Centralised |
+| بيشتغل من غير نت | أيوه، تقريبًا كل حاجة | أيوه | محتاج السيرفر عشان تعمل commit | محتاج السيرفر |
+| الـ Branching | رخيص ومستمر | رخيص | ممكن، أتقل | تقيل، معمول لملفات كبيرة |
+| بيتك المعتاد | تقريبًا في كل مكان، open source وشركات | شركات كبيرة | مشاريع أقدم | ألعاب وأصول binary ضخمة |
+
+**ليه مختلفين؟** Subversion (2000) صلّح الجيل الأول بسيرفر واحد موثوق، وده بسيط، بس كل commit محتاج الشبكة والسيرفر نقطة فشل واحدة. وGit وMercurial ظهروا الاتنين في 2005 لما kernel لينكس فقد أداته القديمة، واختاروا الاتنين تصميم distributed. Git كسب غالبًا لأنه كان سريع وبيتحمّل تاريخ ضخم ورخيص في الـ branching، ولأن مواقع زي GitHub سهّلت المشاركة. والـ Perforce لسه قوي في المشاريع اللي فيها ملفات ضخمة زي فن الألعاب، اللي Git بيتعامل معاها وحش.
+
+## التنزيل والفروقات الصغيرة
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| التنزيل | `sudo apt install git` (أو مدير الحزم عندك) | `xcode-select --install`، أو Homebrew | **Git for Windows** (فيه Git Bash) |
+| نهاية السطر في ملفات النص | LF | LF | **CRLF**: Git ممكن يحوّلها (`core.autocrlf`) |
+| بيفتكر الـ login بتاعك | credential helper | الـ Keychain | **Git Credential Manager** |
+
+قبل أول commit قول لـ Git انت مين، مرة واحدة: `git config --global user.name "Nour"` و`git config --global user.email "nour@example.com"`. الترمنال هنا عارف ده خلاص.
+
+**ليه فرق نهاية السطر؟** ويندوز ورث carriage return مع line feed (CRLF) من الآلات الكاتبة والـ teleprinters عن طريق DOS، وUnix اختار line feed لوحدها (LF). ملف اتعدّل على النظامين ممكن يبان في Git إنه اتغيّر بالكامل، عشان كده الفرق بتتفق على إعداد واحد.
+
+## نغوص أكتر: Git قاعدة بيانات بتعنون بالمحتوى
+
+تحت الأوامر، Git قاعدة بيانات بسيطة فيها أربع أنواع objects، كل واحد اسمه hash محتواه: **blob** (محتوى ملف)، و**tree** (فولدر: أسامي بتشاور على blobs وtrees تانية)، و**commit** (tree وأب ورسالة)، و**tag**. والـ **branch** مجرد ملف صغير فيه id واحد لـ commit. وكل حاجة تانية في Git، بما فيها الـ branching والـ merging، مبنية من الأفكار القليلة دي، وعشان كده الدروس الجاية خفيفة.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **commit من غير staging.** `git commit` بيحفظ اللي في الـ staging بس. شغّل `git status` الأول، أو استخدم `git commit -am` للملفات اللي Git متتبعها خلاص.
+- **رسايل مبهمة.** "stuff" و"fix" ملهمش لازمة بعد ستة شهور. قول إيه وليه.
+- **تعمل commit لكل حاجة.** الـ passwords وفولدرات الـ build الضخمة والملفات الشخصية مكانها مش التاريخ، وصعب تشيلها بعد ما تتعمل commit (الدرس الجاي بيوري `.gitignore`).
+- **`git init` جوّه repository تاني.** الـ repositories المتداخلة بتلخبط كل حاجة. شغّل `git status` قبل `git init` عشان تتأكد.
+
+</Note>
+
+<Note kind="life" title="الـ Version control حواليك">
+
+- "تاريخ النسخ" في محرر مستندات أونلاين هو version control، بتحكّم أقل.
+- مصوّر محتفظ بـ contact sheets مرقّمة: كل ورقة لقطة، والملاحظات على الحاشية هي الرسايل.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "بعد `git add plan.txt`، التغيير ساكن فين؟", o: ["في الـ repository", "في منطقة الـ staging", "في فولدر الشغل بس", "على السيرفر"], a: 1, why: "التغييرات الـ staged مستنية الـ commit الجاي." },
+  { q: "`git commit` بيحفظ إيه؟", o: ["كل الملفات في الفولدر", "اللي في منطقة الـ staging", "آخر سطر كتبته بس", "الـ staging وفولدر الشغل"], a: 1, why: "الـ staging بيختار اللي يدخل." },
+  { q: "الـ commit مكوّن من إيه؟", o: ["قايمة تغييرات بس", "لقطة للمشروع، ورسالة، ومؤلف، ووقت، وأب", "نسخة من الدسك كله", "رقم بس"], a: 1, why: "مؤشر الأب بيعمل السلسلة." },
+  { q: "ليه Git يشتغل من غير نت؟", o: ["مبيخزّنش حاجة", "كل نسخة من الـ repository فيها التاريخ كامل", "بيستخدم سيرفر محلي", "مبيشتغلش"], a: 1, why: "ده معنى distributed." }]} />
+
+<Exercise title="سمّي الأماكن">
+
+عدّلت `menu.txt` وشغّلت `git add menu.txt`. وبعدين عدّلت `menu.txt` تاني. أنهي نسخة هيحفظها `git commit`، و`git status` هيقول إيه عن الملف؟
+<Fragment slot="solution">
+
+`git commit` بيحفظ النسخة اللي عملتلها **staging** (التعديل الأول). والتعديل التاني في فولدر الشغل بس، فـ `git status` بيعرض `menu.txt` مرتين: مرة تحت "Changes to be committed" (النسخة الـ staged)، ومرة تحت "Changes not staged for commit" (التعديل الأحدث). وعشان التعديل التاني يدخل، شغّل `git add menu.txt` تاني.
+
+</Fragment>
+</Exercise>

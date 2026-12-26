@@ -1,0 +1,135 @@
+---
+summary: "الملفات هي الخامة اللي هتبني منها أي حاجة. هتتعلم تعمل فولدرات وملفات، وتنسخ وتنقل وتغيّر الأسامي، وتمسح بأمان، وتستخدم الـ wildcards عشان تتعامل مع ملفات كتير مرة واحدة، وتقرا الـ permissions اللي بتقول مين يعمل إيه."
+mission: "دُرج القطع في الورشة بقى فوضى: مسامير مخلوطة بصواميل، وسكريبت نص خلصان، وbackup محدش فاكر مين عمله. هرتّبه معاك. بس الترمنال مفيهوش سلة مهملات نرجّع منها حاجة، فهنمشي بحذر."
+minutes: 28
+needs: ["cli-first"]
+takeaways:
+  - "`mkdir` بيعمل فولدرات، و`touch` بيعمل ملفات فاضية، و`cp` بينسخ، و`mv` بينقل **وبيغيّر الاسم**، و`rm` بيمسح للأبد."
+  - "مفيش recycle bin في الترمنال: `rm` نهائي. اقرا الأمر مرتين قبل ما تدوس Enter."
+  - "الـ **wildcard** زي `*.txt` الـ shell بيحوّله لكل الأسامي المطابقة قبل ما الأمر نفسه يبدأ."
+  - "`ls -l` بيعرض الـ permissions بشكل `rwx` للمالك والـ group وكل الباقي. و`chmod` بيغيّرها."
+refs:
+  - { title: "The Linux Command Line, ch. 4: Manipulating files and directories", url: "https://linuxcommand.org/tlcl.php", note: "كل أوامر الملفات في الدرس ده، مع الـ options." }
+  - { title: "GNU Coreutils manual", url: "https://www.gnu.org/software/coreutils/manual/coreutils.html", note: "المرجع الرسمي لـ ls وcp وmv وrm وmkdir وchmod." }
+  - { title: "Microsoft Learn: Remove-Item", url: "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/remove-item", note: "يعني إيه rm في PowerShell." }
+---
+
+## نعمل حاجات
+
+أمرين بيعملوا تقريبًا كل حاجة:
+
+```bash
+mkdir parts          # make a folder
+mkdir -p a/b/c       # make a folder and any missing parents
+touch bolt.txt       # make an empty file (or update the time of an existing one)
+```
+
+`touch` اتعمل أصلًا عشان يحدّث وقت "آخر تعديل" لملف، وإنه بيعمل ملف فاضي لو مش موجود جه كمنفعة جانبية. ولو عايز تحط كلام في ملف، ابعت ناتج `echo` جواه بـ `>` (الدرس الجاي بيشرحها كويس).
+
+## نسخ ونقل وتغيير اسم ومسح
+
+```bash
+cp bolt.txt spare.txt        # copy a file
+cp -r parts parts-backup     # copy a folder and everything in it (-r means recursive)
+mv spare.txt washer.txt      # rename (move to a new name in the same place)
+mv washer.txt ../archive/    # move to another folder
+rm washer.txt                # delete
+rm -r parts-backup           # delete a folder and everything in it
+```
+
+لاحظ إن **النقل وتغيير الاسم نفس الأمر**. اسم الملف مجرد لافتة لاصقة على مكانه في فولدر، فتغيير المكان أو تغيير اللافتة نفس النوع من التغيير.
+
+حاجتين خد بالك منهم:
+
+- `cp` و`mv` **بيكتبوا فوق من غير ما يسألوا** لو الاسم الهدف موجود.
+- `rm` **مالوش سلة**. الملف مش بيتنقل لأي مكان، هو راح. عشان كده `rm -r` على فولدر غلط هي الكارثة الكلاسيكية في الترمنال. لو مش متأكد، اعمل `ls` بنفس الـ pattern الأول وشوف إيه اللي هيتضرب.
+
+## جرّب: رتّب الدرج
+
+<Sim name="terminal" opts={{"files":{"parts-list.txt":"bolt\nnut\nwasher\n","script.sh":"echo the machine is ready\n"},"tasks":[{"en":"Make a folder called parts","ar":"اعمل فولدر اسمه parts","check":{"exists":"/home/nour/parts"}},{"en":"Go into it","ar":"ادخل جواه","check":{"cwd":"/home/nour/parts"}},{"en":"Create two empty files: bolt.txt and nut.txt","ar":"اعمل ملفين فاضيين: bolt.txt وnut.txt","check":{"all":[{"exists":"/home/nour/parts/bolt.txt"},{"exists":"/home/nour/parts/nut.txt"}]}},{"en":"Copy bolt.txt to bolt-backup.txt","ar":"انسخ bolt.txt لـ bolt-backup.txt","check":{"exists":"/home/nour/parts/bolt-backup.txt"}},{"en":"Rename nut.txt to washer.txt","ar":"غيّر اسم nut.txt لـ washer.txt","check":{"all":[{"missing":"/home/nour/parts/nut.txt"},{"exists":"/home/nour/parts/washer.txt"}]}},{"en":"Delete the backup copy","ar":"امسح النسخة الاحتياطية","check":{"all":[{"ran":"^rm "},{"missing":"/home/nour/parts/bolt-backup.txt"}]}},{"en":"Make script.sh in your home folder executable","ar":"خلّي script.sh في الـ home قابل للتشغيل","check":{"ran":"^chmod \\+x .*script\\.sh"}}],"chips":["mkdir parts","cd parts","touch bolt.txt nut.txt","ls","cp bolt.txt bolt-backup.txt","mv nut.txt washer.txt","rm bolt-backup.txt","cd ..","ls -l"],"solve":["mkdir parts","cd parts","touch bolt.txt nut.txt","cp bolt.txt bolt-backup.txt","mv nut.txt washer.txt","rm bolt-backup.txt","cd ..","chmod +x script.sh"]}} caption="كل أمر بيرسم شجرة الفولدرات من جديد على الجنب. جرّب `rm` على ملف وبُص: مش في أي سلة، هو ببساطة راح." />
+
+## الـ Wildcards: ملفات كتير بكلمة واحدة
+
+قبل ما الأمر يشتغل، الـ shell بيدوّر على `*` و`?` و**بيستبدلهم بالأسامي المطابقة**. الأمر نفسه عمره ما بيشوف النجمة.
+
+| الـ Pattern | بيطابق | مثال |
+| --- | --- | --- |
+| `*` | أي عدد من الحروف | `ls *.txt` بيعرض كل ملفات `.txt` |
+| `?` | حرف واحد بالظبط | `ls part?.txt` بيطابق `part1.txt` مش `part10.txt` |
+| `*.jpg` | كل اللي بيخلص بـ `.jpg` | `cp *.jpg photos/` |
+
+عشان الـ shell بيوسّع الـ pattern الأول، فـ `rm *.txt` معناها فعلًا "امسح الملفات دي بالظبط"، و`rm * .txt` (بمسافة زيادة) معناها "امسح كل حاجة، وملف اسمه .txt". اتأكد من الـ pattern بـ `ls` قبل ما تحط `rm` قدامه.
+
+## مين يعمل إيه: الـ Permissions
+
+`ls -l` بيعرض عشر حروف قبل كل اسم:
+
+```bash
+-rwxr-xr--  1 nour nour  120 Dec 25 10:00 script.sh
+│└┬┘└┬┘└┬┘
+│ │  │  └── everyone else: r-- (may read)
+│ │  └───── the group:     r-x (may read and run)
+│ └──────── the owner:     rwx (may read, write and run)
+└────────── type: - is a file, d is a folder
+```
+
+كل تلاتية هي **r**ead وw**rite** وe**x**ecute. الملف من غير `x` مش مسموح يشتغل كبرنامج. وعشان تغيّر الـ permissions:
+
+```bash
+chmod +x script.sh      # add "execute" for everyone
+chmod 644 notes.txt     # numbers: r=4, w=2, x=1, added per trio: 6 = rw-, 4 = r--
+chmod 755 script.sh     # rwxr-xr-x
+```
+
+## أنظمة مختلفة، قواعد مختلفة
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| المسح من الترمنال | `rm`: نهائي | `rm`: نهائي (الـ Finder عنده Trash لكن `rm` لأ) | `Remove-Item` واسمه الدلع `rm` و`del`: نهائي |
+| الحروف الكبيرة في الأسامي | `Notes.txt` و`notes.txt` ملفين **مختلفين** | غالبًا **نفس** الاسم (إعداد الدسك الافتراضي بيتجاهل الحالة) | **نفس** الاسم |
+| نموذج الـ Permissions | owner وgroup وothers (`rwx`) | زيه، ومعاه access lists زيادة | **access control lists** (`icacls`)، من غير `rwx` بسيط |
+| الملفات المخفية | الأسامي اللي بتبدأ بنقطة | زيه | *attribute* "مخفي" على الملف |
+
+**ليه مختلفين؟** Unix اتصمم في السبعينات لناس كتير بتتشارك كمبيوتر واحد، فكان محتاج قاعدة صغيرة وسريعة جدًا لـ "مين يلمس ده": تلات تلاتيات من bits. وWindows NTFS اتصمم لشركات فيها مجموعات كتير واستثناءات، فاختار قايمة قواعد أطول لكل ملف. وحالة الحروف نفس الحكاية: Unix كان بيخزّن الأسامي بايتات بالظبط، وDOS وWindows كانوا بيدمجوا الحروف عشان الناس متتلخبطش من الكابيتال، وماك مشي على العادة الألطف في الافتراضي.
+
+## نغوص أكتر: ليه المسح للأبد
+
+الملف حاجتين: **البيانات** على الدسك، و**اسم** في فولدر بيشاور عليها. الـ `rm` بيشيل الاسم، ولما مفيش أي اسم بيشاور على البيانات، الدسك بيتقاله إن المكان ده فاضي. مفيش حاجة اتمسحت، بس مفيش حد فاكر البيانات كانت فين، والملف الجاي اللي يتكتب هناك هيكتب فوقها. أدوات الاسترجاع ساعات بتلاقي بقايا، بس متعتمدش عليها. والـ Trash الرسومية برنامج بينقل الملفات لفولدر خاص، والـ `rm` ببساطة مبيعملش كده.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **`rm -r` في المكان الغلط.** مفيش undo. اتأكد بـ `pwd` و`ls` الأول.
+- **مسافة زيادة في wildcard.** `rm * .txt` مش `rm *.txt`.
+- **الكتابة فوق ملف بالغلط.** `cp a.txt b.txt` بيستبدل `b.txt` بصمت لو موجود.
+- **تفتكر إن `mv` بينسخ.** بعد `mv`، الاسم الأصلي راح.
+
+</Note>
+
+<Note kind="life" title="الملفات حواليك">
+
+- الفولدر دُرج، والملف ورقة، والاسم هو اللافتة على الورقة. نقل الورقة لدُرج تاني أو تغيير اللافتة الاتنين "mv".
+- الـ permissions مفاتيح: المالك معاه المفتاح الرئيسي، والعيلة معاها نسخة، والغرب يبصوا من الشباك بس.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "شغّلت `mv draft.txt final.txt` و`final.txt` مكانش موجود. حصل إيه؟", o: ["اتعملت نسخة", "الملف اتغيّر اسمه و`draft.txt` راح", "مفيش حاجة", "الملف اتمسح"], a: 1, why: "الـ `mv` في نفس الفولدر هو تغيير اسم." },
+  { q: "الملف بيروح فين لما تشغّل `rm report.txt`؟", o: ["الـ trash", "فولدر مخفي", "مكان مفيش تقدر توصله: راح للأبد", "الفولدر الأب"], a: 2, why: "الترمنال مفيهوش recycle bin." },
+  { q: "الفولدر فيه `a.txt` و`b.txt` و`c.jpg`. `ls *.txt` بتعرض إيه؟", o: ["التلات ملفات", "a.txt وb.txt", "c.jpg بس", "error"], a: 1, why: "الـ shell بيوسّع `*.txt` للاسمين المطابقين." },
+  { q: "`ls -l` عرض `-rwxr-xr--`. مين يقدر يكتب في الملف؟", o: ["الكل", "الـ group", "المالك بس", "محدش"], a: 2, why: "حرف الكتابة `w` موجود في التلاتية الأولى بس." }]} />
+
+<Exercise title="انسخ فولدر وبعدين نضّف">
+
+عندك فولدر `photos`. اكتب الأوامر اللي تعمل backup كامل اسمه `photos-old`، وبعدين تمسح فولدر الـ backup بكل اللي فيه.
+<Fragment slot="solution">
+
+```bash
+cp -r photos photos-old
+rm -r photos-old
+```
+
+الـ `-r` (recursive) لازم في الاتنين لأن الفولدر فيه حاجات تانية. شغّل `ls` قبل `rm -r` عشان تتأكد إن الاسم ده الـ backup مش الأصلي.
+
+</Fragment>
+</Exercise>

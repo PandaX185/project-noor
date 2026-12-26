@@ -1,0 +1,142 @@
+---
+import Base from '../../layouts/Base.astro';
+import Robot from '../../components/Robot.astro';
+import { t, href } from '../../data/ui';
+import { districts, allLessons, type Lang } from '../../data/curriculum';
+import { learningPaths } from '../../data/paths';
+import { ARENA_CHALLENGES } from '../../data/arena';
+import { BOSSES } from '../../data/bosses';
+export const getStaticPaths = () => [{ params: { lang: 'en' } }, { params: { lang: 'ar' } }];
+const lang = Astro.params.lang as Lang;
+const u = t(lang);
+const data = {
+  stories: districts.map((d) => ({ id: d.id, slugs: d.lessons.map((l) => l.slug), name: d.title[lang], boss: BOSSES.some((b) => b.id === d.id) })),
+  paths: learningPaths.map((p) => ({ id: p.id, name: p.title[lang], slugs: p.milestones.map((m) => m.slug) })),
+  arena: ARENA_CHALLENGES.length, bosses: BOSSES.length, lessons: allLessons.length,
+};
+const site = new URL(href(`${lang}/`), Astro.site).href;
+---
+<Base lang={lang} title={u.journey} description={u.jText} path="journey/" noindex>
+  <div class="wrap jr" data-site={site} data-lang={lang}>
+    <header class="pagehead withbot"><div><h1>{u.journey}</h1><p>{u.jText}</p></div><Robot story="machine" mood="happy" label={u.name} /></header>
+
+    <section class="jstats" aria-label={u.journey}>
+      <div class="jcard jlevel"><small>{u.jLevel}</small><b id="j-lv">1</b><div class="bar" aria-hidden="true"><i id="j-bar"></i></div><span id="j-xp" data-next={u.jToNext}></span></div>
+      <div class="jcard jflame"><small>{u.jStreak}</small><b id="j-streak">0</b><span><span id="j-best"></span></span></div>
+      <div class="jcard"><small>{u.jLessons}</small><b><span id="j-lessons">0</span><em> / {data.lessons}</em></b></div>
+      <div class="jcard"><small>{u.jArena} · {u.jBoss}</small><b><span id="j-arena">0</span><em> / {data.arena}</em> <span class="sep">·</span> <span id="j-boss">0</span><em> / {data.bosses}</em></b></div>
+    </section>
+
+    <section class="jcal-wrap"><h2>{u.jCal}</h2><div class="jcal" id="j-cal" aria-hidden="true"></div></section>
+
+    <section class="jname"><h2>{u.jName}</h2><input id="j-name" type="text" maxlength="40" autocomplete="name" placeholder={u.jNamePh} aria-describedby="j-name-help" /><p id="j-name-help">{u.jNameHelp}</p></section>
+
+    <section><h2>{u.jStories}</h2>
+      <div class="jgrid">{districts.map((d) => (
+        <article class="jstory" data-d={d.id} data-id={d.id}>
+          <h3><a href={href(`${lang}/${d.id}/`)}>{d.n}. {d.title[lang]}</a></h3>
+          <p class="place">{d.place[lang]}</p>
+          <div class="bar" aria-hidden="true"><i data-bar></i></div>
+          <p class="count"><span data-n>0</span> / {d.lessons.length} {u.lessons}</p>
+          <div class="actions">
+            <button class="btn" type="button" data-cert="story" data-label={d.title[lang]} data-total={d.lessons.length} disabled>{u.jCert}</button>
+            {BOSSES.some((b) => b.id === d.id) && <a class="btn" href={href(`${lang}/boss/${d.id}/`)} data-boss>{u.jBossGo}</a>}
+          </div>
+          <p class="lock" data-lock>{u.jLocked}</p>
+        </article>
+      ))}</div>
+    </section>
+
+    <section><h2>{u.jPaths}</h2>
+      <div class="jgrid">{learningPaths.map((p) => (
+        <article class="jstory" data-id={p.id} data-path>
+          <h3><a href={href(`${lang}/paths/`)}>{p.title[lang]}</a></h3>
+          <div class="bar" aria-hidden="true"><i data-bar></i></div>
+          <p class="count"><span data-n>0</span> / {p.milestones.length} {u.lessons}</p>
+          <div class="actions"><button class="btn" type="button" data-cert="path" data-label={p.title[lang]} data-total={p.milestones.length} disabled>{u.jCert}</button></div>
+          <p class="lock" data-lock>{u.jLocked}</p>
+        </article>
+      ))}</div>
+    </section>
+
+    <section class="joffline" id="offline">
+      <div><h2>{u.appTitle}</h2><p>{u.appText}</p></div>
+      <div class="actions"><button class="btn primary" id="j-install" type="button" hidden>{u.installBtn}</button></div>
+      <p class="help">{u.installHelp}</p>
+    </section>
+
+    <section class="progress">
+      <div><h2>{u.progressTitle}</h2><p id="pmsg" aria-live="polite" data-ok={u.imported} data-bad={u.importBad}>{u.progressText}</p></div>
+      <div class="actions"><button class="btn" id="exp" type="button">{u.export}</button><button class="btn" id="imp" type="button">{u.import}</button><input type="file" id="file" accept="application/json" hidden aria-label={u.import} /></div>
+    </section>
+  </div>
+
+  <dialog id="cert" class="certbox" data-need={u.certNeedName} data-ready={u.certReady} data-story={u.certStory} data-path={u.certPath}>
+    <div class="certin"><canvas id="cert-cv" width="1200" height="850" role="img" aria-label={u.certAlt}></canvas>
+      <div class="actions"><button class="btn primary" id="cert-dl" type="button">{u.certDownload}</button><button class="btn" id="cert-share" type="button">{u.certShare}</button><button class="btn" id="cert-x" type="button">{u.certClose}</button></div>
+      <p id="cert-msg" aria-live="polite"></p>
+    </div>
+  </dialog>
+  <script type="application/json" id="jd" set:html={JSON.stringify(data)} />
+</Base>
+<script>
+  import { done, exportFile, importFile } from '../../sims/progress';
+  import { streak, level, arenaDone, bossDone, savedName, saveName, dayKey } from '../../sims/stats';
+  import { renderCert, downloadCert, shareCert } from '../../sims/certificate';
+  const root = document.querySelector<HTMLElement>('.jr')!, lang = root.dataset.lang === 'ar' ? 'ar' : 'en';
+  const data = JSON.parse(document.getElementById('jd')!.textContent!);
+  const $ = (id: string) => document.getElementById(id)!;
+  const NIGHT: Record<string, string> = { machine: '#ffc24b', programming: '#9ddb6a', math: '#f58bd3', dsa: '#ff9a76', os: '#6cc9ff', databases: '#cfa9ff', networking: '#58e0c2', tools: '#b9c8ff' };
+  const num = (n: number) => String(n);
+  function paint() {
+    const d = new Set(done()), s = streak(), lv = level();
+    $('j-lv').textContent = num(lv.n); ($('j-bar') as HTMLElement).style.width = `${lv.pct}%`;
+    $('j-xp').textContent = `${lv.xp} XP · ${lv.to - lv.xp} ${$('j-xp').dataset.next}`;
+    $('j-streak').textContent = num(s.n); $('j-best').textContent = `${lang === 'ar' ? 'أحسن رقم' : 'Best'}: ${s.best}`;
+    document.querySelector('.jflame')!.classList.toggle('lit', s.today);
+    $('j-lessons').textContent = num(d.size); $('j-arena').textContent = num(arenaDone().length); $('j-boss').textContent = num(bossDone().length);
+    const cal = $('j-cal'); cal.replaceChildren();
+    const t = new Date(); t.setDate(t.getDate() - 34);
+    for (let i = 0; i < 35; i++) { const c = document.createElement('i'); const k = dayKey(t); if (s.days.has(k)) c.className = 'on'; if (k === dayKey()) c.classList.add('now'); cal.append(c); t.setDate(t.getDate() + 1); }
+    const bossWon = new Set(bossDone());
+    root.querySelectorAll<HTMLElement>('.jstory').forEach((card) => {
+      const info = [...data.stories, ...data.paths].find((x: any) => x.id === card.dataset.id); if (!info) return;
+      const n = info.slugs.filter((x: string) => d.has(x)).length, all = n === info.slugs.length;
+      card.querySelector('[data-n]')!.textContent = num(n); (card.querySelector('[data-bar]') as HTMLElement).style.width = `${(n / info.slugs.length) * 100}%`;
+      card.classList.toggle('full', all);
+      const b = card.querySelector<HTMLButtonElement>('[data-cert]')!; b.disabled = !all;
+      (card.querySelector('[data-lock]') as HTMLElement).hidden = all;
+      const bossLink = card.querySelector<HTMLElement>('[data-boss]'); if (bossLink) bossLink.classList.toggle('won', bossWon.has(info.id));
+    });
+  }
+  // certificates
+  const dlg = $('cert') as HTMLDialogElement, nameIn = $('j-name') as HTMLInputElement, msg = $('cert-msg');
+  let cv: HTMLCanvasElement | undefined, cur: { kind: string; label: string; total: number; id: string } | undefined;
+  async function draw() {
+    if (!cur) return;
+    const story = data.stories.find((x: any) => x.id === cur!.id), accent = NIGHT[story?.id] ?? '#ffc24b', lv = level();
+    cv = await renderCert({ lang, name: nameIn.value, what: cur.label, kicker: cur.kind === 'path' ? dlg.dataset.path! : dlg.dataset.story!, lessons: cur.total, accent, url: root.dataset.site!, level: lv.n, xp: lv.xp });
+    const shown = $('cert-cv') as HTMLCanvasElement; shown.getContext('2d')!.clearRect(0, 0, 1200, 850); shown.getContext('2d')!.drawImage(cv, 0, 0);
+  }
+  root.querySelectorAll<HTMLButtonElement>('[data-cert]').forEach((b) => b.addEventListener('click', () => {
+    cur = { kind: b.dataset.cert!, label: b.dataset.label!, total: Number(b.dataset.total), id: b.closest<HTMLElement>('.jstory')!.dataset.id! };
+    msg.textContent = ''; dlg.showModal(); draw();
+  }));
+  nameIn.value = savedName();
+  nameIn.addEventListener('input', () => { saveName(nameIn.value); if (dlg.open) draw(); });
+  const file = () => `nour-${cur?.id ?? 'certificate'}-${lang}.png`;
+  $('cert-dl').addEventListener('click', async () => { if (!nameIn.value.trim()) { msg.textContent = dlg.dataset.need!; nameIn.focus(); return; } await draw(); await downloadCert(cv!, file()); msg.textContent = dlg.dataset.ready!; });
+  $('cert-share').addEventListener('click', async () => { if (!nameIn.value.trim()) { msg.textContent = dlg.dataset.need!; nameIn.focus(); return; } await draw(); await shareCert(cv!, file(), `${cur!.label} · Nour`, root.dataset.site!); msg.textContent = dlg.dataset.ready!; });
+  $('cert-x').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  // backup
+  const fileIn = $('file') as HTMLInputElement, pm = $('pmsg');
+  $('exp').addEventListener('click', exportFile); $('imp').addEventListener('click', () => fileIn.click());
+  fileIn.addEventListener('change', async () => { pm.textContent = (await importFile(fileIn.files![0])) ? pm.dataset.ok! : pm.dataset.bad!; fileIn.value = ''; paint(); });
+  // install as an app
+  const inst = $('j-install') as HTMLButtonElement;
+  const showInstall = () => { inst.hidden = !(window as any).__install; };
+  showInstall(); addEventListener('nour:installable', showInstall);
+  inst.addEventListener('click', async () => { const p = (window as any).__install; if (!p) return; p.prompt(); await p.userChoice; (window as any).__install = undefined; showInstall(); });
+  paint();
+</script>

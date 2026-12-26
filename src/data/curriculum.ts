@@ -216,6 +216,26 @@ export const districts: District[] = [
       L('one-tap', 'Finale: the journey of one tap', 'النهاية: رحلة دوسة واحدة على لينك'),
     ],
   },
+  {
+    id: 'tools', n: 8, cols: 4,
+    title: { en: 'The Terminal and Git', ar: 'الـ Terminal و Git' },
+    place: { en: 'The workshop', ar: 'الورشة' },
+    builds: { en: 'The toolbox every developer carries', ar: 'عدّة الشغل اللي كل مبرمج شايلها' },
+    about: {
+      en: 'Nour has a workshop now, with one old terminal in the corner. No mouse, no menus, only a blinking cursor that waits for words. Learn to move around with commands, join small tools into long ones, and keep every version of your work safe with Git. You can read this story at any time: it needs nothing from the others.',
+      ar: 'نور بقى عنده ورشة، وفي الركن ترمنال قديم. مفيش ماوس ولا قوايم، بس مؤشر بيرمش مستني كلام. هتتعلم تتحرك بالأوامر، وتوصّل أدوات صغيرة ببعض تعمل شغل كبير، وتحفظ كل نسخة من شغلك بـ Git. تقدر تقرا القصة دي في أي وقت، مش محتاجة حاجة من اللي قبلها.',
+    },
+    lessons: [
+      L('cli-first', 'Talking to a computer in words', 'الكلام مع الكمبيوتر بالكلمات'),
+      L('cli-files', 'Making, moving and deleting files', 'إنشاء الملفات ونقلها ومسحها'),
+      L('cli-pipes', 'Small tools, joined together', 'أدوات صغيرة متوصّلة ببعض'),
+      L('git-why', 'Version control and your first commit', 'الـ Version control وأول commit ليك'),
+      L('git-history', 'Looking back, and undoing', 'نبص للماضي ونرجّع'),
+      L('git-branches', 'Branches and merging', 'الـ Branches والـ Merge'),
+      L('git-conflicts', 'Merge conflicts, without fear', 'الـ Merge conflicts من غير خوف'),
+      L('git-remotes', 'Remotes, push, pull and pull requests', 'الـ Remotes والـ push والـ pull والـ pull requests'),
+    ],
+  },
 ];
 
 export const allLessons = districts.flatMap((d) => d.lessons.map((l, i) => ({ ...l, district: d, n: i + 1 })));

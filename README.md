@@ -9,7 +9,7 @@
 [![Open the site](https://img.shields.io/badge/open-the%20site-ffc247?style=for-the-badge&labelColor=0b1c22)](https://pandax185.github.io/project-noor/)
 [![العربية](https://img.shields.io/badge/%D8%A8%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%8A-%D8%A7%D8%A8%D8%AF%D8%A3-ffc247?style=for-the-badge&labelColor=0b1c22)](https://pandax185.github.io/project-noor/ar/)
 
-![Lessons](https://img.shields.io/badge/lessons-125%20of%20125-9fe870?labelColor=0b1c22)
+![Lessons](https://img.shields.io/badge/lessons-133%20of%20133-9fe870?labelColor=0b1c22)
 ![Languages](https://img.shields.io/badge/languages-English%20%2B%20Egyptian%20Arabic-9fe870?labelColor=0b1c22)
 ![Free](https://img.shields.io/badge/price-free%2C%20no%20accounts%2C%20no%20ads-9fe870?labelColor=0b1c22)
 [![License: MIT](https://img.shields.io/badge/license-MIT-9fe870?labelColor=0b1c22)](LICENSE)
@@ -20,9 +20,9 @@
 
 > *"Hi, I'm Nour. I'm here to guide you. We start from nothing, take it one small step at a time, and I'll be right beside you in every lesson."*
 
-Computer science has a reputation for jargon and walls. Nour is built to feel like the opposite: a small robot who walks next to you through seven stories, one place at a time. You never read a definition without first touching the idea.
+Computer science has a reputation for jargon and walls. Nour is built to feel like the opposite: a small robot who walks next to you through eight stories, one place at a time. You never read a definition without first touching the idea.
 
-## A journey in seven places
+## A journey in eight places
 
 | | Story | Where Nour is | What you do | Status |
 | :-: | --- | --- | --- | --- |
@@ -33,6 +33,7 @@ Computer science has a reputation for jargon and walls. Nour is built to feel li
 | 5 | **Operating systems** | A control tower | Compare Linux, macOS and Windows kernels: processes, threads, memory, files, drivers, virtualization | ✅ 18 lessons |
 | 6 | **Databases** | A records office | Real SQL in your browser: queries, joins, design, indexes, transactions, replication, CAP | ✅ 18 lessons |
 | 7 | **Networking** | A post office | Layers, Wi-Fi, IP, TCP, DNS, HTTP, TLS, CDNs, attacks, and the journey of one tap | ✅ 18 lessons |
+| 8 | **The Terminal and Git** | The workshop | Talk to a computer in words, then keep a history of your work: commits, branches, conflicts, remotes and pull requests, in a practice terminal that shows what Git is doing | ✅ 8 lessons |
 
 ## What a lesson feels like
 
@@ -74,7 +75,14 @@ Nour is only a face, and it reacts to you. It gets curious about a new step, che
 ## More than lessons
 
 - **Learning paths and capstones:** curated routes for beginners, exam prep and backend builders, each ending in hands-on projects that combine districts. Everything linkable from the [Paths page](https://pandax185.github.io/project-noor/en/paths/).
-- **Exercise Arena:** write real code in Sahl and get instant automatic feedback on challenges across programming, DSA, and math. Your solved challenges stay in your browser.
+- **Exercise Arena:** write code and get instant automatic feedback on 41 challenges across programming, DSA, and math. Write in **Sahl** or in real **JavaScript**; the choice is saved. A "See inside" mode steps through your Sahl code with Nour narrating what changes in memory.
+- **Boss fights:** each story ends with a timed puzzle: fix a broken function, or untangle a repository in the practice terminal. Every passing test hits the boss.
+- **Daily streak and levels:** a flame counter, small XP, five level badges with their own names in English and Arabic, and a "Today's five minutes" card on the home page. Everything is stored in your browser.
+- **Certificates:** finish a story or a path and download or share a card with your name, the date and a QR code, in English or Arabic.
+- **Command palette:** press Ctrl+K (or `/`) to jump to any lesson, glossary term, challenge or setting.
+- **Installable:** add Nour to your home screen or desktop as an app. Pages you have opened still load if the connection drops.
+- **Light, dark and calm:** a theme switch that follows your system, and a reduce-motion switch.
+- **Contribute:** every lesson has links to report a problem or edit it on GitHub.
 - **Authoring tools:** lessons, guided scenes and code samples are checked by small scripts in `scripts/authoring/`; see [docs/authoring.md](docs/authoring.md).
 
 ## Egyptian Arabic, not a translation

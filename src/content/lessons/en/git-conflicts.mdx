@@ -1,0 +1,140 @@
+---
+summary: "A merge conflict is not an error. It is Git saying \"two people changed the same line and I will not guess\". Learn why it happens, how to read the markers, how to fix it in four calm steps, how to back out, how to park unfinished work with stash, and what rebase is."
+mission: "Two of us changed the workshop title, and both of us were sure we were right. When I try to merge, the machine stops and refuses to choose. I used to think this meant something was broken. It does not. It means a human decision is needed, and now I know how to make it."
+minutes: 32
+needs: ["git-branches"]
+takeaways:
+  - "A **conflict** happens when two branches changed the **same lines** of the same file. Git cannot know which one you want."
+  - "Git marks the file with `<<<<<<<`, `=======` and `>>>>>>>`. Your job is to **edit the file into the final text**, remove all the markers, then `git add` and `git commit`."
+  - "Changed your mind? `git merge --abort` puts everything back as it was before the merge."
+  - "`git stash` puts unfinished work on a shelf, so you can switch branches with a clean folder. `git stash pop` brings it back."
+refs:
+  - { title: "Pro Git, ch. 3.2: Basic Branching and Merging", url: "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging", note: "Conflict markers and how to resolve them." }
+  - { title: "Pro Git, ch. 7.3: Stashing and Cleaning", url: "https://git-scm.com/book/en/v2/Git-Tools-Stashing-and-Cleaning", note: "The stash in depth." }
+  - { title: "Atlassian: Merging vs. Rebasing", url: "https://www.atlassian.com/git/tutorials/merging-vs-rebasing", note: "A clear comparison with diagrams." }
+---
+
+## Why conflicts happen
+
+Git merges **by lines**. If you changed line 3 and your friend changed line 10, Git combines both without asking. But if you both changed **line 3**, Git has two different answers for one place, and it has no way to tell which is right. Only a person knows that you wanted the year added, and your friend wanted the title in capitals, and the real answer is both.
+
+So conflicts are **normal**, and they are small. Most are a few lines. They look scary only because the first one comes without warning.
+
+## What a conflict looks like
+
+When the merge stops, Git edits the file for you and writes **both versions** inside it:
+
+```
+<<<<<<< HEAD
+Nour Workshop 2027
+=======
+NOUR WORKSHOP
+>>>>>>> bold
+```
+
+Read it as three parts:
+
+- Between the first marker line (the one that says `HEAD`) and the `=======` line: **your side**, the branch you are on (`main`).
+- Between the `=======` line and the last marker line (the one that says `bold`): **their side**, the branch you are merging in (`bold`).
+- The markers themselves are only signs. They are **not** part of your answer.
+
+## Fix it in four calm steps
+
+1. Run `git status`. It lists the files marked **both modified**. Those are the ones to fix.
+2. Open each file and **edit it into the text you actually want**. Keep one side, or the other, or write something new that mixes them. Then **delete the three marker lines**.
+3. Stage the file: `git add title.txt`. This tells Git "this one is solved".
+4. Finish with `git commit`. Git has already written a message for the merge.
+
+## Try it: solve a conflict
+
+Do the four tasks in order. The **Inside Git** panel will show the merge waiting for you.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo Nour Workshop > title.txt","git add .","git commit -m \"Add the title\"","git switch -c bold","echo NOUR WORKSHOP > title.txt","git commit -am \"Shout the title\"","git switch main","echo Nour Workshop 2027 > title.txt","git commit -am \"Add the year\""],"tasks":[{"en":"Try to merge bold into main. Git will stop with a conflict","ar":"جرّب تدمج bold في main. Git هيقف ويقولك فيه conflict","check":{"merging":true}},{"en":"Open title.txt with cat and find the conflict markers","ar":"افتح title.txt بـ cat ودوّر على علامات الـ conflict","check":{"ran":"^cat title.txt"}},{"en":"Write the final title: NOUR WORKSHOP 2027, with no markers left","ar":"اكتب العنوان النهائي: NOUR WORKSHOP 2027، من غير أي علامات","check":{"all":[{"contains":["title.txt","NOUR WORKSHOP 2027"]},{"lacks":["title.txt","<<<<<<<"]}]}},{"en":"Stage the file and finish the merge with a commit","ar":"اعمل staging للملف وخلّص الـ merge بـ commit","check":{"all":[{"mergeCommit":true},{"clean":true}]}}],"chips":["git status","git merge bold","cat title.txt","echo NOUR WORKSHOP 2027 > title.txt","git add title.txt","git commit -m \"Merge bold\"","git merge --abort"],"solve":["git merge bold","cat title.txt","echo NOUR WORKSHOP 2027 > title.txt","git add title.txt","git commit -m \"Merge bold\""]}} caption="Both branches changed the same line. Git cannot guess, so it writes both versions into the file and waits for you." />
+
+If you panic halfway, `git merge --abort` returns to the state before the merge. Nothing is lost.
+
+## Parking unfinished work: stash
+
+Sometimes you are in the middle of something, not ready to commit, and you must switch branches. Git may refuse, because your changes would be mixed up. The answer is the **stash**: a shelf.
+
+```bash
+git stash          # put your uncommitted changes on the shelf; the folder is clean
+git stash list     # see what is on the shelf
+git stash pop      # take the newest item off the shelf and put it back in your files
+```
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo todo > notes.txt","git add .","git commit -m \"Add notes\"","echo draft idea >> notes.txt"],"tasks":[{"en":"Put your half-done work on the shelf with git stash. The folder becomes clean","ar":"حط شغلك اللي نصه خلص على الرف بـ git stash. الفولدر هيبقى نضيف","check":{"all":[{"ran":"^git stash"},{"clean":true}]}},{"en":"Run git status to confirm nothing is waiting","ar":"شغّل git status وتأكد إن مفيش حاجة مستنية","check":{"ran":"^git status"}},{"en":"Take the work off the shelf with git stash pop","ar":"هات الشغل من على الرف بـ git stash pop","check":{"all":[{"ran":"^git stash pop"},{"contains":["notes.txt","draft idea"]}]}}],"chips":["git status","git stash","git stash list","git stash pop","cat notes.txt"],"solve":["git stash","git status","git stash pop"]}} caption="A stash is a shelf for unfinished work. It is not a commit, and it is not on any branch." />
+
+A stash is not a commit and not on a branch, so do not leave important things in it for weeks.
+
+## Merge or rebase?
+
+There are two ways to combine branches:
+
+- **Merge** keeps the true history: two lines, then a commit that joins them. Nothing is rewritten.
+- **Rebase** takes your commits and **replays them on top of** the other branch, one by one, as if you had started from the latest version. History becomes one straight line, but your commits get **new ids**.
+
+| | Merge | Rebase |
+| --- | --- | --- |
+| History | Shows exactly what happened | A tidy straight line |
+| Rewrites commits | No | **Yes**: new ids |
+| Safe on shared branches | Yes | **No**: only on commits that nobody else has |
+| Conflicts | Once, at the end | Possibly once per replayed commit |
+
+The rule people use: **rebase your own private work to tidy it, merge when sharing.** We do not practise rebase here, because getting it wrong on shared history is painful. Know that it exists, and what it does.
+
+## How people resolve conflicts
+
+| Tool | How it helps |
+| --- | --- |
+| **Text editor** | You edit the markers by hand, as in the practice above. Works anywhere. |
+| **VS Code** | Shows buttons above each conflict: "Accept Current", "Accept Incoming", "Accept Both" |
+| **JetBrains IDEs** | A three-pane window: yours, theirs and the result in the middle |
+| **Meld, KDiff3, Beyond Compare** | Separate programs, started with `git mergetool` |
+
+**Why so many?** They all do the same job, and the difference is taste. Beginners often like the buttons in VS Code. People who live in the terminal edit the file directly, because it is the same on every machine, including a server with no screen.
+
+## Going deeper: how Git decides there is a conflict
+
+Git runs a **three-way merge**. It finds the **common ancestor** (the last commit both branches share), then compares each side to it. For every line: if only one side changed it, take that change. If neither did, keep it. If **both changed it to different things**, that is a conflict. This is why the ancestor matters: without it, Git could not tell "you changed it" from "they changed it".
+
+<Note kind="trap" title="Common mistakes">
+
+- **Leaving the markers in.** If `<<<<<<<` is still in the file, you committed a broken file. Search for `<<<<<<<` before you `git add`.
+- **Taking one side without reading.** Both sides were someone's real work. Read both.
+- **Panicking.** You can always run `git merge --abort` and start again.
+- **Rebasing shared branches.** It rewrites history that other people already have.
+
+</Note>
+
+<Note kind="life" title="Conflicts around you">
+
+- Two people edit the same shared document paragraph at the same time. The editor shows both versions and asks someone to choose.
+- Two chefs change the same recipe line: one adds "salt", one adds "pepper". The head chef must decide what the recipe now says.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What causes a merge conflict?", o: ["Two branches with different names", "Two branches changing the same lines of the same file", "Too many commits", "A broken repository"], a: 1, why: "Git can only combine changes that do not collide." },
+  { q: "What must you do with the `<<<<<<<` lines?", o: ["Leave them, Git will remove them", "Commit them", "Delete them, and edit the file into the final text", "Rename them"], a: 2, why: "They are only signs, not part of your answer." },
+  { q: "You are in a bad conflict and want to start over. What do you run?", o: ["`git reset --hard origin`", "`git merge --abort`", "`git stash`", "`git delete`"], a: 1, why: "It returns to how things were before the merge." },
+  { q: "What does `git stash pop` do?", o: ["Deletes your work", "Takes the newest stash back into your files", "Makes a commit", "Switches branch"], a: 1, why: "The shelf item comes back to your folder." }]} />
+
+<Exercise title="read the markers">
+
+A file contains:
+```
+<<<<<<< HEAD
+price = 10
+=======
+price = 12
+>>>>>>> sale
+```
+You are on `main`. Which price is yours, and what must you do to finish?
+<Fragment slot="solution">
+
+`price = 10` is **yours** (above `=======`, the branch you are on). `price = 12` is from `sale`. To finish: decide the final line (for example `price = 12`), delete the three marker lines so only that line remains, run `git add` on the file, then `git commit`.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,122 @@
+---
+summary: "History is only useful if you can read it and, when something goes wrong, undo it. Learn to see what changed with diff, understand the three kinds of undo (working folder, staging area, history), choose between reset and revert, and keep junk out with .gitignore."
+mission: "Someone added a line to the parts list that should never have been there, and someone else staged half of a file by mistake. Before I touch anything, I want to look at what changed. Then I want the smallest, safest undo that fixes it, and I want to know which undos are safe when other people share the history."
+minutes: 30
+needs: ["git-why"]
+takeaways:
+  - "`git diff` shows changes in the working folder, `git diff --staged` shows what is staged, and `git log` and `git show` read the history."
+  - "Undo has three levels: `git restore` (working folder), `git restore --staged` (staging area), and `git reset` or `git revert` (committed history)."
+  - "`git reset` **moves the branch backwards** and is for your own, unshared commits. `git revert` **adds a new commit that cancels** an old one and is safe on shared history."
+  - "`.gitignore` lists files Git must never track: passwords, build output, editor leftovers."
+refs:
+  - { title: "Pro Git, ch. 2.4: Undoing things", url: "https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things", note: "Every undo in this lesson, with the warnings." }
+  - { title: "Git documentation: git-restore", url: "https://git-scm.com/docs/git-restore", note: "The newer, clearer command for discarding changes." }
+  - { title: "Oh Shit, Git!?!", url: "https://ohshitgit.com", note: "Plain-language fixes for the most common Git panics." }
+---
+
+## Reading what changed
+
+```bash
+git diff                 # working folder against the staging area: what you have not staged yet
+git diff --staged        # staging area against the last commit: what the next commit will contain
+git log --oneline        # the history, one line per commit
+git show HEAD            # the latest commit, with its changes
+```
+
+A diff uses `-` for lines removed and `+` for lines added. Read it before every commit, the way you read an email before you send it. Many mistakes are caught right there.
+
+`HEAD` is a name for "the commit you are on". `HEAD~1` is its parent, and `HEAD~2` is the grandparent. You will use these to say "go back one".
+
+## The undo ladder
+
+Git has no single undo button, because there are three different places a mistake can be:
+
+| The mistake is in... | Undo it with | What it changes | Safe? |
+| --- | --- | --- | --- |
+| the **working folder** (edited, not staged) | `git restore file` | The file goes back to the staged or committed version | **Destroys** your edit |
+| the **staging area** (staged by mistake) | `git restore --staged file` | The file leaves the staging area, your edit stays | Yes |
+| the **last commit(s)**, not shared yet | `git reset --soft HEAD~1` | The branch moves back, the changes stay staged | Yes |
+| the same, and you also want the edits gone | `git reset --hard HEAD~1` | Branch, staging area **and** files all go back | **Destroys** work |
+| a commit that is **already shared** | `git revert HEAD` | A new commit that does the opposite | Yes, history is kept |
+
+`git reset` has three strengths: `--soft` moves only the branch, the default (`--mixed`) also empties the staging area, and `--hard` also rewrites your files. Think of them as "undo the commit", "undo the commit and the add", and "undo everything".
+
+## Try it: break things and fix them
+
+The repository on the right already has two commits and an unstaged third line. The **Inside Git** panel will show you what each undo does to the three places.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo bolt > parts.txt","git add .","git commit -m \"Add bolt\"","echo nut >> parts.txt","git commit -am \"Add nut\"","echo washer >> parts.txt"],"tasks":[{"en":"See what you changed but have not staged (git diff)","ar":"شوف إيه اللي غيّرته ومعملتلوش staging (git diff)","check":{"ran":"^git diff$"}},{"en":"Stage parts.txt, then take it out of the staging area again","ar":"اعمل staging لـ parts.txt وبعدين طلّعه من الـ staging","check":{"all":[{"ran":"^git add"},{"ran":"^git restore --staged"}]}},{"en":"Throw away the washer line with git restore","ar":"ارمي سطر washer بـ git restore","check":{"all":[{"ran":"^git restore parts\\.txt"},{"clean":true}]}},{"en":"Undo the last commit but keep its changes staged (reset --soft)","ar":"الغي آخر commit وسيب تغييراته في الـ staging (reset --soft)","check":{"ran":"^git reset --soft HEAD~1"}},{"en":"Commit again, then undo that commit safely with git revert","ar":"اعمل commit تاني، وبعدين الغيه بأمان بـ git revert","check":{"ran":"^git revert"}}],"chips":["git status","git diff","git log --oneline","git add parts.txt","git restore --staged parts.txt","git restore parts.txt","git reset --soft HEAD~1","git commit -m \"Add nut again\"","git revert HEAD"],"solve":["git diff","git add parts.txt","git restore --staged parts.txt","git restore parts.txt","git reset --soft HEAD~1","git commit -m \"Add nut again\"","git revert HEAD"]}} caption="After `git reset --soft`, the commit dot disappears but `parts.txt` is still in the middle box, staged. After `git revert`, the history keeps growing: a new dot that undoes the old one." />
+
+## Reset or revert?
+
+The choice depends on one question: **has anyone else got these commits?**
+
+- **Not shared yet** (only on your computer): `reset` is fine. It rewrites your own history, and nobody is confused.
+- **Already pushed or pulled by others:** use `revert`. If you reset and force-push, everyone else's copy now disagrees with the server, and their next pull is a mess.
+
+`revert` is honest: history says "we added this" and then "we cancelled that", which is exactly what happened.
+
+## Keeping junk out: .gitignore
+
+Some files must never be in history: passwords, `node_modules`, build folders, `.DS_Store`, editor settings. List patterns in a file called `.gitignore` in the project, and Git pretends those files do not exist:
+
+```bash
+# .gitignore
+*.log            # every file ending in .log
+secrets.txt      # this exact file
+build/           # the whole folder
+!keep.log        # an exception: keep this one
+```
+
+Two details: `.gitignore` only affects files that are **not tracked yet**. A file you already committed stays tracked, and needs `git rm --cached file` to be forgotten. And the `.gitignore` file itself should be committed so everyone shares the same rules.
+
+## How other tools undo
+
+| | Git | Mercurial | Subversion |
+| --- | --- | --- | --- |
+| Throw away local edits | `git restore file` | `hg revert file` | `svn revert file` |
+| Cancel a published change | `git revert <id>` | `hg backout <id>` | `svn merge -c -<rev> .` |
+| Move your history back | `git reset` (easy to misuse) | `hg strip` (needs an extension) | not possible: the server is the history |
+
+**Why the difference?** Subversion's history lives on a server and is append-only, so "go back" can only mean "add a cancelling change". Git's history lives on your computer, and a branch is just a movable pointer, so moving it backwards is possible and easy. That freedom is why Git has more ways to undo and also more ways to hurt yourself.
+
+## Going deeper: the reflog, Git's safety net
+
+Even after a `reset --hard`, the old commits are not erased at once. Git keeps a private diary called the **reflog** of every place `HEAD` has been: `git reflog` lists them, and `git reset --hard <id from the reflog>` brings a "lost" commit back. It only helps for commits that were **committed**, and entries expire after weeks. Work that was never committed, such as a `git restore` over an unsaved edit, cannot be recovered. So: **commit early**, even in small pieces.
+
+<Note kind="trap" title="Common mistakes">
+
+- **`git reset --hard` without looking.** It deletes uncommitted work for good. Run `git status` and `git diff` first.
+- **Resetting shared history.** It makes everyone else's copy wrong. Revert instead.
+- **Adding a file to `.gitignore` after committing it.** It stays tracked until you run `git rm --cached`.
+- **Panicking.** In Git, committed work is very hard to lose. Stop, run `git status` and `git log`, then decide.
+
+</Note>
+
+<Note kind="life" title="Undo around you">
+
+- A word processor's Undo button, a bin you can empty, and an "are you sure?" box are three different safety levels. Git's three undo places work the same way.
+- A bank does not erase a wrong payment: it adds a refund. That is `revert`.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "You edited a file and want to throw the edit away. Which command?", o: ["`git revert`", "`git reset --soft`", "`git restore file`", "`git add file`"], a: 2, why: "`restore` puts the file back to the last saved version. It cannot be undone." },
+  { q: "You staged the wrong file but want to keep your edit. Which command?", o: ["`git restore file`", "`git restore --staged file`", "`git reset --hard`", "`git revert`"], a: 1, why: "Unstaging leaves the working folder alone." },
+  { q: "When is `git revert` better than `git reset`?", o: ["Never", "When the commit has already been shared with others", "When the repository is empty", "When the file is large"], a: 1, why: "Revert adds a new commit instead of rewriting history." },
+  { q: "You add `*.log` to `.gitignore` after committing `app.log`. What happens to `app.log`?", o: ["It is deleted", "It becomes untracked at once", "It stays tracked until you run `git rm --cached app.log`", "Nothing, ever"], a: 2, why: "Ignore rules only apply to files Git is not tracking yet." }]} />
+
+<Exercise title="undo the right way">
+
+You committed a wrong line yesterday and already pushed it. Today a teammate has pulled it. Which command fixes it, and why not the other one?
+<Fragment slot="solution">
+
+```bash
+git revert HEAD
+```
+
+`revert` adds a new commit that cancels the wrong one, so everyone's history still agrees and the next pull works. `git reset` would rewrite history that your teammate already has, and force you to force-push, leaving their copy out of sync.
+
+</Fragment>
+</Exercise>

@@ -1,0 +1,14 @@
+---
+// A small switch for the language of a code exercise. The page script wires the buttons (data-code) and the note.
+import type { Lang } from '../data/curriculum';
+const { lang } = Astro.props as { lang: Lang };
+const ar = lang === 'ar';
+---
+<div class="cswitch">
+  <span class="cs-label">{ar ? 'اكتب الحل بـ' : 'Write it in'}</span>
+  <div class="cs-btns" dir="ltr" role="group" aria-label={ar ? 'لغة الكود' : 'Code language'}>
+    <button type="button" data-code="sahl" aria-pressed="true">Sahl</button>
+    <button type="button" data-code="js" aria-pressed="false">JavaScript</button>
+  </div>
+  <span class="cs-note" data-sahl={ar ? 'Sahl هي لغة الدروس. أبسط طريق للفهم.' : 'Sahl is the language of the lessons, and the gentlest way in.'} data-js={ar ? 'نفس التمرين بـ JavaScript حقيقية. بتشتغل في المتصفح عندك.' : 'The same challenge in real JavaScript. It runs in your browser.'} aria-live="polite"></span>
+</div>

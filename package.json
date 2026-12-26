@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "astro dev",
-    "check": "node scripts/check-content.mjs && astro check",
-    "build": "node scripts/check-content.mjs && astro build && pagefind --site dist && node scripts/check-links.mjs",
+    "check": "node scripts/check-content.mjs && node --experimental-strip-types scripts/lang-check.mjs && astro check",
+    "build": "node scripts/check-content.mjs && astro build && node scripts/bidi-ar.mjs && pagefind --site dist && node scripts/check-links.mjs",
     "preview": "astro preview",
     "test": "node scripts/smoke.mjs"
   },
@@ -15,7 +15,8 @@
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "astro": "^7.5.3",
-    "pagefind": "^1.6.0"
+    "pagefind": "^1.6.0",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

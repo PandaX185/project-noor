@@ -1,0 +1,135 @@
+---
+summary: "Files are the raw material of everything you will build. Learn to make folders and files, copy, move and rename them, delete them safely, use wildcards to act on many at once, and read the permissions that say who may do what."
+mission: "The parts drawer in the workshop is a mess: bolts mixed with nuts, a half-finished script, a backup nobody remembers making. I will tidy it with you. But the terminal has no bin to fish things back out of, so we will move carefully."
+minutes: 28
+needs: ["cli-first"]
+takeaways:
+  - "`mkdir` makes folders, `touch` makes empty files, `cp` copies, `mv` moves **and** renames, and `rm` deletes for good."
+  - "There is no recycle bin in the terminal: `rm` is permanent. Read the command twice before you press Enter."
+  - "A **wildcard** such as `*.txt` is expanded by the shell into every matching name before the command even starts."
+  - "`ls -l` shows permissions as `rwx` for the owner, the group and everyone else. `chmod` changes them."
+refs:
+  - { title: "The Linux Command Line, ch. 4: Manipulating files and directories", url: "https://linuxcommand.org/tlcl.php", note: "Every file command in this lesson, with the options." }
+  - { title: "GNU Coreutils manual", url: "https://www.gnu.org/software/coreutils/manual/coreutils.html", note: "The official reference for ls, cp, mv, rm, mkdir and chmod." }
+  - { title: "Microsoft Learn: Remove-Item", url: "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/remove-item", note: "What rm means in PowerShell." }
+---
+
+## Making things
+
+Two commands create almost everything:
+
+```bash
+mkdir parts          # make a folder
+mkdir -p a/b/c       # make a folder and any missing parents
+touch bolt.txt       # make an empty file (or update the time of an existing one)
+```
+
+`touch` was invented to update the "last changed" time of a file, and making an empty file when it does not exist is a pleasant side effect. To put text in a file, send the output of `echo` into it with `>` (the next lesson explains that properly).
+
+## Copy, move, rename, delete
+
+```bash
+cp bolt.txt spare.txt        # copy a file
+cp -r parts parts-backup     # copy a folder and everything in it (-r means recursive)
+mv spare.txt washer.txt      # rename (move to a new name in the same place)
+mv washer.txt ../archive/    # move to another folder
+rm washer.txt                # delete
+rm -r parts-backup           # delete a folder and everything in it
+```
+
+Notice that **moving and renaming are the same command**. A file's name is only a label stuck to its place in a folder, so changing the place or the label is the same kind of change.
+
+Two things to be careful about:
+
+- `cp` and `mv` **overwrite without asking** if the target name already exists.
+- `rm` has **no bin**. The file is not moved anywhere, it is gone. That is why `rm -r` on the wrong folder is the classic terminal disaster. When unsure, use `ls` with the same pattern first to see what would be hit.
+
+## Try it: tidy the drawer
+
+<Sim name="terminal" opts={{"files":{"parts-list.txt":"bolt\nnut\nwasher\n","script.sh":"echo the machine is ready\n"},"tasks":[{"en":"Make a folder called parts","ar":"اعمل فولدر اسمه parts","check":{"exists":"/home/nour/parts"}},{"en":"Go into it","ar":"ادخل جواه","check":{"cwd":"/home/nour/parts"}},{"en":"Create two empty files: bolt.txt and nut.txt","ar":"اعمل ملفين فاضيين: bolt.txt وnut.txt","check":{"all":[{"exists":"/home/nour/parts/bolt.txt"},{"exists":"/home/nour/parts/nut.txt"}]}},{"en":"Copy bolt.txt to bolt-backup.txt","ar":"انسخ bolt.txt لـ bolt-backup.txt","check":{"exists":"/home/nour/parts/bolt-backup.txt"}},{"en":"Rename nut.txt to washer.txt","ar":"غيّر اسم nut.txt لـ washer.txt","check":{"all":[{"missing":"/home/nour/parts/nut.txt"},{"exists":"/home/nour/parts/washer.txt"}]}},{"en":"Delete the backup copy","ar":"امسح النسخة الاحتياطية","check":{"all":[{"ran":"^rm "},{"missing":"/home/nour/parts/bolt-backup.txt"}]}},{"en":"Make script.sh in your home folder executable","ar":"خلّي script.sh في الـ home قابل للتشغيل","check":{"ran":"^chmod \\+x .*script\\.sh"}}],"chips":["mkdir parts","cd parts","touch bolt.txt nut.txt","ls","cp bolt.txt bolt-backup.txt","mv nut.txt washer.txt","rm bolt-backup.txt","cd ..","ls -l"],"solve":["mkdir parts","cd parts","touch bolt.txt nut.txt","cp bolt.txt bolt-backup.txt","mv nut.txt washer.txt","rm bolt-backup.txt","cd ..","chmod +x script.sh"]}} caption="Every command redraws the folder tree on the right. Try `rm` on a file and look: it is not in any bin, it is simply gone." />
+
+## Wildcards: many files with one word
+
+Before a command runs, the shell looks for `*` and `?` and **replaces them with the matching names**. The command itself never sees the star.
+
+| Pattern | Matches | Example |
+| --- | --- | --- |
+| `*` | any run of characters | `ls *.txt` lists every `.txt` file |
+| `?` | exactly one character | `ls part?.txt` matches `part1.txt` but not `part10.txt` |
+| `*.jpg` | everything ending in `.jpg` | `cp *.jpg photos/` |
+
+Because the shell expands the pattern first, `rm *.txt` really means "delete these exact files", and `rm * .txt` (with a stray space) means "delete everything, and a file called .txt". Always check a pattern with `ls` before putting `rm` in front of it.
+
+## Who may do what: permissions
+
+`ls -l` shows ten characters before each name:
+
+```bash
+-rwxr-xr--  1 nour nour  120 Dec 25 10:00 script.sh
+│└┬┘└┬┘└┬┘
+│ │  │  └── everyone else: r-- (may read)
+│ │  └───── the group:     r-x (may read and run)
+│ └──────── the owner:     rwx (may read, write and run)
+└────────── type: - is a file, d is a folder
+```
+
+Each trio is **r**ead, **w**rite, e**x**ecute. A file with no `x` is not allowed to run as a program. To change permissions:
+
+```bash
+chmod +x script.sh      # add "execute" for everyone
+chmod 644 notes.txt     # numbers: r=4, w=2, x=1, added per trio: 6 = rw-, 4 = r--
+chmod 755 script.sh     # rwxr-xr-x
+```
+
+## Different systems, different rules
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Delete from the terminal | `rm`: permanent | `rm`: permanent (Finder has a Trash, `rm` does not) | `Remove-Item`, nicknamed `rm` and `del`: permanent |
+| Capital letters in names | `Notes.txt` and `notes.txt` are **different** files | usually **the same** name (the default disk setting ignores case) | **the same** name |
+| Permissions model | owner, group, others (`rwx`) | the same, plus extra access lists | **access control lists** (`icacls`), no simple `rwx` |
+| Hidden files | names that start with a dot | the same | a hidden *attribute* on the file |
+
+**Why do they differ?** Unix was designed in the 1970s for many people sharing one computer, so it needed a very small, fast rule for "who may touch this": three trios of bits. Windows NTFS was designed for businesses with many groups and exceptions, so it chose a longer list of rules per file. Case sensitivity is a similar story: Unix stored names exactly as bytes, while DOS and Windows folded letters together so people would not be tripped by capitals, and macOS followed the friendlier habit by default.
+
+## Going deeper: why delete is forever
+
+A file is two things: the **data** on the disk, and a **name** in a folder that points at it. `rm` removes the name, and when no name points at the data any more, the disk is told that space is free. Nothing is wiped, but nothing remembers where the data was, and the next file written there overwrites it. Recovery tools sometimes find leftovers, but you cannot count on them. A graphical Trash is a program that *moves* files to a special folder, and `rm` simply does not do that.
+
+<Note kind="trap" title="Common mistakes">
+
+- **`rm -r` on the wrong place.** There is no undo. Check with `pwd` and `ls` first.
+- **A stray space in a wildcard.** `rm * .txt` is not `rm *.txt`.
+- **Overwriting by accident.** `cp a.txt b.txt` replaces `b.txt` silently if it exists.
+- **Thinking `mv` copies.** After `mv`, the original name is gone.
+
+</Note>
+
+<Note kind="life" title="Files around you">
+
+- A folder is a drawer, a file is a sheet of paper, and a name is the label on the sheet. Moving the sheet to another drawer, or changing the label, are both just "mv".
+- Permissions are keys: the owner has the master key, the family has a copy, strangers may only look through the window.
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "You run `mv draft.txt final.txt` and `final.txt` did not exist. What happened?", o: ["A copy was made", "The file was renamed, and `draft.txt` is gone", "Nothing", "The file was deleted"], a: 1, why: "`mv` in the same folder is a rename." },
+  { q: "Where does a file go when you run `rm report.txt`?", o: ["The trash", "A hidden folder", "Nowhere you can reach: it is gone for good", "The parent folder"], a: 2, why: "The terminal has no recycle bin." },
+  { q: "The folder holds `a.txt`, `b.txt` and `c.jpg`. What does `ls *.txt` show?", o: ["All three files", "a.txt and b.txt", "Only c.jpg", "An error"], a: 1, why: "The shell expands `*.txt` to the two matching names." },
+  { q: "`ls -l` shows `-rwxr-xr--`. Who may write to the file?", o: ["Everyone", "The group", "Only the owner", "Nobody"], a: 2, why: "The writer bit `w` is only in the first trio." }]} />
+
+<Exercise title="copy a folder, then clean up">
+
+You have a folder `photos`. Write the commands to make a full backup called `photos-old`, and later delete the backup folder with everything inside it.
+<Fragment slot="solution">
+
+```bash
+cp -r photos photos-old
+rm -r photos-old
+```
+
+`-r` (recursive) is needed both times because a folder contains other things. Run `ls` before the `rm -r` to be sure the name is the backup and not the original.
+
+</Fragment>
+</Exercise>

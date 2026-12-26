@@ -1,0 +1,140 @@
+---
+summary: "الـ merge conflict مش error. ده Git بيقولك \"اتنين غيّروا نفس السطر وانا مش هخمّن\". هتتعلم ليه بيحصل، وإزاي تقرا العلامات، وتصلّحه في أربع خطوات هادية، وترجع لو غيّرت رأيك، وتركن الشغل اللي لسه ما خلصش بـ stash، وإيه هو الـ rebase."
+mission: "احنا الاتنين غيّرنا عنوان الورشة، وكل واحد فينا متأكد إنه صح. لما جيت أدمج، الماكينة وقفت ورفضت تختار. كنت فاكر إن ده معناه إن حاجة باظت. لأ. ده معناه إن الموضوع محتاج قرار من إنسان، وانا دلوقتي عارف آخده."
+minutes: 32
+needs: ["git-branches"]
+takeaways:
+  - "الـ **conflict** بيحصل لما branchين يغيّروا **نفس السطور** في نفس الملف. Git مش عارف انت عايز أنهي واحد."
+  - "Git بيعلّم الملف بـ `<<<<<<<` و`=======` و`>>>>>>>`. شغلك إنك **تعدّل الملف للنص النهائي**، وتشيل كل العلامات، وبعدين `git add` و`git commit`."
+  - "غيّرت رأيك؟ `git merge --abort` بيرجّع كل حاجة زي ما كانت قبل الـ merge."
+  - "`git stash` بيحط الشغل اللي لسه ما خلصش على رف، فتقدر تنقل بين الـ branches وفولدرك نضيف. و`git stash pop` بيرجّعه."
+refs:
+  - { title: "Pro Git, ch. 3.2: Basic Branching and Merging", url: "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging", note: "علامات الـ conflict وإزاي تحلها." }
+  - { title: "Pro Git, ch. 7.3: Stashing and Cleaning", url: "https://git-scm.com/book/en/v2/Git-Tools-Stashing-and-Cleaning", note: "الـ stash بالتفصيل." }
+  - { title: "Atlassian: Merging vs. Rebasing", url: "https://www.atlassian.com/git/tutorials/merging-vs-rebasing", note: "مقارنة واضحة بالرسومات." }
+---
+
+## ليه الـ conflicts بتحصل
+
+Git بيدمج **بالسطور**. لو انت غيّرت سطر 3 وصاحبك غيّر سطر 10، Git بيجمع الاتنين من غير ما يسأل. لكن لو الاتنين غيّروا **سطر 3**، Git عنده إجابتين مختلفتين لمكان واحد، ومعندوش طريقة يعرف أنهي صح. إنسان بس هو اللي يعرف إنك كنت عايز تضيف السنة، وصاحبك كان عايز العنوان بحروف كبيرة، والإجابة الصح هي الاتنين.
+
+فالـ conflicts **عادية**، وصغيرة. أغلبها كام سطر. هي بس بتخوّف لأن أول واحدة بتيجي من غير إنذار.
+
+## الـ conflict شكله إيه
+
+لما الـ merge يقف، Git بيعدّل الملف بنفسه وبيكتب **النسختين** جواه:
+
+```
+<<<<<<< HEAD
+Nour Workshop 2027
+=======
+NOUR WORKSHOP
+>>>>>>> bold
+```
+
+اقراها على تلات أجزاء:
+
+- بين أول سطر علامة (اللي مكتوب فيه `HEAD`) وسطر `=======`: **جهتك**، الـ branch اللي انت واقف عليه (`main`).
+- بين سطر `=======` وآخر سطر علامة (اللي مكتوب فيه `bold`): **جهتهم**، الـ branch اللي بتدمجه (`bold`).
+- العلامات نفسها مجرد إشارات. هي **مش** جزء من إجابتك.
+
+## صلّحه في أربع خطوات هادية
+
+1. شغّل `git status`. هيعرض الملفات المكتوب جنبها **both modified**. دي اللي محتاجة تتصلّح.
+2. افتح كل ملف و**عدّله للنص اللي انت عايزه فعلًا**. خلّي جهة، أو التانية، أو اكتب حاجة جديدة بتجمعهم. وبعدين **امسح سطور العلامات التلاتة**.
+3. اعمل staging للملف: `git add title.txt`. كده بتقول لـ Git "الملف ده اتحل".
+4. خلّص بـ `git commit`. Git كاتب رسالة الـ merge بنفسه خلاص.
+
+## جرّب: حل conflict
+
+اعمل الأربع مهام بالترتيب. لوحة **Inside Git** هتوريك الـ merge مستنيك.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo Nour Workshop > title.txt","git add .","git commit -m \"Add the title\"","git switch -c bold","echo NOUR WORKSHOP > title.txt","git commit -am \"Shout the title\"","git switch main","echo Nour Workshop 2027 > title.txt","git commit -am \"Add the year\""],"tasks":[{"en":"Try to merge bold into main. Git will stop with a conflict","ar":"جرّب تدمج bold في main. Git هيقف ويقولك فيه conflict","check":{"merging":true}},{"en":"Open title.txt with cat and find the conflict markers","ar":"افتح title.txt بـ cat ودوّر على علامات الـ conflict","check":{"ran":"^cat title.txt"}},{"en":"Write the final title: NOUR WORKSHOP 2027, with no markers left","ar":"اكتب العنوان النهائي: NOUR WORKSHOP 2027، من غير أي علامات","check":{"all":[{"contains":["title.txt","NOUR WORKSHOP 2027"]},{"lacks":["title.txt","<<<<<<<"]}]}},{"en":"Stage the file and finish the merge with a commit","ar":"اعمل staging للملف وخلّص الـ merge بـ commit","check":{"all":[{"mergeCommit":true},{"clean":true}]}}],"chips":["git status","git merge bold","cat title.txt","echo NOUR WORKSHOP 2027 > title.txt","git add title.txt","git commit -m \"Merge bold\"","git merge --abort"],"solve":["git merge bold","cat title.txt","echo NOUR WORKSHOP 2027 > title.txt","git add title.txt","git commit -m \"Merge bold\""]}} caption="الـ branchين غيّروا نفس السطر. Git مش هيخمّن، فبيكتب النسختين في الملف وبيستناك." />
+
+لو اتلخبطت في النص، `git merge --abort` بيرجّعك للحالة اللي قبل الـ merge. مفيش حاجة بتضيع.
+
+## نركن الشغل اللي لسه ما خلصش: stash
+
+أحيانًا تبقى في نص حاجة، مش جاهز تعمل commit، ولازم تنقل لـ branch تاني. Git ممكن يرفض، لأن تغييراتك هتتلخبط. الحل هو الـ **stash**: رف.
+
+```bash
+git stash          # put your uncommitted changes on the shelf; the folder is clean
+git stash list     # see what is on the shelf
+git stash pop      # take the newest item off the shelf and put it back in your files
+```
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo todo > notes.txt","git add .","git commit -m \"Add notes\"","echo draft idea >> notes.txt"],"tasks":[{"en":"Put your half-done work on the shelf with git stash. The folder becomes clean","ar":"حط شغلك اللي نصه خلص على الرف بـ git stash. الفولدر هيبقى نضيف","check":{"all":[{"ran":"^git stash"},{"clean":true}]}},{"en":"Run git status to confirm nothing is waiting","ar":"شغّل git status وتأكد إن مفيش حاجة مستنية","check":{"ran":"^git status"}},{"en":"Take the work off the shelf with git stash pop","ar":"هات الشغل من على الرف بـ git stash pop","check":{"all":[{"ran":"^git stash pop"},{"contains":["notes.txt","draft idea"]}]}}],"chips":["git status","git stash","git stash list","git stash pop","cat notes.txt"],"solve":["git stash","git status","git stash pop"]}} caption="الـ stash رف للشغل اللي لسه ما خلصش. مش commit، ومش على أي branch." />
+
+الـ stash مش commit ومش على branch، فمتسيبش فيه حاجات مهمة أسابيع.
+
+## Merge ولا rebase؟
+
+فيه طريقتين تجمع بيهم branches:
+
+- الـ **Merge** بيحافظ على التاريخ الحقيقي: خطين، وبعدين commit بيجمعهم. مفيش حاجة بتتعاد كتابتها.
+- الـ **Rebase** بياخد commits بتاعتك و**بيعيدها فوق** الـ branch التاني واحدة واحدة، كأنك بدأت من آخر نسخة. التاريخ بيبقى خط مستقيم واحد، لكن الـ commits بتاعتك بتاخد **ids جديدة**.
+
+| | Merge | Rebase |
+| --- | --- | --- |
+| التاريخ | بيوري اللي حصل بالظبط | خط مستقيم مرتب |
+| بيعيد كتابة الـ commits | لأ | **أيوه**: ids جديدة |
+| آمن على branches مشتركة | أيوه | **لأ**: على commits محدش تاني معاه بس |
+| الـ conflicts | مرة واحدة في الآخر | ممكن مرة لكل commit معاد |
+
+القاعدة اللي الناس ماشية بيها: **اعمل rebase لشغلك الخاص عشان ترتّبه، وادمج لما تشارك.** احنا مش بنتمرن على الـ rebase هنا، لأن الغلط فيه على تاريخ مشترك مؤلم. المهم تعرف إنه موجود وبيعمل إيه.
+
+## الناس بتحل الـ conflicts إزاي
+
+| الأداة | بتساعد إزاي |
+| --- | --- |
+| **محرر نصوص** | بتعدّل العلامات بإيدك، زي التمرين فوق. بيشتغل في أي مكان. |
+| **VS Code** | بيعرض أزرار فوق كل conflict: "Accept Current" و"Accept Incoming" و"Accept Both" |
+| **JetBrains IDEs** | نافذة بتلات أجزاء: بتاعك وبتاعهم والنتيجة في النص |
+| **Meld وKDiff3 وBeyond Compare** | برامج منفصلة، بتشتغل بـ `git mergetool` |
+
+**ليه كتير كده؟** كلهم بيعملوا نفس الشغل، والفرق في الذوق. المبتدئين غالبًا بيحبوا أزرار VS Code. واللي عايشين في الترمنال بيعدّلوا الملف على طول، لأنه نفسه على أي جهاز، حتى سيرفر من غير شاشة.
+
+## نغوص أكتر: Git بيعرف إزاي إن فيه conflict
+
+Git بيعمل **three-way merge**. بيلاقي **الجد المشترك** (آخر commit الـ branchين مشتركين فيه)، وبيقارن كل جهة بيه. ولكل سطر: لو جهة واحدة بس غيّرته، ياخد تغييرها. ولو ولا واحدة، يسيبه. ولو **الاتنين غيّروه لحاجتين مختلفتين**، ده conflict. عشان كده الجد مهم: من غيره Git مش هيفرّق بين "انت غيّرته" و"هما غيّروه".
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **تسيب العلامات.** لو `<<<<<<<` لسه في الملف، يبقى عملت commit لملف بايظ. دوّر على `<<<<<<<` قبل `git add`.
+- **تاخد جهة من غير ما تقرا.** الجهتين كانوا شغل حقيقي لحد. اقرا الاتنين.
+- **تتفزع.** تقدر دايمًا تشغّل `git merge --abort` وتبدأ من الأول.
+- **Rebase لـ branches مشتركة.** بيعيد كتابة تاريخ الناس التانية معاها خلاص.
+
+</Note>
+
+<Note kind="life" title="الـ Conflicts حواليك">
+
+- اتنين بيعدّلوا نفس الفقرة في مستند مشترك في نفس الوقت. المحرر بيعرض النسختين ويطلب من حد يختار.
+- طباخين غيّروا نفس سطر الوصفة: واحد ضاف "ملح" وواحد ضاف "فلفل". كبير الطباخين لازم يقرر الوصفة تقول إيه.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "إيه اللي بيعمل merge conflict؟", o: ["branchين بأسامي مختلفة", "branchين غيّروا نفس السطور في نفس الملف", "commits كتير", "repository بايظ"], a: 1, why: "Git بيجمع التغييرات اللي مش بتتصادم بس." },
+  { q: "تعمل إيه في سطور `<<<<<<<`؟", o: ["تسيبها، Git هيشيلها", "تعمل لها commit", "تمسحها، وتعدّل الملف للنص النهائي", "تغيّر اسمها"], a: 2, why: "هي إشارات بس مش جزء من إجابتك." },
+  { q: "انت في conflict وحش وعايز تبدأ من الأول. تشغّل إيه؟", o: ["`git reset --hard origin`", "`git merge --abort`", "`git stash`", "`git delete`"], a: 1, why: "بيرجّع الحال زي قبل الـ merge." },
+  { q: "`git stash pop` بيعمل إيه؟", o: ["بيمسح شغلك", "بيرجّع أحدث stash لملفاتك", "بيعمل commit", "بينقل branch"], a: 1, why: "الحاجة اللي على الرف بترجع لفولدرك." }]} />
+
+<Exercise title="اقرا العلامات">
+
+ملف فيه:
+```
+<<<<<<< HEAD
+price = 10
+=======
+price = 12
+>>>>>>> sale
+```
+انت على `main`. أنهي سعر بتاعك، وتعمل إيه عشان تخلّص؟
+<Fragment slot="solution">
+
+`price = 10` هو **بتاعك** (فوق `=======`، الـ branch اللي واقف عليه). و`price = 12` جاي من `sale`. عشان تخلّص: قرر السطر النهائي (مثلًا `price = 12`)، وامسح سطور العلامات التلاتة بحيث يفضل السطر ده بس، واعمل `git add` للملف، وبعدين `git commit`.
+
+</Fragment>
+</Exercise>

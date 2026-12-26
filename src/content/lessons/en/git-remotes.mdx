@@ -1,0 +1,124 @@
+---
+summary: "Git works on your computer, but projects are shared. A remote is another copy of the repository on a server. Learn clone, push, fetch and pull, why a push is sometimes rejected, how pull requests and forks let strangers contribute safely, and how you prove who you are."
+mission: "The workshop plan lives on a shared server, and my teammate has just changed it. I want to get their work, add mine, and send it back, without ever overwriting each other. Git has four small commands for this, and a polite way to ask for changes to be accepted."
+minutes: 34
+needs: ["git-conflicts"]
+takeaways:
+  - "A **remote** is another copy of the repository, usually on a server. The usual name is `origin`."
+  - "`git clone url` copies a whole repository, history included. `git push` **sends** your commits. `git fetch` **downloads** new commits without touching your files. `git pull` is fetch plus merge."
+  - "A push is **rejected** if the server has commits you do not have. Pull first, then push."
+  - "On sites like GitHub, you propose changes with a **pull request**. If you cannot write to a project, you make your own copy of it, called a **fork**."
+refs:
+  - { title: "Pro Git, ch. 2.5 and 5: Working with Remotes and Distributed Git", url: "https://git-scm.com/book/en/v2/Git-Basics-Working-with-Remotes", note: "Clone, fetch, pull, push and the workflows around them." }
+  - { title: "GitHub Docs: About pull requests", url: "https://docs.github.com/en/pull-requests", note: "How pull requests and forks work on GitHub." }
+  - { title: "GitHub Docs: Connecting to GitHub with SSH", url: "https://docs.github.com/en/authentication/connecting-to-github-with-ssh", note: "Keys and tokens, step by step." }
+---
+
+## Local and remote
+
+Until now every repository lived only on your computer. A **remote** is a copy somewhere else: GitHub, GitLab, a company server, even another folder. Git does not treat any copy as "the real one" by its own rules. By habit, one shared copy is agreed to be the main one, and everybody sends to it.
+
+The default remote is called **`origin`**. Run `git remote -v` to see where it points.
+
+## The four commands
+
+| Command | Direction | What it does |
+| --- | --- | --- |
+| `git clone url` | server → you | Copies the whole repository and sets up `origin` |
+| `git push` | you → server | Sends your new commits |
+| `git fetch` | server → you | Downloads new commits, but **does not change your files** |
+| `git pull` | server → you | `fetch` and then `merge`: downloads and combines |
+
+`fetch` is the careful one: you can look at what changed (`git log origin/main`) before deciding to merge. `pull` is the quick one. The name `origin/main` is a **remote-tracking branch**: your computer's last memory of where `main` was on the server.
+
+## Try it: a day of shared work
+
+Follow the six tasks in order. The practice server is already set up.
+
+<Sim name="terminal" opts={{"cwd":".","tasks":[{"en":"Copy the shared project onto your computer with git clone","ar":"انسخ المشروع المشترك على جهازك بـ git clone","check":{"exists":"workshop/plan.txt"}},{"en":"Go into the new folder workshop","ar":"ادخل الفولدر الجديد workshop","check":{"cwd":"~/workshop"}},{"en":"Add a line to plan.txt and commit it","ar":"ضيف سطر في plan.txt واعمله commit","check":{"commits":3}},{"en":"Your teammate pushed while you worked. Press the Teammate button, then run git fetch","ar":"زميلك عمل push وانت شغّال. دوس زرار Teammate وبعدين شغّل git fetch","check":{"ran":"^git fetch"}},{"en":"Bring their work into yours with git pull","ar":"هات شغلهم جوّه شغلك بـ git pull","check":{"all":[{"ran":"^git pull"},{"exists":"notes.txt"}]}},{"en":"Now push your work to the shared copy","ar":"دلوقتي ابعت شغلك للنسخة المشتركة بـ push","check":{"all":[{"pushed":true},{"commits":4},{"ran":"^git push"}]}}],"servers":{"https://git.example/workshop.git":["mkdir w","cd w","git init","echo plan the table > plan.txt","git add .","git commit -m \"Start the plan\"","echo cut four legs >> plan.txt","git commit -am \"Add legs\"","git remote add origin {url}","git push origin main"]},"teammate":{"url":"https://git.example/workshop.git","file":"notes.txt","text":"call the supplier","msg":"Add notes"},"chips":["git clone https://git.example/workshop.git","cd workshop","echo paint it blue >> plan.txt","git commit -am \"Add paint\"","git push","git fetch","git pull","git log --oneline","git remote -v"],"solve":["git clone https://git.example/workshop.git","cd workshop","echo paint it blue >> plan.txt","git commit -am \"Add paint\"","!teammate","git push","git fetch","git pull","git push"]}} caption="Press **Teammate** before you push: someone else got there first, and Git will refuse until you pull." />
+
+## Why a push is rejected
+
+You and a teammate both started from the same commit. They pushed first. Now the server's `main` is **ahead** of yours in a way yours cannot simply follow. If Git let you push, it would erase their commit. So it says:
+
+```bash
+! [rejected]  main -> main (fetch first)
+```
+
+This is a safety feature, not an error. The fix is always the same: **pull** (their work arrives and is merged with yours, possibly with a conflict like last lesson), then **push** again. Never solve it with `git push --force`. That deliberately overwrites the server, and deletes your teammate's work for everyone.
+
+## Pull requests and forks
+
+On a big project you cannot let everyone push to `main`. Hosting sites add two ideas that are not part of Git itself:
+
+1. **Fork**: you make your own copy of the project under your account. You can push to it freely.
+2. **Pull request** (called a **merge request** on GitLab): you ask the owners "please pull my branch into your project". They can read the changes, comment, ask for edits, and then merge.
+
+The usual cycle is: fork, clone your fork, make a branch, commit, push the branch, open a pull request. If you are on a team that can write to the project, you skip the fork and push a branch straight to it.
+
+## Hosting sites compared
+
+| | GitHub | GitLab | Bitbucket | Gitea / Forgejo |
+| --- | --- | --- | --- | --- |
+| Proposal is called | Pull request | Merge request | Pull request | Pull request |
+| Built-in automation | GitHub Actions | GitLab CI/CD, very complete | Pipelines | Actions (compatible style) |
+| Self-hosting | Enterprise only | Yes, free edition | Data Center | Yes, very light |
+| Best known for | The largest open-source community | All-in-one for a company | Works closely with Jira | Small servers and privacy |
+
+**Why do they differ?** They all host Git repositories, and the repository is the same everywhere. They compete on what surrounds it: GitHub grew around people sharing public code, GitLab around one product for the whole company, Bitbucket around the Atlassian tools, and Gitea around being tiny and self-run. You can move a repository between them with `git remote set-url`, because the history is the same.
+
+## Proving who you are
+
+A server must know you are allowed to push. Two ways are common:
+
+- **HTTPS with a token.** You paste a **personal access token** (a long generated password, not your account password) once, and a **credential helper** remembers it.
+- **SSH keys.** You make a key pair, give the **public** half to the site, and keep the **private** half secret on your computer. The `git@host:user/repo.git` form of URL uses SSH.
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Where passwords are remembered | `libsecret` or a credential cache | The Keychain | **Git Credential Manager** |
+| SSH agent | `ssh-agent` | Built in, uses the Keychain | OpenSSH service or Git Bash |
+
+**Why the difference?** Each operating system already has a safe place to keep secrets, so Git plugs into it instead of inventing its own. You rarely need to think about it beyond the first login.
+
+## Going deeper: what is origin, really?
+
+`origin` is only a **nickname** for a URL, stored in `.git/config`. You can have many remotes: `origin` for your fork and `upstream` for the original project. `git remote add upstream url` adds one, and `git fetch upstream` lets you keep your fork up to date with the original.
+
+<Note kind="trap" title="Common mistakes">
+
+- **Forgetting to pull before you push.** You get "rejected". Pull, resolve, push.
+- **`git push --force`.** It overwrites the server. Use it alone only on your own private branch.
+- **Committing secrets.** Once a password or token is pushed, treat it as **leaked** and change it, even if you delete the file later.
+- **Pushing straight to `main` on a shared project.** Use a branch and a pull request, so someone can review.
+
+</Note>
+
+<Note kind="life" title="Remotes around you">
+
+- A shared online document: your computer holds a local copy, and syncing sends your changes and brings theirs.
+- A library with a master copy of a book: you borrow a copy (clone), annotate it, and send back suggestions (a pull request).
+
+</Note>
+
+## Check yourself
+
+<Quiz items={[  { q: "What does `git fetch` do?", o: ["Sends your commits", "Downloads new commits without changing your files", "Deletes the server copy", "Merges automatically"], a: 1, why: "It lets you look before you merge." },
+  { q: "What is `git pull` made of?", o: ["`push` and `clone`", "`commit` and `push`", "`fetch` and then `merge`", "`branch` and `switch`"], a: 2, why: "Download, then combine." },
+  { q: "Your push is rejected with \"fetch first\". What now?", o: ["`git push --force`", "Delete the repository", "`git pull`, fix any conflict, then `git push`", "Wait a day"], a: 2, why: "Someone pushed before you. Bring their work in first." },
+  { q: "What is a fork?", o: ["A branch in your folder", "Your own copy of someone else's project on the hosting site", "A deleted commit", "A merge conflict"], a: 1, why: "You can push freely to your fork." }]} />
+
+<Exercise title="follow the work">
+
+You cloned a project, made one commit and ran `git push`. It was rejected. A teammate had pushed one commit first. Write the two commands that fix it, in order.
+<Fragment slot="solution">
+
+```bash
+git pull
+git push
+```
+
+`git pull` downloads the teammate's commit and merges it with yours (resolving a conflict if there is one). After that your branch contains everything the server has, so `git push` is accepted.
+
+</Fragment>
+</Exercise>

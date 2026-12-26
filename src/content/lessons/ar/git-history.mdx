@@ -1,0 +1,122 @@
+---
+summary: "التاريخ مفيد بس لو تقدر تقراه، ولما حاجة تبوظ تقدر ترجّعها. هتتعلم تشوف إيه اللي اتغيّر بـ diff، وتفهم التلات أنواع undo (فولدر الشغل، والـ staging، والتاريخ)، وتختار بين reset وrevert، وتبعّد الزبالة بـ .gitignore."
+mission: "حد ضاف سطر في قايمة القطع كان المفروض مايبقاش موجود، وحد تاني عمل staging لنص ملف بالغلط. قبل ما ألمس أي حاجة، عايز أشوف إيه اللي اتغيّر. وبعدين عايز أصغر undo وأأمنه يصلّح المشكلة، وأعرف أنهي undo آمن لما ناس تانية بتشارك التاريخ."
+minutes: 30
+needs: ["git-why"]
+takeaways:
+  - "`git diff` بيعرض تغييرات فولدر الشغل، و`git diff --staged` بيعرض اللي في الـ staging، و`git log` و`git show` بيقروا التاريخ."
+  - "الـ Undo ليه تلات مستويات: `git restore` (فولدر الشغل)، و`git restore --staged` (الـ staging)، و`git reset` أو `git revert` (التاريخ اللي اتعمله commit)."
+  - "`git reset` **بيرجّع الـ branch لورا** وللـ commits بتاعتك اللي متشاركتش. و`git revert` **بيضيف commit جديد بيلغي** القديم وآمن على التاريخ المشترك."
+  - "`.gitignore` بيسرد الملفات اللي Git مايتتبعهاش أبدًا: الـ passwords وناتج الـ build وبقايا المحررات."
+refs:
+  - { title: "Pro Git, ch. 2.4: Undoing things", url: "https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things", note: "كل أنواع الـ undo في الدرس ده، مع التحذيرات." }
+  - { title: "Git documentation: git-restore", url: "https://git-scm.com/docs/git-restore", note: "الأمر الأحدث والأوضح لإلغاء التغييرات." }
+  - { title: "Oh Shit, Git!?!", url: "https://ohshitgit.com", note: "حلول بلغة بسيطة لأشهر مواقف الذعر في Git." }
+---
+
+## نقرا إيه اللي اتغيّر
+
+```bash
+git diff                 # working folder against the staging area: what you have not staged yet
+git diff --staged        # staging area against the last commit: what the next commit will contain
+git log --oneline        # the history, one line per commit
+git show HEAD            # the latest commit, with its changes
+```
+
+الـ diff بيستخدم `-` للسطور اللي اتشالت و`+` للسطور اللي اتضافت. اقراه قبل كل commit زي ما بتقرا إيميل قبل ما تبعته. أخطاء كتير بتتمسك هناك.
+
+الـ `HEAD` اسم لـ "الـ commit اللي انت واقف عليه". و`HEAD~1` أبوه، و`HEAD~2` جدّه. هتستخدمهم عشان تقول "ارجع واحدة".
+
+## سلّم الـ undo
+
+Git مفيهوش زرار undo واحد، لأن الغلطة ممكن تبقى في تلات أماكن مختلفة:
+
+| الغلطة في... | الغيها بـ | بتغيّر إيه | آمن؟ |
+| --- | --- | --- | --- |
+| **فولدر الشغل** (اتعدّل ومعملهوش staging) | `git restore file` | الملف بيرجع لنسخة الـ staging أو آخر commit | **بيمسح** تعديلك |
+| **منطقة الـ staging** (staged بالغلط) | `git restore --staged file` | الملف بيطلع من الـ staging، وتعديلك بيفضل | أيوه |
+| **آخر commit(s)** ومتشاركتش لسه | `git reset --soft HEAD~1` | الـ branch بيرجع لورا، والتغييرات بتفضل staged | أيوه |
+| نفس اللي فوق، وعايز التعديلات تروح كمان | `git reset --hard HEAD~1` | الـ branch والـ staging **و**الملفات كلها بترجع | **بيضيّع** شغل |
+| commit **اتشارك خلاص** | `git revert HEAD` | commit جديد بيعمل العكس | أيوه، التاريخ بيفضل |
+
+الـ `git reset` ليه تلات قوى: `--soft` بيحرّك الـ branch بس، والافتراضي (`--mixed`) بيفضّي الـ staging كمان، و`--hard` بيعدّل ملفاتك كمان. فكّر فيهم كـ "الغي الـ commit"، و"الغي الـ commit والـ add"، و"الغي كل حاجة".
+
+## جرّب: بوّظ حاجات وصلّحها
+
+الـ repository اللي على الجنب فيه commitين وسطر تالت مش staged. لوحة **Inside Git** هتوريك كل undo بيعمل إيه في التلات أماكن.
+
+<Sim name="terminal" opts={{"dirs":["project"],"cwd":"project","setup":["git init","echo bolt > parts.txt","git add .","git commit -m \"Add bolt\"","echo nut >> parts.txt","git commit -am \"Add nut\"","echo washer >> parts.txt"],"tasks":[{"en":"See what you changed but have not staged (git diff)","ar":"شوف إيه اللي غيّرته ومعملتلوش staging (git diff)","check":{"ran":"^git diff$"}},{"en":"Stage parts.txt, then take it out of the staging area again","ar":"اعمل staging لـ parts.txt وبعدين طلّعه من الـ staging","check":{"all":[{"ran":"^git add"},{"ran":"^git restore --staged"}]}},{"en":"Throw away the washer line with git restore","ar":"ارمي سطر washer بـ git restore","check":{"all":[{"ran":"^git restore parts\\.txt"},{"clean":true}]}},{"en":"Undo the last commit but keep its changes staged (reset --soft)","ar":"الغي آخر commit وسيب تغييراته في الـ staging (reset --soft)","check":{"ran":"^git reset --soft HEAD~1"}},{"en":"Commit again, then undo that commit safely with git revert","ar":"اعمل commit تاني، وبعدين الغيه بأمان بـ git revert","check":{"ran":"^git revert"}}],"chips":["git status","git diff","git log --oneline","git add parts.txt","git restore --staged parts.txt","git restore parts.txt","git reset --soft HEAD~1","git commit -m \"Add nut again\"","git revert HEAD"],"solve":["git diff","git add parts.txt","git restore --staged parts.txt","git restore parts.txt","git reset --soft HEAD~1","git commit -m \"Add nut again\"","git revert HEAD"]}} caption="بعد `git reset --soft` نقطة الـ commit بتختفي لكن `parts.txt` لسه في الصندوق اللي في النص، staged. وبعد `git revert` التاريخ بيكبر: نقطة جديدة بتلغي القديمة." />
+
+## Reset ولا revert؟
+
+الاختيار بيعتمد على سؤال واحد: **هل حد تاني معاه الـ commits دي؟**
+
+- **لسه متشاركتش** (على جهازك بس): الـ `reset` تمام. بتعدّل تاريخك انت، ومحدش بيتلخبط.
+- **اتعملها push أو pull عند ناس تانية:** استخدم `revert`. لو عملت reset وبعدين force-push، نسخة كل الناس التانية هتختلف عن السيرفر، والـ pull الجاي عندهم بيبقى كارثة.
+
+الـ `revert` أمين: التاريخ بيقول "ضفنا ده" وبعدين "الغينا ده"، وده بالظبط اللي حصل.
+
+## نبعّد الزبالة: .gitignore
+
+فيه ملفات مينفعش تبقى في التاريخ: الـ passwords و`node_modules` وفولدرات الـ build و`.DS_Store` وإعدادات المحررات. اكتب patterns في ملف اسمه `.gitignore` في المشروع، وGit هيتصرف كإن الملفات دي مش موجودة:
+
+```bash
+# .gitignore
+*.log            # every file ending in .log
+secrets.txt      # this exact file
+build/           # the whole folder
+!keep.log        # an exception: keep this one
+```
+
+تفصيلتين: الـ `.gitignore` بيأثر على الملفات اللي **لسه مش متتبَّعة** بس. الملف اللي عملتله commit قبل كده بيفضل متتبَّع، ومحتاج `git rm --cached file` عشان يتنسي. وملف `.gitignore` نفسه لازم تعمله commit عشان الكل يشارك نفس القواعد.
+
+## الأدوات التانية بتعمل undo إزاي
+
+| | Git | Mercurial | Subversion |
+| --- | --- | --- | --- |
+| ارمي تعديلاتك المحلية | `git restore file` | `hg revert file` | `svn revert file` |
+| الغي تغيير اتنشر | `git revert <id>` | `hg backout <id>` | `svn merge -c -<rev> .` |
+| ارجّع تاريخك لورا | `git reset` (سهل تستخدمه غلط) | `hg strip` (محتاج extension) | مش ممكن: السيرفر هو التاريخ |
+
+**ليه الفرق؟** تاريخ Subversion على سيرفر وبيتضاف عليه بس، فـ "ارجع لورا" معناها "ضيف تغيير بيلغي". وتاريخ Git على جهازك، والـ branch مجرد مؤشر بيتحرك، فتحريكه لورا ممكن وسهل. الحرية دي هي اللي خلّت Git عنده طرق undo أكتر، وطرق تأذي نفسك بيها أكتر كمان.
+
+## نغوص أكتر: الـ reflog شبكة أمان Git
+
+حتى بعد `reset --hard` الـ commits القديمة مش بتتمسح فورًا. Git بيحتفظ بمفكرة خاصة اسمها **reflog** لكل مكان `HEAD` كان فيه: `git reflog` بيعرضها، و`git reset --hard <id من الـ reflog>` بيرجّع commit "ضايع". وهي بتفيد للـ commits اللي **اتعمل لها commit** بس، والمدخلات بتنتهي بعد أسابيع. الشغل اللي عمره ما اتعمله commit، زي `git restore` فوق تعديل مش محفوظ، مفيش طريقة ترجّعه. فالقاعدة: **اعمل commit بدري**، حتى لو حتت صغيرة.
+
+<Note kind="trap" title="أخطاء شائعة">
+
+- **`git reset --hard` من غير ما تبص.** بيمسح الشغل اللي معملتلوش commit للأبد. شغّل `git status` و`git diff` الأول.
+- **Reset لتاريخ مشترك.** بيخلّي نسخة كل الناس التانية غلط. استخدم revert.
+- **تضيف ملف لـ `.gitignore` بعد ما تعمله commit.** بيفضل متتبَّع لحد ما تشغّل `git rm --cached`.
+- **تتفزع.** في Git الشغل اللي اتعمله commit صعب جدًا يضيع. وقّف، وشغّل `git status` و`git log`، وبعدين قرّر.
+
+</Note>
+
+<Note kind="life" title="الـ Undo حواليك">
+
+- زرار Undo في برنامج الكتابة، وسلة تفضّيها، وصندوق "متأكد؟" هم تلات مستويات أمان مختلفة. وأماكن الـ undo التلاتة في Git بنفس الطريقة.
+- البنك مبيمسحش دفعة غلط: بيضيف استرداد. ده الـ `revert`.
+
+</Note>
+
+## اختبر نفسك
+
+<Quiz items={[  { q: "عدّلت ملف وعايز ترمي التعديل. أنهي أمر؟", o: ["`git revert`", "`git reset --soft`", "`git restore file`", "`git add file`"], a: 2, why: "الـ `restore` بترجّع الملف لآخر نسخة محفوظة. ومينفعش تتلغى." },
+  { q: "عملت staging لملف غلط بس عايز تحتفظ بتعديلك. أنهي أمر؟", o: ["`git restore file`", "`git restore --staged file`", "`git reset --hard`", "`git revert`"], a: 1, why: "الـ unstaging مبيلمسش فولدر الشغل." },
+  { q: "إمتى `git revert` أحسن من `git reset`؟", o: ["أبدًا", "لما الـ commit يكون اتشارك مع ناس", "لما الـ repository فاضي", "لما الملف كبير"], a: 1, why: "الـ revert بيضيف commit جديد بدل ما يعيد كتابة التاريخ." },
+  { q: "ضفت `*.log` لـ `.gitignore` بعد ما عملت commit لـ `app.log`. إيه اللي بيحصل لـ `app.log`؟", o: ["بيتمسح", "بيبقى untracked فورًا", "بيفضل متتبَّع لحد ما تشغّل `git rm --cached app.log`", "مفيش حاجة أبدًا"], a: 2, why: "قواعد الـ ignore بتنطبق على الملفات اللي Git مش متتبعها لسه بس." }]} />
+
+<Exercise title="الغي بالطريقة الصح">
+
+عملت commit بسطر غلط امبارح وعملتله push خلاص. النهارده زميلك عمل pull ليه. أنهي أمر بيصلّح، وليه مش التاني؟
+<Fragment slot="solution">
+
+```bash
+git revert HEAD
+```
+
+الـ `revert` بيضيف commit جديد بيلغي الغلط، فتاريخ الكل بيفضل متفق والـ pull الجاي بيشتغل. و`git reset` كان هيعيد كتابة تاريخ زميلك معاه فعلًا، ويجبرك على force-push، فنسخته تفضل مش متزامنة.
+
+</Fragment>
+</Exercise>
