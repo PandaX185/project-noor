@@ -38,6 +38,7 @@ async function worker() {
           const check = () => { if (/NaN|undefined/.test(g.innerHTML)) bad.push(`${at} shows NaN or undefined`); const v = g.querySelector('.gstage svg.board'); if (v) { const V = v.getBoundingClientRect(); for (const t of v.querySelectorAll('text')) { const b = t.getBoundingClientRect(); if (b.width && (b.left < V.left - 2 || b.right > V.right + 2 || b.top < V.top - 2 || b.bottom > V.bottom + 4)) bad.push(`${at}: “${t.textContent}” leaves the drawing`); } } };
           check(); await c.solve(); await new Promise((ok) => setTimeout(ok, 40)); check();
           if (!c.won()) bad.push(`${at} was not accepted`);
+          if (g.innerText.includes('`')) bad.push(`${at} shows a raw backtick`);
         }
         return { n: G.scenes, bad };
       });
@@ -63,10 +64,13 @@ async function worker() {
       await page.click('#b-start');
       const won = await page.evaluate(() => { const t = [document.getElementById('b-term'), ...document.querySelectorAll('#b-term *')].find((x) => x.term)?.term; if (!t) return false; for (const c of t.solve) t.run(c); return document.getElementById('b-banner').classList.contains('ok'); });
       if (!won) problems.push(`${tag}: the terminal boss was not defeated by its own solution`);
+      if (await page.locator('#b-locked').isVisible()) problems.push(`${tag}: boss still says it is locked after winning`);
     }
     if (await page.locator('.quiz output:visible').count()) problems.push(`${tag}: quiz answers visible before answering`);
       for (const q of await page.locator('.quiz').all()) { const a = Number(await q.getAttribute('data-a')); await q.locator('button').nth(a).click(); if (!(await q.locator('button.yes').count())) problems.push(`${tag}: quiz answer not accepted`); }
     if (await page.evaluate(() => [...document.querySelectorAll('.code code')].some((e) => getComputedStyle(e).whiteSpace !== 'pre'))) problems.push(`${tag}: code has lost its indentation`);
+    // Backticks inside code are real code (MySQL quotes names with them); anywhere else they are markup that leaked.
+    if (await page.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode()); ) if (n.data.includes('`') && !n.parentElement.closest('code, pre, script, style, textarea')) return true; return false; })) problems.push(`${tag}: shows a raw backtick`);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 1) problems.push(`${tag}: page is ${over}px too wide`);
     await page.close();
   }

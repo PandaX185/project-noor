@@ -91,7 +91,9 @@ const site = new URL(href(`${lang}/`), Astro.site).href;
   function paint() {
     const d = new Set(done()), s = streak(), lv = level();
     $('j-lv').textContent = num(lv.n); ($('j-bar') as HTMLElement).style.width = `${lv.pct}%`;
-    $('j-xp').textContent = `${lv.xp} XP · ${lv.to - lv.xp} ${$('j-xp').dataset.next}`;
+    // Each amount is isolated so that Arabic text does not reorder the numbers around "XP".
+    const amount = (n: number) => Object.assign(document.createElement('bdi'), { dir: 'ltr', textContent: `${n} XP` });
+    $('j-xp').replaceChildren(amount(lv.xp), ' · ', amount(lv.to - lv.xp), ` ${$('j-xp').dataset.next!.replace(/^XP /, '')}`);
     $('j-streak').textContent = num(s.n); $('j-best').textContent = `${lang === 'ar' ? 'أحسن رقم' : 'Best'}: ${s.best}`;
     document.querySelector('.jflame')!.classList.toggle('lit', s.today);
     $('j-lessons').textContent = num(d.size); $('j-arena').textContent = num(arenaDone().length); $('j-boss').textContent = num(bossDone().length);

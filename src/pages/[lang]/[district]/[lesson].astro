@@ -12,6 +12,7 @@ import Quiz from '../../../components/Quiz.astro';
 import Exercise from '../../../components/Exercise.astro';
 import Note from '../../../components/Note.astro';
 import LevelBadge from '../../../components/LevelBadge.astro';
+import { tick, plain } from '../../../data/tick';
 import { t, href } from '../../../data/ui';
 import { allLessons, findLesson, type Lang } from '../../../data/curriculum';
 import { ARENA_CHALLENGES } from '../../../data/arena';
@@ -46,13 +47,13 @@ const issue = `${REPO}/issues/new?${new URLSearchParams({ template: 'lesson-prob
 const edit = `${REPO}/edit/main/src/content/lessons/${lang}/${lesson.slug}.mdx`;
 const arenaForLesson = ARENA_CHALLENGES.filter((c) => c.lessons.includes(lesson.slug));
 ---
-<Base lang={lang} title={lesson.title[lang]} description={f.summary} path={`${d.id}/${lesson.slug}/`} district={d.id}>
+<Base lang={lang} title={lesson.title[lang]} description={plain(f.summary)} path={`${d.id}/${lesson.slug}/`} district={d.id}>
   <div class="wrap">
     <header class="intro">
       <div>
         <p class="crumb"><a href={href(`${lang}/${d.id}/`)}>{d.n}. {d.place[lang]}</a>{lang === 'ar' ? '، ' : ', '}{u.lesson} {lesson.n} {u.of} {d.lessons.length}</p>
         <h1>{lesson.title[lang]}</h1>
-        <p class="sum">{f.summary}</p>
+        <p class="sum" set:html={tick(f.summary)} />
         <div class="meta">
           {part && <span>{u.readyPart} <strong>{part.name[lang]}</strong></span>}
           <LevelBadge slug={lesson.slug} lang={lang} long />
@@ -63,7 +64,7 @@ const arenaForLesson = ARENA_CHALLENGES.filter((c) => c.lessons.includes(lesson.
       </div>
       {part?.at && <Computer lang={lang} only={lesson.slug} />}{part?.icon && <Place lang={lang} only={lesson.slug} id={d.id} />}
     </header>
-    <div class="mission"><Robot story={d.id} /><blockquote><cite>{u.mission}</cite><p>{f.mission}</p></blockquote></div>
+    <div class="mission"><Robot story={d.id} /><blockquote><cite>{u.mission}</cite><p set:html={tick(f.mission)} /></blockquote></div>
     {guided && <section class="gwrap"><h2>{u.guideTitle}</h2><p>{u.guideText}</p><div class="guide" data-guide={lesson.slug} data-story={d.id}><p class="gside">{u.simLoading}</p><noscript><p class="gside">{u.noJs}</p></noscript></div></section>}
   </div>
   <div class="wrap lesson read" id="read">
@@ -72,9 +73,9 @@ const arenaForLesson = ARENA_CHALLENGES.filter((c) => c.lessons.includes(lesson.
       <div class="body">
         <Content components={{ Sim, Quiz, Exercise, Note, Rules }} />
         <h2 id="takeaways">{u.takeaways}</h2>
-        <ul>{f.takeaways.map((x) => <li>{x}</li>)}</ul>
+        <ul>{f.takeaways.map((x) => <li set:html={tick(x)} />)}</ul>
         <h2 id="refs">{u.refs}</h2>
-        <ul class="refs" data-pagefind-ignore>{f.refs.map((r) => <li><a href={r.url} rel="noopener">{r.title}</a><span>{r.note}</span></li>)}</ul>
+        <ul class="refs" data-pagefind-ignore>{f.refs.map((r) => <li><a href={r.url} rel="noopener">{r.title}</a><span set:html={tick(r.note)} /></li>)}</ul>
       </div>
       <div class="finish" data-pagefind-ignore>
         <div class="nourbit"><Robot story={d.id} /><button class="btn primary" id="done" type="button" data-on={u.done} data-off={u.markDone} data-id={lesson.slug} data-nudge={u.nudge} data-saved={u.saved}>{u.markDone}</button></div>

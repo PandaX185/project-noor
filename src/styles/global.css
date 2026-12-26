@@ -316,6 +316,7 @@ div.frame.top{border-color:var(--accent)}div.frame:not(.top){opacity:.72}div.fra
 .mission{grid-template-columns:104px 1fr;gap:26px;padding:0;background:none;border:0;align-items:center}.mission blockquote{margin:0;position:relative;padding:18px 24px;background:var(--bg2);border:1px solid var(--line);border-radius:14px}
 .mission blockquote::before{content:"";position:absolute;inset-inline-start:-9px;top:50%;width:16px;height:16px;background:var(--bg2);border:1px solid var(--line);border-block-start:0;border-inline-end:0;transform:translateY(-50%) rotate(45deg)}[dir=rtl] .mission blockquote::before{transform:translateY(-50%) rotate(-45deg)}
 .mission cite{font:650 1rem var(--display);color:var(--accent)}.mission p{font-size:1.1rem}@media(max-width:560px){.mission{grid-template-columns:68px 1fr;gap:18px}.mission blockquote{padding:14px 16px}}
+code.tick{background:var(--surface);border-radius:5px;padding:0 .3em;font-size:.92em;overflow-wrap:anywhere}
 .gtalk{display:grid;grid-template-columns:62px 1fr;gap:14px;align-items:center;margin-bottom:8px}.gtalk .gfb{margin:0}
 .withbot{display:grid;grid-template-columns:1fr 150px;gap:40px;align-items:center}@media(max-width:640px){.withbot{grid-template-columns:1fr 84px;gap:16px}}
 .stages .topic{color:var(--accent);font-weight:600;margin:0}

@@ -1,6 +1,7 @@
 ---
 import { t } from '../data/ui';
 import type { Lang } from '../data/curriculum';
+import { tick } from '../data/tick';
 interface Props { items: { q: string; o: string[]; a: number; why: string }[] }
 const { items } = Astro.props;
 const u = t(Astro.params.lang as Lang);
@@ -8,9 +9,9 @@ const u = t(Astro.params.lang as Lang);
 <div data-pagefind-ignore>
 {items.map((i) => (
   <fieldset class="quiz" data-a={i.a} data-right={u.right} data-wrong={u.wrong}>
-    <legend>{i.q}</legend>
-    {i.o.map((o) => <button type="button" dir="auto">{o}</button>)}
-    <output hidden><b></b> {i.why}</output>
+    <legend set:html={tick(i.q)} />
+    {i.o.map((o) => <button type="button" dir="auto" set:html={tick(o)} />)}
+    <output hidden><b></b> <Fragment set:html={tick(i.why)} /></output>
   </fieldset>
 ))}
 </div>

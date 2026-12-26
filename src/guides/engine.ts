@@ -4,12 +4,18 @@ import { h, say2, type Ctx, type Scene, type T } from './kit';
 const U: Record<string, T> = {
   watch: ['I’m watching. Try it.', 'أنا معاك. جرّب.'], next: ['Next step', 'الخطوة اللي بعدها'], skip: ['Skip this step', 'عدّي الخطوة دي'], back: ['Back', 'ارجع'], hint: ['Give me a hint', 'ادّيني تلميح'], more: ['Explain it more', 'اشرحلي أكتر'], turn: ['Your turn: ', 'دورك: '], end: ['Now read how it works', 'اقرا بقى شغالة إزاي'], step: ['Step', 'خطوة'], good: ['That works.', 'تمام، اشتغلت.'],
 };
+/** Scene text marks code with `backticks`: show it as code, wherever a scene puts it (drawings and programs aside). */
+function codify(root: HTMLElement) {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found: Text[] = [];
+  for (let n; (n = walk.nextNode() as Text | null); ) if (/`[^`]+`/.test(n.data) && !n.parentElement!.closest('code, pre, svg, textarea')) found.push(n);
+  for (const n of found) n.replaceWith(...n.data.split(/`([^`]+)`/).map((x, i) => (i % 2 ? h('code', { class: 'tick', dir: 'ltr' }, x) : x)));
+}
 const all = import.meta.glob<{ default: Scene[] }>('./scenes/*.ts');
 export async function mountGuide(root: HTMLElement) {
   const l: 0 | 1 = document.documentElement.lang === 'ar' ? 1 : 0, t = (x: T) => say2(l, x), slug = root.dataset.guide!;
   const scenes = (await all[`./scenes/${slug}.ts`]()).default, won = new Set<number>(); let at = 0, cur: Ctx;
   const stage = h('div', { class: 'gstage' }), dots = h('ol', { class: 'gdots' }), title = h('h3', { tabindex: -1 }), text = h('p'), task = h('p', { class: 'gtask' }), fb = h('p', { class: 'gfb', 'aria-live': 'polite' }), hint = h('button', { type: 'button', class: 'link' }, t(U.hint)), more = h('details', {}, h('summary', {}, t(U.more)), h('p')), next = h('button', { type: 'button', class: 'btn' }), back = h('button', { type: 'button', class: 'btn' }, t(U.back));
-  const ds = scenes.map((x, i) => { const b = h('button', { type: 'button', 'aria-label': `${t(U.step)} ${i + 1}: ${t(x.h)}`, title: t(x.h) }, i + 1); b.addEventListener('click', () => show(i, true)); return b; });
+  const ds = scenes.map((x, i) => { const b = h('button', { type: 'button', 'aria-label': `${t(U.step)} ${i + 1}: ${t(x.h).replace(/`/g, '')}`, title: t(x.h).replace(/`/g, '') }, i + 1); b.addEventListener('click', () => show(i, true)); return b; });
   dots.append(...ds.map((d) => h('li', {}, d)));
   const face = h('div', { class: 'gbot' }); face.innerHTML = robot(root.dataset.story); const chat = h('div', { class: 'gtalk' }, face, fb), bot = face.firstElementChild as SVGElement;
   root.replaceChildren(dots, h('div', { class: 'gmain' }, stage, h('div', { class: 'gside' }, title, text, task, chat, hint, more, h('div', { class: 'gnav' }, back, next))));
@@ -25,5 +31,7 @@ export async function mountGuide(root: HTMLElement) {
   hint.addEventListener('click', () => { feed(scenes[at].hint!, 'hint'); });
   back.addEventListener('click', () => show(at - 1, true));
   next.addEventListener('click', () => { if (at < scenes.length - 1) { show(at + 1, true); if (root.getBoundingClientRect().top < 0) root.scrollIntoView(); } else document.getElementById('read')!.scrollIntoView(); });
+  // Scenes repaint themselves at any time, so watch for new text instead of hooking every place that writes it.
+  new MutationObserver(() => codify(root)).observe(root, { childList: true, subtree: true });
   show(0);
 }

@@ -39,7 +39,7 @@ export function mountBoss(root: HTMLElement) {
   if (bossDone().includes(D.id)) banner.classList.add('ok');
 
   function setHp(passed: number) { hp.forEach((el, i) => el.classList.toggle('hit', i < passed)); }
-  function lock(on: boolean) { termHook?.lock(on); swBtns.forEach((b) => { b.disabled = state === 'fight'; }); code.readOnly = on; runBtn.disabled = on; $('b-locked').hidden = !on; }
+  function lock(on: boolean) { termHook?.lock(on); swBtns.forEach((b) => { b.disabled = state === 'fight'; }); code.readOnly = on; runBtn.disabled = on; $('b-locked').hidden = !on || state === 'won'; }
   function begin() {
     state = 'fight'; began = Date.now(); endsAt = began + D.seconds * 1000; if (D.terminal) { termHook?.reset(); setHp(0); } lock(false); start.disabled = true; hint.disabled = false; results.replaceChildren(); banner.textContent = ''; banner.className = 'bossbanner';
     code.focus(); speak(copy.say); document.documentElement.classList.add('fighting');

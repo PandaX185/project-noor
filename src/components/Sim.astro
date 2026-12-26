@@ -1,13 +1,14 @@
 ---
 import { t } from '../data/ui';
 import type { Lang } from '../data/curriculum';
+import { tick } from '../data/tick';
 interface Props { name: string; caption: string; opts?: Record<string, unknown> }
 const { name, caption, opts = {} } = Astro.props;
 const u = t(Astro.params.lang as Lang);
 ---
 <figure class="sim" data-sim={name} data-opts={JSON.stringify(opts)} data-pagefind-ignore>
   <div class="stage"><p class="muted loading">{u.simLoading}</p><noscript><p>{u.noJs}</p></noscript></div>
-  <figcaption>{caption}</figcaption>
+  <figcaption set:html={tick(caption)} />
 </figure>
 <script>
   import type { Mount } from '../sims/dom';
